@@ -1,0 +1,742 @@
+{
+  "schema": 1,
+  "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
+  "updated": "2026-12-13",
+  "baseline_block": 107,
+  "data_dir": "/storage/emulated/0/Antigem",
+  "references": {
+    "arefaris": "/storage/emulated/0/Antigem/re/arefaris",
+    "pablopenna": "/storage/emulated/0/Antigem/re/pablopenna",
+    "ue5": "/storage/emulated/0/Antigem/Always Use this/Prototype UE 5.9"
+  },
+  "baselines": {
+    "android_lib": "177 passed / 1 ignored",
+    "render_lib": "168 passed",
+    "apk": "apk106/prototype-rs-block106.apk (3154373 B, md5 bdf9767f3c12334418cc68f2167e1380)"
+  },
+  "tasks": [
+    {
+      "id": "P0-01",
+      "phase": 0,
+      "title": "Git baseline + .gitignore per AGENTS.md",
+      "status": "verified",
+      "evidence_refs": [
+        "git log -1 (baseline block 107)",
+        ".gitignore"
+      ],
+      "exit_gate_cmd": "git -C /storage/emulated/0/Antigem/rust log --oneline -1",
+      "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md §1.3."
+    },
+    {
+      "id": "P0-02",
+      "phase": 0,
+      "title": "Health check gate",
+      "status": "verified",
+      "evidence_refs": [
+        "scripts/health_check.sh",
+        "STATE.md"
+      ],
+      "exit_gate_cmd": "bash scripts/health_check.sh",
+      "notes": "PASS with documented Android limits: Ghidra native decompiler is x86-only on this arm64 host; rust-anything optional tools missing (go/ruby/php/dotnet)."
+    },
+    {
+      "id": "P0-03",
+      "phase": 0,
+      "title": "Baseline SPECS with evidence tags",
+      "status": "verified",
+      "evidence_refs": [
+        "SPECS/rcf_format.md",
+        "SPECS/p3d_chunks.md",
+        "SPECS/boot_and_menus.md",
+        "SPECS/dev_menu.md"
+      ],
+      "exit_gate_cmd": "ls SPECS/rcf_format.md SPECS/p3d_chunks.md SPECS/boot_and_menus.md SPECS/dev_menu.md",
+      "notes": "Block 107 facts only; unresolved claims marked UNVERIFIED_HYPOTHESIS."
+    },
+    {
+      "id": "P0-04",
+      "phase": 0,
+      "title": "External memory (ROADMAP.json + STATE.md)",
+      "status": "verified",
+      "evidence_refs": [
+        "ROADMAP.json",
+        "STATE.md"
+      ],
+      "exit_gate_cmd": "jq -e '.tasks | length > 0' ROADMAP.json",
+      "notes": "Session start/end rituals in AGENTS.md §6 followed."
+    },
+    {
+      "id": "P0-05",
+      "phase": 0,
+      "title": "Make the workspace rustfmt-clean",
+      "status": "todo",
+      "evidence_refs": [
+        "session0-fmt.log (6395 diff hunks)"
+      ],
+      "exit_gate_cmd": "cargo fmt --check",
+      "notes": "Block 107 baseline was never rustfmt'd; run cargo fmt at a dedicated block, then re-run tests."
+    },
+    {
+      "id": "P0-06",
+      "phase": 0,
+      "title": "Make the workspace clippy-clean (-D warnings)",
+      "status": "todo",
+      "evidence_refs": [
+        "session0-clippy.log (20 errors in prototype-gfx)"
+      ],
+      "exit_gate_cmd": "cargo clippy --workspace --all-targets -- -D warnings",
+      "notes": "Pre-existing lints (redundant closures, type complexity, too many arguments). Fix without changing behaviour."
+    },
+    {
+      "id": "P1-01",
+      "phase": 1,
+      "title": "Boot from the user's real .rcf archives",
+      "status": "verified",
+      "evidence_refs": [
+        "PROGRESS.md block 73",
+        "PROGRESS.md block 107",
+        "crates/prototype-android/src/boot.rs"
+      ],
+      "exit_gate_cmd": "device log: `bootable: 11 archive(s), 2 loose p3d`, `world READY`",
+      "notes": "Device-verified cold start, block 107 APK."
+    },
+    {
+      "id": "P1-02",
+      "phase": 1,
+      "title": "Shipped main menu (protomainmenu.gfx) with text bible + amber selection",
+      "status": "verified",
+      "evidence_refs": [
+        "PROGRESS.md block 104",
+        "PROGRESS.md block 107",
+        "SPECS/boot_and_menus.md §3"
+      ],
+      "exit_gate_cmd": "device: MAIN MENU + [NEW]; tap once selects, twice enters",
+      "notes": "Two-stage taps; cache invalidated on selection change."
+    },
+    {
+      "id": "P1-03",
+      "phase": 1,
+      "title": "Shipped HUD (protohud.gfx) packed once per surface",
+      "status": "verified",
+      "evidence_refs": [
+        "PROGRESS.md block 105",
+        "crates/prototype-render/src/hud.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+      "notes": "HUD health-bar scale gap tracked as P1-14."
+    },
+    {
+      "id": "P1-04",
+      "phase": 1,
+      "title": "Shipped dev menu (protodevmenu.gfx): 14 rows, 70 missions, mission start",
+      "status": "verified",
+      "evidence_refs": [
+        "SPECS/dev_menu.md",
+        "PROGRESS.md blocks 106-107"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Device-verified label tap opens list; PropTest_10 starts."
+    },
+    {
+      "id": "P1-05",
+      "phase": 1,
+      "title": "Ambient Bink behind the front-end, covering the panel",
+      "status": "verified",
+      "evidence_refs": [
+        "PROGRESS.md block 103",
+        "PROGRESS.md block 107",
+        "crates/prototype-android/src/app.rs"
+      ],
+      "exit_gate_cmd": "device: edge-to-edge ambient, no pillarbox",
+      "notes": "covering_stage_rect; interactive GFx stage stays fit_stage 16:9."
+    },
+    {
+      "id": "P1-06",
+      "phase": 1,
+      "title": "On-screen Xbox gamepad overlay drives gameplay",
+      "status": "verified",
+      "evidence_refs": [
+        "PROGRESS.md block 104",
+        "crates/prototype-render/src/hud.rs"
+      ],
+      "exit_gate_cmd": "device: sticks move/look, chips toggle pad and pause",
+      "notes": "Corner taps inert; radial power wheel is Phase 9."
+    },
+    {
+      "id": "P1-07",
+      "phase": 1,
+      "title": "Prove loose-file vs RCF precedence from the engine binary",
+      "status": "todo",
+      "evidence_refs": [
+        "SPECS/rcf_format.md §6"
+      ],
+      "exit_gate_cmd": "rea function /storage/emulated/0/Antigem/prototypeenginef.dll --procedure=<archive lookup> --provider ghidra --json | jq '.evidence'",
+      "notes": "Port currently prefers RCF; AGENTS.md says loose overrides. Unresolved hypothesis. Ghidra unavailable on this host; use re/tools/x86dis.py fallback."
+    },
+    {
+      "id": "P1-08",
+      "phase": 1,
+      "title": "AVM1 interpreter subset for the menu movies",
+      "status": "todo",
+      "evidence_refs": [
+        "PROGRESS.md block 102 AVM1 census",
+        "SPECS/dev_menu.md §2-3"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib avm1 && cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Must cover ActionRecord decoding, function calls, string/array, _alpha/_x/_visible, CXFORM. Exit proof: dev-menu highlight alpha/sweep comes from bytecode, baked 90/256 removed."
+    },
+    {
+      "id": "P1-09",
+      "phase": 1,
+      "title": "Resolve ImportAssets2 page siblings and render the Options page",
+      "status": "in_progress",
+      "evidence_refs": [
+        "game_data/art.rcf protooptions.gfx @ 36231168",
+        "protooptionsoverlay.gfx @ 36241408",
+        "crates/prototype-android/src/app.rs options arm"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && offline preview PNG",
+      "notes": "Page stops its row container on frame 0 of a 32/38-frame reveal; siblings must load before the page is drawn."
+    },
+    {
+      "id": "P1-10",
+      "phase": 1,
+      "title": "Difficulty page reveal + persistent difficulty state",
+      "status": "todo",
+      "evidence_refs": [
+        "PROGRESS.md (difficulty settles frame 24: 4250 -> 7886 tris)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "mcButton3..5 retail meaning unknown (alpha 0) - needs AVM1 or screenshot evidence."
+    },
+    {
+      "id": "P1-11",
+      "phase": 1,
+      "title": "Extras and Credits pages",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data/art.rcf protoextras.gfx @ 35710976",
+        "protocredits.gfx @ 34394112 (602375 B)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Credits movie carries the shipped credits text path from scripts.rcf credits_english.txt."
+    },
+    {
+      "id": "P1-12",
+      "phase": 1,
+      "title": "Save/load slot mapping + protosaveload.gfx page",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data/art.rcf protosaveload.gfx @ 36669440",
+        "crates/prototype-save"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
+      "notes": "217 unresolved save keys (D4); slot mapping ambiguous."
+    },
+    {
+      "id": "P1-13",
+      "phase": 1,
+      "title": "Continue / Quit behaviour",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-android/src/app.rs menu arm"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Continue must load the newest valid slot; Quit exits the activity cleanly."
+    },
+    {
+      "id": "P1-14",
+      "phase": 1,
+      "title": "HUD health-bar scale to retail",
+      "status": "todo",
+      "evidence_refs": [
+        "SPECS/boot_and_menus.md §6"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib hud",
+      "notes": "Design-time ~1230 px vs retail ~220 px at 1024; ActionScript scale not recovered."
+    },
+    {
+      "id": "P1-15",
+      "phase": 1,
+      "title": "Menu music + UI navigation SFX",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-audio",
+        "PROGRESS.md block 105 music cue path"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-audio --lib",
+      "notes": "Menu ambience and hover/confirm sounds from the shipped audio banks."
+    },
+    {
+      "id": "P1-16",
+      "phase": 1,
+      "title": "RAD_FINAL/RAD_RELEASE xrefs and in-game Pause Debug Menu",
+      "status": "todo",
+      "evidence_refs": [
+        "prototypeenginef.dll strings RAD_FINAL / RAD_RELEASE"
+      ],
+      "exit_gate_cmd": "re/tools/x86dis.py /storage/emulated/0/Antigem/prototypeenginef.dll --string RAD_FINAL",
+      "notes": "Wire warps, cutscene player, LOD/object toggles, entity spawner, god mode. Ghidra is x86-only on this host."
+    },
+    {
+      "id": "P1-17",
+      "phase": 1,
+      "title": "Gamepad overlay drives every menu, pause and debug route",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-android/src/app.rs key path"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Menu cursor/confirm/back and pause debug menu via the virtual pad."
+    },
+    {
+      "id": "P1-18",
+      "phase": 1,
+      "title": "Find the reference frame border with corner dots",
+      "status": "todo",
+      "evidence_refs": [
+        "PROGRESS.md block 104 'Still missing'",
+        "Prototype Real Game Images/"
+      ],
+      "exit_gate_cmd": "cargo run -q -p prototype-android --example gfx_members",
+      "notes": "Not in protomainmenu, stdframe.gfx or the ambient. Do not invent it."
+    },
+    {
+      "id": "P1-19",
+      "phase": 1,
+      "title": "Per-slot CONFIRM hint text (mcHint1..4 share one DefineEditText 32772)",
+      "status": "todo",
+      "evidence_refs": [
+        "PROGRESS.md block 104"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib",
+      "notes": "Needs a synthetic text field owned by the port, clearly marked."
+    },
+    {
+      "id": "P2-01",
+      "phase": 2,
+      "title": "Manhattan world grid, districts, building meshes, roads, props, collision hulls",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-stream",
+        "crates/prototype-render/src/world.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-stream --lib",
+      "notes": "Builds on the working cell scan + mesh pairing."
+    },
+    {
+      "id": "P2-02",
+      "phase": 2,
+      "title": "Dynamic cell/chunk streaming + LOD under mobile RAM budget",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-stream"
+      ],
+      "exit_gate_cmd": "device soak: peak RAM logged, no OOM",
+      "notes": "Budget target measured on POCO X7 Pro."
+    },
+    {
+      "id": "P2-03",
+      "phase": 2,
+      "title": "Skybox, fog, directional light and shadows",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-render"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+      "notes": "Replace missing sky/fog/shadows."
+    },
+    {
+      "id": "P2-04",
+      "phase": 2,
+      "title": "Dev-menu world warps, free-cam and LOD/shader debug toggles",
+      "status": "todo",
+      "evidence_refs": [
+        "SPECS/dev_menu.md"
+      ],
+      "exit_gate_cmd": "device: warp list loads each district",
+      "notes": "Depends on P1-16 for the remaining debug commands."
+    },
+    {
+      "id": "P2-05",
+      "phase": 2,
+      "title": "Dev harness auto_flyover",
+      "status": "todo",
+      "evidence_refs": [
+        "planned crates/prototype-dev-harness"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-dev-harness -- auto_flyover --log flight.json",
+      "notes": "Logs chunk load times, missing geometry and peak RAM per district."
+    },
+    {
+      "id": "P3-01",
+      "phase": 3,
+      "title": "Runtime TEXTURE_COMPRESSION_BC detection + CPU BCn decode path",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-render/src/dxt.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib dxt",
+      "notes": "Mali-G720 reports textureCompressionBC=false; native BCn stays for desktop/Adreno+Turnip."
+    },
+    {
+      "id": "P3-02",
+      "phase": 3,
+      "title": "Disk ASTC/ETC2 cache under <PROTOTYPE_DATA_DIR>/.proto_rust_cache/",
+      "status": "todo",
+      "evidence_refs": [
+        "AGENTS.md §3"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib && device texture-load timing",
+      "notes": "Transcode once, validate cache key + invalidation."
+    },
+    {
+      "id": "P3-03",
+      "phase": 3,
+      "title": "Material shader parameters + exact UV channel mapping",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-p3d/src/geometry.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib",
+      "notes": "diffuse/normal/specular/gloss/emissive/alpha-test/vertex colours."
+    },
+    {
+      "id": "P3-04",
+      "phase": 3,
+      "title": "Daylight/overcast/infected lighting, shadows and atmospheric fog parity",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-render"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+      "notes": "Compare against reference screenshots on desktop + Mali."
+    },
+    {
+      "id": "P3-05",
+      "phase": 3,
+      "title": "Full-corpus texture/material audit (0 unresolved ids)",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data/art.rcf 4775 Texture chunks"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-p3d --test texture_corpus -- --nocapture",
+      "notes": "Corpus test over every .p3d member."
+    },
+    {
+      "id": "P3-06",
+      "phase": 3,
+      "title": "Measured hybrid ECS spike (bevy_ecs headless, avian3d vs rapier3d)",
+      "status": "todo",
+      "evidence_refs": [
+        "AGENTS.md §7-8 Phase 3"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-sim --release -- spike && device 60 FPS + dev menu smoke",
+      "notes": "No bevy_render/ui/winit. Gate: 60 FPS with N entities and protodevmenu still starts missions."
+    },
+    {
+      "id": "P4-01",
+      "phase": 4,
+      "title": "Skeletal rigs, bone hierarchies, skinning weights",
+      "status": "todo",
+      "evidence_refs": [
+        "re/arefaris",
+        "re/pablopenna",
+        "crates/prototype-p3d/src/skin.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib skin",
+      "notes": "Fix remaining skinned shapes/streams (Alex vest, groundspike 0x3191)."
+    },
+    {
+      "id": "P4-02",
+      "phase": 4,
+      "title": "Animation clips and blend trees",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-p3d/src/anim.rs"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib anim",
+      "notes": "Current limits: two-loop blend, no IK, no root motion."
+    },
+    {
+      "id": "P4-03",
+      "phase": 4,
+      "title": "Alex Mercer + facial/body animation",
+      "status": "in_progress",
+      "evidence_refs": [
+        "PROGRESS.md Alex blocks",
+        "AAlex fixtures"
+      ],
+      "exit_gate_cmd": "device: Alex spawns, animates, collides",
+      "notes": "Depends on P4-01/P4-02."
+    },
+    {
+      "id": "P4-04",
+      "phase": 4,
+      "title": "Civilians, Blackwatch/Marines, Walkers/Hunters/Hydras/Leaders",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-sim (planned)"
+      ],
+      "exit_gate_cmd": "device inspect_entities report",
+      "notes": "Simulation-owned entities, renderer gets snapshots."
+    },
+    {
+      "id": "P4-05",
+      "phase": 4,
+      "title": "Vehicles: cars, APCs, tanks, helicopters",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-sim (planned)"
+      ],
+      "exit_gate_cmd": "device inspect_entities report",
+      "notes": "Vehicle physics begins here, completed Phase 8."
+    },
+    {
+      "id": "P4-06",
+      "phase": 4,
+      "title": "Dev-menu entity/vehicle spawner + inspect_entities harness",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-dev-harness (planned)"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-dev-harness -- inspect_entities",
+      "notes": "Cycles every model and clip, logs rig/bone anomalies."
+    },
+    {
+      "id": "P5-01",
+      "phase": 5,
+      "title": "Mission scripts, trigger volumes, objective state machines",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-lua",
+        "crates/prototype-engine"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-engine --lib",
+      "notes": "Expand the 70-mission registry."
+    },
+    {
+      "id": "P5-02",
+      "phase": 5,
+      "title": "Cutscene cameras + in-engine and Bink cutscenes",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-video",
+        "crates/prototype-render"
+      ],
+      "exit_gate_cmd": "device: opening cutscene plays without softlock",
+      "notes": "Cutscene camera path absent today."
+    },
+    {
+      "id": "P5-03",
+      "phase": 5,
+      "title": "Web of Intrigue, subtitles, dialogue/voice triggers",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data woi archives"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-engine --lib woi",
+      "notes": "Old WOI graph source absent (B5)."
+    },
+    {
+      "id": "P5-04",
+      "phase": 5,
+      "title": "Dev-menu mission/cutscene selector + mission-graph validator",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-dev-harness (planned)"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-dev-harness -- mission_graph",
+      "notes": "Headless validation of every mission script."
+    },
+    {
+      "id": "P6-01",
+      "phase": 6,
+      "title": "Locomotion: sprint, charged jump, air-dash, glide, wall-run, vault, hijack, fall impact",
+      "status": "todo",
+      "evidence_refs": [
+        "prototypeenginef.dll",
+        "re/arefaris"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib locomotion",
+      "notes": "Every physics constant and state transition decoded with evidence."
+    },
+    {
+      "id": "P6-02",
+      "phase": 6,
+      "title": "Offensive powers: Claws, Blade, Hammerfist, Whipfist, Musclemass, Groundspike, Devastators",
+      "status": "todo",
+      "evidence_refs": [
+        "prototypeenginef.dll"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib powers",
+      "notes": "Frame timings, hitboxes, damage curves, upgrades."
+    },
+    {
+      "id": "P6-03",
+      "phase": 6,
+      "title": "Defensive/utility powers: Shield, Armor, Consume, Disguise, Patsy, Artillery, vision modes",
+      "status": "todo",
+      "evidence_refs": [
+        "prototypeenginef.dll"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib powers",
+      "notes": "Disguise logic completed with Phase 7 alert system."
+    },
+    {
+      "id": "P6-04",
+      "phase": 6,
+      "title": "auto_combat_parkour bot",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-dev-harness (planned)"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-dev-harness -- auto_combat_parkour",
+      "notes": "Cycles powers, combos, consumes; logs state mismatches."
+    },
+    {
+      "id": "P7-01",
+      "phase": 7,
+      "title": "Pedestrian/traffic spawning and pathfinding",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-sim (planned)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib city_ai",
+      "notes": "Budgeted for mobile CPU."
+    },
+    {
+      "id": "P7-02",
+      "phase": 7,
+      "title": "Factions, Blackwatch strike teams, UAVs, hives, bases, alert/disguise escalation",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-sim (planned)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib factions",
+      "notes": "Live faction-vs-faction combat."
+    },
+    {
+      "id": "P7-03",
+      "phase": 7,
+      "title": "chaos_soak_test (50+ high-alert combatants)",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-dev-harness (planned)"
+      ],
+      "exit_gate_cmd": "cargo run -p prototype-dev-harness -- chaos_soak_test",
+      "notes": "Verifies pathfinding and CPU tick budget."
+    },
+    {
+      "id": "P8-01",
+      "phase": 8,
+      "title": "3D spatial SFX + dynamic stealth/combat music stems",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-audio"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-audio --lib",
+      "notes": "Stem switching follows alert state from Phase 7."
+    },
+    {
+      "id": "P8-02",
+      "phase": 8,
+      "title": "Voice banks and dialogue playback",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data audio archives"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-audio --lib voice",
+      "notes": "Bank ids from the shipped audio archives."
+    },
+    {
+      "id": "P8-03",
+      "phase": 8,
+      "title": "Particle emitters: blood, biomass, explosions, smoke, debris",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-render"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib vfx",
+      "notes": "Renderer-owned draw, sim-owned events."
+    },
+    {
+      "id": "P8-04",
+      "phase": 8,
+      "title": "Ragdolls, vehicle physics, destructible props/hives",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-sim (planned)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-sim --lib physics",
+      "notes": "Chosen physics backend from the Phase 3 spike."
+    },
+    {
+      "id": "P9-01",
+      "phase": 9,
+      "title": "Native Android touch controls (power wheel, contextual actions, swipe camera, layout)",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-android",
+        "crates/prototype-render/src/hud.rs"
+      ],
+      "exit_gate_cmd": "device: all controls reachable without the Xbox overlay",
+      "notes": "Replaces the temporary overlay; controller/KB+M retained."
+    },
+    {
+      "id": "P9-02",
+      "phase": 9,
+      "title": "60-120 FPS optimisation (pipeline cache, instancing, batching, zero-alloc hot loops)",
+      "status": "todo",
+      "evidence_refs": [
+        "device perf log"
+      ],
+      "exit_gate_cmd": "device: sustained >=60 fps with telemetry",
+      "notes": "Mali-G720 and Adreno paths both measured."
+    },
+    {
+      "id": "P9-03",
+      "phase": 9,
+      "title": "Full Save/Load parity",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-save"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
+      "notes": "Round-trip retail slots."
+    },
+    {
+      "id": "P9-04",
+      "phase": 9,
+      "title": "Android + Linux + Windows builds verified",
+      "status": "todo",
+      "evidence_refs": [
+        "CI (planned)"
+      ],
+      "exit_gate_cmd": "cargo build --release on all three targets",
+      "notes": "No desktop GPU available locally (C2 gap)."
+    },
+    {
+      "id": "P10-01",
+      "phase": 10,
+      "title": "Full campaign regression, side events, collectibles, EP upgrade shop",
+      "status": "todo",
+      "evidence_refs": [
+        "all phases"
+      ],
+      "exit_gate_cmd": "device: start-to-credits playthrough log",
+      "notes": "Edge-case bug fixes included."
+    },
+    {
+      "id": "P10-02",
+      "phase": 10,
+      "title": "Release packaging: README, setup guide, signed APK/Linux/Windows builds",
+      "status": "todo",
+      "evidence_refs": [
+        "README.md"
+      ],
+      "exit_gate_cmd": "signed artefacts + install/run checklist",
+      "notes": "BYO game files documented; no assets bundled."
+    }
+  ]
+}
