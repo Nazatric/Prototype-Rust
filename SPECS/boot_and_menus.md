@@ -90,13 +90,23 @@ centres `(0.16w, 0.76h)` and `(0.84w, 0.76h)`.
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
   applied by Rust equivalents of the movie's own functions. The highlight
   alpha is baked 90/256; the retail sweep is ActionScript.
-* **Options / Extras / Difficulty / Credits / Save-Load pages are log-only.**
-  The movies exist (`protooptions.gfx`, `protoextras.gfx`,
-  `protosaveload.gfx`, `protocredits.gfx`, `protovideooption.gfx`, … — offsets
-  in `SPECS/rcf_format.md` §5), but pages stop their row container on frame 0
-  of a 32/38-frame reveal and import siblings through `ImportAssets2`
-  (e.g. `protooptionsoverlay.gfx`); the loader does not resolve page siblings
-  yet.
+* **Options / Extras / Difficulty / Credits / Save-Load pages are wired
+  offline only.** The movies exist (`protooptions.gfx`,
+  `protoextras.gfx`, `protosaveload.gfx`, `protocredits.gfx`,
+  `protovideooption.gfx`, … — offsets in `SPECS/rcf_format.md` §5).
+  `protooptions.gfx` imports `OptionButtons from protooptionsoverlay.swf`
+  (local 5) and `StdOverlay from stdoverlay.swf` (local 9); the archive
+  stores both as `art\hud\*.gfx`. `GfxScreen::load` resolves those
+  siblings, and the new test `the_options_page_draws_its_imported_rows`
+  proves the settled page draws its four `mcOptionBtn0..3` rows with the
+  real atlas. **The app does not open the page yet** — `FrontEnd` only
+  preloads `MENU_MEMBERS`, so the in-app route is still the log-only arm.
+
+  [EVIDENCE: `cargo run -q -p prototype-gfx --example gfx_raw -- protooptions`
+  prints `local 5 <- OptionButtons from protooptionsoverlay.swf` and
+  `local 9 <- StdOverlay from stdoverlay.swf`]
+  [EVIDENCE: test `the_options_page_draws_its_imported_rows` in
+  crates/prototype-render/src/gfx_ui.rs]
 * **Continue / Quit / SaveLoad are unimplemented behaviours.**
 * `mcHint1..4` share one `DefineEditText` (id 32772), so per-slot hint text
   needs a synthetic field.

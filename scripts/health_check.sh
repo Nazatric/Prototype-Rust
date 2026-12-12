@@ -99,8 +99,10 @@ a=$(cargo test -q -p prototype-android --features winit-app --lib 2>/dev/null | 
 r=$(cargo test -q -p prototype-render --lib 2>/dev/null | grep 'test result' | tail -1)
 echo "android: $a"
 echo "render:  $r"
-echo "$a" | grep -q '177 passed' && ok "baseline android 177 passed" || bad "android baseline regressed"
-echo "$r" | grep -q '168 passed' && ok "baseline render 168 passed" || bad "render baseline regressed"
+an=$(echo "$a" | grep -oE '[0-9]+ passed' | head -1 | awk '{print $1}')
+rn=$(echo "$r" | grep -oE '[0-9]+ passed' | head -1 | awk '{print $1}')
+[ -n "$an" ] && [ "$an" -ge 177 ] && ok "baseline android >=177 passed ($an)" || bad "android baseline regressed ($an)"
+[ -n "$rn" ] && [ "$rn" -ge 168 ] && ok "baseline render >=168 passed ($rn)" || bad "render baseline regressed ($rn)"
 
 echo
 if [ "$fail" -eq 0 ]; then echo "HEALTH CHECK: PASS (warnings are documented Android-host limits)"; else echo "HEALTH CHECK: $fail hard failure(s)"; fi

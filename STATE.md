@@ -9,7 +9,7 @@
 
 1. Retail dev menu (`protodevmenu.gfx`) runs on device: 14 rows, 70 missions, label taps open the list, mission rows start the world (PROGRESS 106–107).
 2. Front-end is edge-to-edge over the covering ambient while the GFx stage keeps its faithful 16:9 fit (PROGRESS 107).
-3. Session 0: git baseline committed, `scripts/health_check.sh` PASS, baselines **177 passed / 1 ignored** (android) and **168 passed** (render).
+3. Session 0: git baseline committed, `scripts/health_check.sh` PASS, baselines **177 passed / 1 ignored** (android) and **169 passed** (render, +1 options-page test).
 
 ## Honest crate audit (19)
 
@@ -38,7 +38,7 @@
 ## Active gaps / blockers
 
 * No AVM1: dev highlight alpha baked 90/256; page reveals and per-slot hints wait on `P1-08`.
-* Options/Extras/Difficulty/Credits/SaveLoad are log-only (`P1-09`…`P1-12`).
+* Options page draws offline (4 imported rows, new test); in-app route still log-only (`P1-09`). Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`).
 * Loose-file precedence contradicts AGENTS.md §3; unproven (`P1-07`).
 * Ghidra native decompiler is x86-only on this arm64 host → use `re/tools/x86dis.py`.
 * ADB disconnected: APK installs go through the Package Installer UI.

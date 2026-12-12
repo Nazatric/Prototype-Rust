@@ -1176,4 +1176,37 @@ mod tests {
         let frame = hud.frame(0, 1280.0, 720.0);
         assert!(frame.triangles > 10_000);
     }
+
+    /// The Options page is a real movie plus two `ImportAssets2` siblings
+    /// (`protooptionsoverlay.swf`, `stdoverlay.swf`).  With the siblings
+    /// resolved, the settled page draws its four `mcOptionBtn*` rows from
+    /// the imported `OptionButtons` component — no synthetic content.
+    #[test]
+    fn the_options_page_draws_its_imported_rows() {
+        let page = load("protooptions");
+        assert_eq!(page.movie.frame_count, 3);
+        let frame = page.frame(2, 1280.0, 720.0);
+        assert!(frame.triangles > 1000, "{} triangles", frame.triangles);
+        let mut rows: Vec<&str> = frame
+            .buttons
+            .iter()
+            .map(|b| b.placement.as_str())
+            .filter(|p| p.starts_with("mcOptionBtn"))
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(
+            rows,
+            vec!["mcOptionBtn0", "mcOptionBtn1", "mcOptionBtn2", "mcOptionBtn3"]
+        );
+        for b in &frame.buttons {
+            assert!(
+                b.rect[0] >= 0.0 && b.rect[2] <= 1280.0 && b.rect[1] >= 0.0 && b.rect[3] <= 720.0,
+                "{} draws outside the stage: {:?}",
+                b.placement,
+                b.rect
+            );
+        }
+        // The overview hint bars are named placements the page acts on.
+        assert!(!frame.rects.is_empty(), "no named placement rects");
+    }
 }

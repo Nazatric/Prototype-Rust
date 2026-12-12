@@ -11,7 +11,7 @@
   },
   "baselines": {
     "android_lib": "177 passed / 1 ignored",
-    "render_lib": "168 passed",
+    "render_lib": "169 passed (168 floor + options page test)",
     "apk": "apk106/prototype-rs-block106.apk (3154373 B, md5 bdf9767f3c12334418cc68f2167e1380)"
   },
   "tasks": [
@@ -193,10 +193,11 @@
       "evidence_refs": [
         "game_data/art.rcf protooptions.gfx @ 36231168",
         "protooptionsoverlay.gfx @ 36241408",
-        "crates/prototype-android/src/app.rs options arm"
+        "crates/prototype-android/src/app.rs options arm",
+        "test the_options_page_draws_its_imported_rows (prototype-render/src/gfx_ui.rs)"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && offline preview PNG",
-      "notes": "Page stops its row container on frame 0 of a 32/38-frame reveal; siblings must load before the page is drawn."
+      "notes": "Sibling URLs proven: OptionButtons <- protooptionsoverlay.swf, StdOverlay <- stdoverlay.swf. Offline page draws 4 imported rows; app still logs the route (FrontEnd preloads only MENU_MEMBERS). Next: load page on demand from art.rcf + Screen::Page route."
     },
     {
       "id": "P1-10",
