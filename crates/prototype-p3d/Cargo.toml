@@ -1,0 +1,21 @@
+[package]
+name = "prototype-p3d"
+description = "Pure3D (P3D) chunk walker + decoders — the format Radical Entertainment shipped with every Prototype asset"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prototype-common = { workspace = true }
+prototype-math   = { workspace = true }
+bytemuck         = { workspace = true }
+byteorder        = { workspace = true }
+thiserror        = { workspace = true }
+crc32fast        = { workspace = true }
+
+[dev-dependencies]
+prototype-rcf = { workspace = true }

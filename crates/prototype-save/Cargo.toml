@@ -1,0 +1,11 @@
+[package]
+name = "prototype-save"
+description = "Versioned, checksummed save-game container for prototype-rs: encode/decode, v1->v2 migration, corruption detection"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]

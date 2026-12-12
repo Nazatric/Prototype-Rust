@@ -1,0 +1,35 @@
+[package]
+name = "prototype-render"
+description = "CPU mirror renderer + wgpu backend + gfxtextshader CPU port"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prototype-common = { workspace = true }
+prototype-p3d    = { workspace = true }
+prototype-gfx    = { workspace = true }
+prototype-math   = { workspace = true }
+prototype-video  = { workspace = true }
+bytemuck         = { workspace = true }
+byteorder        = { workspace = true }
+thiserror        = { workspace = true }
+log              = "0.4"
+wgpu             = { version = "25", optional = true, default-features = false, features = ["wgsl", "vulkan", "gles"] }
+naga             = { version = "25", optional = true, features = ["wgsl-in"] }
+pollster         = { version = "0.4", optional = true }
+
+[features]
+default = []
+# wgpu + naga backend — feature-gated so every CPU-only path works without
+# a GPU and so cross-compile audits don't drag wgpu into the audit.
+render-wgpu = ["dep:wgpu", "dep:naga", "dep:pollster"]
+
+[dev-dependencies]
+prototype-rcf = { workspace = true }
+naga = { workspace = true }
+prototype-p3d = { workspace = true }

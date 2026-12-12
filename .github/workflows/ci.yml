@@ -1,0 +1,147 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  test:
+    name: host tests (linux x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # audio-cpal links ALSA on the host; the boot-movie/gameplay
+      # device edges are feature-gated, so this only enables the
+      # host-audited audio path.
+      - name: Install ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev pkg-config
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      # This repository is deliberately not rustfmt-normalised (the
+      # handoff forbids mass reformatting); keep clippy/tests as the gate.
+      - name: Clippy (workspace)
+        run: cargo clippy --workspace --all-targets --release
+
+      - name: Test (workspace)
+        run: cargo test --workspace --release --no-fail-fast
+
+  android-check:
+    name: android check (${{ matrix.target }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: aarch64-linux-android
+            abi: arm64-v8a
+          - target: armv7-linux-androideabi
+            abi: armeabi-v7a
+          - target: x86_64-linux-android
+            abi: x86_64
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-${{ matrix.target }}
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          add-to-path: false
+
+      - name: Install cargo-ndk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk
+
+      # `check` (not `build`) is enough to prove the Android-only
+      # target-gated deps compile; the APK job does the real link.
+      - name: cargo ndk check
+        run: cargo ndk -t ${{ matrix.abi }} check -p prototype-android --features android-activity
+
+  apk:
+    name: debug APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: android-apk
+
+      - name: Install Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK
+        uses: nttld/setup-ndk@v1
+        with:
+          ndk-version: r26d
+          add-to-path: false
+
+      - name: Install cargo-apk
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-apk
+
+      # `cargo apk` uses the `[package.metadata.android]` block in
+      # crates/prototype-android/Cargo.toml (NativeActivity,
+      # minSdk 24, targetSdk 34).
+      - name: Build APK
+        run: cargo apk build -p prototype-android --features android-activity --release --target aarch64-linux-android
+
+      - name: Locate APK
+        run: |
+          find target -name '*.apk' -print
+          mkdir -p dist
+          cp "$(find target -name '*.apk' | head -1)" dist/prototype-rs.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prototype-rs-apk
+          path: dist/prototype-rs.apk
+          if-no-files-found: error
+
+  catalog-smoke:
+    name: catalog tools smoke (synthetic RCF)
+    runs-on: ubuntu-latest
+    needs: [test]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      # The real game archives are not redistributable; the workspace's
+      # RCF unit tests cover the parser, and this job only proves the
+      # binaries link and print usage on a clean runner.
+      - name: Build CLI
+        run: cargo build -p prototype-bin --release
+      - name: Usage
+        run: ./target/release/prototype-rs 2>&1 | grep -q catalog-rcf

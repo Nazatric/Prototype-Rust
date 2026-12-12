@@ -1,0 +1,1986 @@
+EXECUTIVE PRODUCER
+      Tim Bennison
+
+LEAD GAME DESIGNER
+      Eric Holmes
+
+DEVELOPMENT DIRECTOR
+      Lindz Williamson Christy
+
+TECHNICAL DIRECTOR
+      Neall Verheyde
+
+ART DIRECTORS
+      Martin Bae
+      Maurice Kimball
+      Chris Hassell
+
+TECHNICAL ART DIRECTOR
+      Rustle Hill
+
+SOUND DIRECTOR
+      Scott Morgan
+
+WRITER, GAME DESIGNER
+      Dennis Detwiller
+
+ORIGINAL CONCEPT BY
+      Eric Holmes
+      Dennis Detwiller
+      Tim Bennison
+      Martin Bae
+
+PRODUCERS
+      Maxime Belanger
+      Paul Pawlicki
+
+ASSOCIATE PRODUCER
+      Jon Lim
+
+ASSOCIATE ART DIRECTORS
+      Kev Chu
+      Scott Lee
+
+TECHNICAL PROJECT MANAGERS
+      Georgina Kwei
+      Pamela Chow
+
+ART PRODUCTION MANAGER
+      Steve Mele
+
+TECHNICAL GAME DESIGNERS
+      Dave Forsey
+      Brian Smedley
+
+GAME DESIGNERS
+      Matt Armstrong
+      Brian Vidovic
+      Greg Hennessey
+      Jason Sie
+      Johnny Huang
+      Lauren Wood
+      Malcolm Wilson
+      Mike Wong
+      Richard Clifford
+
+ADDITIONAL DESIGNERS
+      Joseph Schuurman
+      Lars Primgaard
+      Shane Elliott
+
+LEAD PROGRAMMERS
+      Bryan Brandt
+      Chris Cudahy
+      Kevin Coughlan
+
+PROGRAMMERS
+      Andrew Joe
+      Armin Bahramshahry
+      Bobby Paulose
+      Brandon McGuigan
+      Chris Sorrell
+      Chris Winder
+      Christopher Ball
+      Clarence Chu
+      Cong Ly
+      Dave Martindale
+      Diego Garces Casao
+      Eric Honsch
+      George Tatoulis
+      Henry Vogler
+      James Busby
+      Javier Arevalo
+      Keith O'Conor
+      Kevin Grant
+      Larbi Mouedden
+      Lars Wilke
+      Lin Ma
+      Maciej Mizerski
+      Manu Varghese
+      Matt Hughson
+      Matthew Miller
+      Nigel Brooke
+      Paul Stark
+      Peter Chan
+      Peter Mielcarski
+      Roger Irwin
+      Ross Kakuschke
+      Ryan Blazecka
+      Sergio Garces Casao
+      Simon Hatch
+      Som Yau
+      Steven Scherrelies
+      Tim Hinds
+      Vincent Mar
+      Zaven Ali
+      Ziemek Trzesicki
+
+ADDITIONAL PROGRAMMERS
+      Gill Jaysmith
+      Jasmin Patry
+      Josh Blommestein
+      Marcin Chady
+      Tom Legal
+
+CO-OP STUDENT PROGRAMMERS
+      Kelvin Ma
+      Shan Naziripour
+      Wilson Leong
+
+LEAD CHARACTER ARTISTS
+      Bobby Bath
+      Dan Roarty
+
+CHARACTER ARTISTS
+      Adam Scott
+      Raine Anderson
+      Tyler Wilson
+
+ADDITIONAL CHARACTER ARTISTS
+      Bradley Adams
+      John Wang
+      Jon Riva
+      Ken Ma
+      Matthew Charlesworth
+      Shawn Patapoff
+
+SHADER ARTISTS
+      Mark Mitchell
+      Roberto Hradec
+      Zoe Ananda
+
+LEAD GAMEPLAY ANIMATOR
+      Gerald Sombilon
+
+LEAD CINEMATICS ANIMATOR
+      Harry Ahn
+
+ANIMATORS
+      Adam Hansen
+      Anthony Cranfield-Rose
+      Dennis Opel
+      Derek Day
+      Dimitry Kuperman
+      Guy de Woolfson
+      Kenneth Chen
+      Michael Drew
+      Ryan Kemp
+      Stephanie Hoddy
+      Wade Howard
+
+LEAD ENVIRONMENT ARTIST
+      Jake Pokorny
+
+ENVIRONMENT ARTISTS
+      Aaron Parrott
+      Akio Kimoto
+      Alejandro Hidalgo
+      Boris Dimitrijevic
+      Brad Dixon
+      Chris Larsen
+      Danny Maher
+      Derek Young
+      Emmanuel Pappas
+      Eric Do
+      Eric Madill
+      Jakub Czeszejko-Sochacki
+      Joey Kutzer
+      Kally Chow
+      Kurtis Diston
+      Jason Pennington
+      Liam Gilbride
+      Mike Allen
+      Mike Jeffery
+      Patrick Lopetrone
+      Steven Huang
+      Warren Lee
+      Wayne Dalton
+      Yousuf Hossainy
+
+LEAD SPECIAL EFFECTS ARTIST
+      James Prevette
+
+SPECIAL EFFECTS ARTISTS
+      Allan McKay
+      Landin Kent
+      William Mauritzen
+
+PRESENTATION ARTISTS
+      Lee Steg
+      Dion Linaker
+
+CONCEPT ARTISTS
+      Dejan Ostojic
+      Brandon Reimchen
+      Branislav Perkovic
+      Robin Mitchell
+
+GRAPHIC ARTISTS
+      Shamus Horak
+      Ting Ting Chen
+
+SOUND DESIGNER
+      Cory Hawthorne
+
+SOUND MIXER
+      Rob Bridgett
+
+ADDITIONAL SOUND DESIGN
+      Ben McCullough
+      Roman Tomazin
+      Tyler Weiss
+
+ORIGINAL MUSIC
+      Cris Velasco
+      Sascha Dikiciyan
+
+ADDITIONAL MUSIC
+      Marc Baril
+
+ORCHESTRATOR/CONDUCTOR
+      Tim Davies
+
+ORCHESTRAL RECORDING ENGINEER/MIXER
+      Leslie Ann Jones
+
+ORCHESTRAL PRO TOOLS OPERATOR/EDITOR
+      Andre Zweers
+
+SCORE SUPERVISOR
+      Erin Collins
+
+ORCHESTRAL CONTRACTOR
+      Janet Ketchum
+
+CASTING AND VOICE DIRECTION
+      Eric Weiss
+      Tom Keegan
+
+VOICE CAST
+      Barry Pepper - Alex Mercer
+      Lake Bell - Dana Mercer
+      Jeff Pierce - The Specialist
+      Phil LaMarr - Dr. Bradley Ragland
+      Richard McGonagle - Colonel Taggart
+      Gordon Clapp - General Randall
+      Paul Guilfoyle - Dr. Raymond McMullen
+      Kari Whalgren - Elizabeth Green/The Mother
+      Vanessa Marshall - Karen Parker
+      Arif Kinchen - Miscellaneous Voices
+      Armando Valdez Kennedy - Miscellaneous Voices
+      Brian Bloom - Miscellaneous Voices
+      Brian Dobson - Miscellaneous Voices
+      Dave Fennoy -Miscellaneous Voices
+      Dave Wittenberg - Miscellaneous Voices
+      David Andriole - Miscellaneous Voices
+      David Lodge - Miscellaneous Voices
+      David Sobolov - Miscellaneous Voices
+      Diane Hsu - Miscellaneous Voices
+      Elizabeth Pena - Miscellaneous Voices
+      Felton Page-Kennedy - Miscellaneous Voices
+      Fred Tatasciore - Miscellaneous Voices
+      Gary Littman - Miscellaneous Voices
+      Greg Poland - Miscellaneous Voices
+      Jake Eberle - Miscellaneous Voices
+      James C. Mathis III - Miscellaneous Voices
+      James Patrick Stuart - Miscellaneous Voices
+      James Sie - Miscellaneous Voices
+      John Bentley - Miscellaneous Voices
+      Kari Whalgren -Miscellaneous Voices
+      Keith Ferguson - Miscellaneous Voices
+      Khary Payton - Miscellaneous Voices
+      Kim Coates - Miscellaneous Voices
+      Kirk Balz - Miscellaneous Voices
+      Louis Chirillo - Miscellaneous Voices
+      Mark Deacons - Miscellaneous Voices
+      Mark Oliver - Miscellaneous Voices
+      Mary Pinizzotto - Miscellaneous Voices
+      Maury Sterling - Miscellaneous Voices
+      Michael Kopsa - Miscellaneous Voices
+      Michael McGrady - Miscellaneous Voices
+      Michael Ralph - Miscellaneous Voices
+      Mitch Urban - Miscellaneous Voices
+      Monique Plant - Miscellaneous Voices
+      Nika Williams - Miscellaneous Voices
+      Nolan North - Miscellaneous Voices
+      Phil Carey - Miscellaneous Voices
+      Phil Proctor - Miscellaneous Voices
+      Rocco Rosario - Miscellaneous Voices
+      Ron Yuan - Miscellaneous Voices
+      Scott MacDonald - Miscellaneous Voices
+      Sean Donnellan - Miscellaneous Voices
+      Stephan Cox - Miscellaneous Voices
+      Steve Blum - Miscellaneous Voices
+      Susan Chester - Miscellaneous Voices
+      Tangie Ambrose - Miscellaneous Voices
+      Troy Baker - Miscellaneous Voices
+      Yuri Lowenthal - Miscellaneous Voices
+
+
+DIALOGUE RECORDING ENGINEERS
+      Chip Mullaney
+      Chris Winston
+      Lin Gardiner
+      Mike Patterson
+
+DIALOGUE EDITORS
+      Alex Cohen
+      Brady Cranfield Rose
+      Jordan Ivey
+      Lin Gardiner
+      Rob Coxford
+
+FOLEY ARTIST
+      Cam Wagner of Boardwalk Foley
+
+FOLEY RECORDISTS
+      Glen Noseworthy
+      Adam Sharpe
+      Mark Klausmeyer
+
+SOUND ADMINISTRATION
+      Nicole Pinto
+      Andrea Toyias
+
+QA LEADS
+      Jasbir Singh Roopra
+      Carvy Spindler
+
+QA TESTERS
+      Christopher Budgen
+      Daniel Gerlitz
+      Joseph Schuurman
+      Lars Primgaard
+      Matt Davies
+      Scott Murray
+      Sean Trembath
+      Shane Elliott
+      Shaun Tugade
+      Stephen Der
+      Xi Wang
+
+ADDITIONAL QA TESTERS
+      Aidan Green
+      Andrew Taylor
+      David Pettitt
+      Kenneth Banadyga
+      Kyle Jensen
+      Matthew McLean
+      Samuel Irwin
+      Sarah Hayward
+      Spencer Koenig
+
+ADVANCED TECHNOLOGY GROUP
+      Bryan Ewert
+      Chris Ozeroff
+      Claude Martins
+      Colin Caufield
+      David Hughes
+      Dean Broadland
+      Eason Hu
+      Harold Westlund
+      Hongzhi Wang
+      James Harrison
+      Jason Horbach
+      Jonathan Mitchell
+      Jonathan Thill
+      Josephine Hung
+      Justin Martin
+      Kevin Loose
+      Mark Berg
+      Mark James
+      Michael Hughes
+      Nima Shafaee
+      Raven Kopelman
+      Scott Andrews
+      Tai Meng
+      Troy Ristow
+      Tyson Brochu
+      Vidya Kotamraju
+      William Gates
+
+PRESIDENT OF RADICAL ENTERTAINMENT
+      Kelly Zmak
+
+VICE PRESIDENT OF TECHNOLOGY
+      David Fracchia
+
+DIRECTOR OF STUDIO MARKETING
+      Chris Ansell
+
+DIRECTOR OF MEDIA PRODUCTION
+      Jim Carey
+
+CREATIVE CONSULTANT AND WRITER
+      Paul Jenkins
+
+ADDITIONAL WRITERS
+      Greg Stolze
+      Helicon
+      Jimmy Palmiotti
+      Justin Gray
+
+CREATIVE CONSULTANTS
+      Aaron Sims
+      Adrian Smith
+      Artcoding
+      Axel Ortiz
+      Blur
+      Brain Zoo
+      Chester Chen
+      Gearbox
+      Goldtooth Creative
+      Greg Stolze
+      Humberto Ramos
+      Karl Kopiniski
+      Keiran Yanner
+      Kody Sabourin
+      Massive Black
+      Mike Corriero
+      National Archives and Records Administration
+      Official U.S. Marine Corps Web Site
+      Original Force 3D
+      Rainmaker
+      Richard Sardinha
+      Seth Arnott
+      Simon Fellah
+      Simplicity
+      Steven Giesler
+      Toren Atkinson
+      Vykarian
+      Wayne Barlowe
+      Young Min Yoon
+
+SPECIAL THANKS
+      Alison Verheyde
+      Amber Jordan
+      Amy Flower
+      Billy Lasby & Tag at the Vancouver Aquarium
+      Brandon Miller
+      Brett Silberg
+      Bruce Connop
+      Bruce Hack
+      Cam Weber
+      Catherine Jang
+      Chad Hennon
+      Craig Nelson
+      Craig Whitehead
+      Dan Berardo
+      Darren Woo
+      Eric Legaspi
+      Fernando Medrano
+      Francisco Pena
+      Geoff Thomas
+      George Mawle
+      Hani Ghazaleh
+      Herod Gilani
+      Ian Christy
+      Ian McNeil
+      Iain Ross
+      Jason Busch
+      Jason Cheng
+      Jason Philipchuk
+      Jeff Harkness
+      Jeff Solway
+      Jen MacDougall
+      Jeremy Isaak
+      Jinno Fuentecilla
+      John Adano
+      John Howard
+      Joyce Wu
+      Karen Mah
+      Kirsten Forbes
+      Larry Baert
+      Laura Piazza
+      Leah Rubin
+      Liezel Sinclair
+      Maria Ruiz-Isaac
+      Martin Veilleux
+      Mike Peredo
+      Nicole Silvestre
+      Paul Inouye
+      Robert Hansen
+      Ron Sombilon
+      Samuel Ko
+      Sarah Meagher
+      Shannon Hemmes
+      Sharon Brown-John
+      Stephanie Cates
+      Stephen van der Mescht
+      Steve Jones
+      Toby Hynes
+      Tricia Jellis
+      Tuan Lua
+      Wendy Robillard
+
+THE SONS AND DAUGHTERS OF HAIRCLUB
+      Kelby Honsch 06/2005
+      Kaden Kutzer 09/15/2005
+      Amber Wong 10/2005
+      Leo Mele 11/4/2005 
+      Samuel David Brooke 04/19/2006
+      Patrick Walter Kimball 06/07/2006
+      Sadie Olivia Lee 10/04/2006
+      Shayla Elizabeth Steg 01/26/2007
+      Sophia Emily Broadland 03/28/2007
+      John Eapen Varghese 05/26/2007
+      Charlotte Nadia Bennison 05/04/2007
+      Norah Mouedden 06/20/2007
+      Gabriel Zaia Hradec 08/12/2007
+      Paulina Mele 08/24/2007
+      Eden Henry Bridgett 02/06/2008
+      Clara Robin Morgan Marshall 02/06/2008
+      Solomon Diston Cruz 03/16/2008
+      Jaxson Kutzer 03/29/2008
+      Kira Jayden Lim 03/28/2008
+      Lucas Lee Sorrell 04/30/2008
+      Diego Hidalgo 04/13/2008
+      Kubo Tang Pokorny 05/08/2008
+      Marcus Sombilon 07/10/2008
+      Anais Chi Wilke 08/16/2008
+      Maya Detwiller 08/24/2008
+      Aubrey Jane Brandt 03/03/2009
+
+$DOWNLOADABLE_CONTENT
+      Paul Stark
+      Jim Carey
+      Shamus Horak
+      Kevin Grant
+      Jon Lim
+      Pam Chow
+      Chris Ansell
+      Anthony Deluca
+      Dave Fracchia
+      Paul Pawlicki
+      Neall Verheyde
+
+
+ACTIVISION
+
+SENIOR EXECUTIVE PRODUCER
+      Graham Fuchs
+
+SENIOR PRODUCER
+      Jamie Bafus
+
+ASSOCIATE PRODUCERS
+      John Sweeney
+      Kevin Umbricht
+
+PRODUCTION COORDINATOR
+      Bobby Munguia
+
+STUDIO HEAD
+      Steve Ackrich
+
+
+QUALITY ASSURANCE
+
+VP QUALITY ASSURANCE / CUSTOMER SERVICE
+      Paul Sterngold
+      Rich Robinson
+
+DIRECTOR, QUALITY ASSURANCE
+      Marilena Morini
+
+
+QUALITY ASSURANCE, FUNCTIONALITY
+
+QA PROJECT LEAD
+      Robin Odlum
+      David Luyties
+
+QA FLOOR LEADS
+      Robert Tai
+      Charles Moore
+      Phil Luke
+
+QA DATABASE MANAGER
+      Michael Genadry
+
+QA TESTERS
+      Jonathan Montgomery
+      Ari Epstein
+      Miguel Vega
+      Michael Longley
+      Richard Ledesma
+      Kelly Wentzel
+      Allen J. Gonzalez
+      Eric Hansen
+      Carlos Moran
+      Adam Thomas
+      Levi Luke
+      Miguel Arevalo
+      Justin Schriefer
+      Henry Trujillo
+      Jordan Rush
+      Katherine Chervenak
+      Lance Swegart
+      Bret Kittle
+      Mario Golden
+      T.J. Reichenbach
+      John Estioko
+      Kevin Chester
+      E.J. Massey
+      Michael Huffman
+      Jeffrey Carmichael
+      Jake Muir
+      Juan Medina
+      Raymund Pineda
+      Nicholas Springer
+      David Dunne
+      Ramon Villacorta
+      Don Carroll
+      Nicholas Klendworth
+
+
+
+QA SENIOR PROJECT LEAD
+      Vince Delupio
+
+QA MANAGER
+      Calvin Wong
+
+QA PROJECT LEAD, NIGHTSHIFT
+      James Davis
+
+QA FLOOR LEADS, NIGHTSHIFT
+      Erika Rodriguez
+      Jeff Mitchell
+
+QA TESTERS, NIGHTSHIFT
+      Gerald Artega
+      Joemar Bilog
+      Anthony Bosco
+      Ian Chaurero
+      Zachary Clairville
+      Scott Clark
+      Dereck Diaz
+      Eric Fobair
+      Andre Haftevani
+      James Hawthorne
+      Alan Headley
+      Caroline Hernandez
+      Jeff Mires
+      Steve Pastore
+      Trevor Potter
+      Noah Ryan-Stout
+      Oscar Quintana
+      Alejandro Ramirez
+      Leo Valtierra
+
+QA SENIOR PROJECT LEAD, NIGHTSHIFT
+      Anthony Korotko
+
+QA MANAGER, NIGHTSHIFT
+      Adam Hartsfield
+
+
+TECHNICAL REQUIREMENTS GROUP
+
+QA DIRECTOR
+      Christopher Wilson
+ 
+TRG SUBMISSIONS LEAD
+      Daniel L. Nichols
+      Christopher Norman
+  
+TRG SENIOR PLATFORM LEADS
+      Marc Villanueva
+      Teak Holley
+      Jason Harris
+      Kyle Carey
+ 
+TRG PLATFORM LEADS
+      Benjamin Abel 
+      Jared Baca
+      James Rose
+      Paul Carrion
+      Brian Bensi
+      Tomo Shikami
+ 
+TRG TESTERS
+      Alex Hirsch
+      Brandon Miller
+      Daniel Fehskens
+      Dustin Carter
+      Edger Sunga
+      Jacob Zwirn
+      Jason Garza
+      Jessica Eckstein
+      Jonathan Butcher
+      Josue Medina
+      Laurence Silva
+      Mark Ruzicka
+      Pisoth Chham
+      Rhonda Ramirez
+      Richard Tom
+      Anthony Bellisario
+      Brent Gothold
+      Brian Baker
+      Caleb Huddleston
+      Christopher McCardle
+      Colin Kawakami
+      Demetrius Hoston
+      Ian Pilcher
+      Jennifer Goodman
+      John McCurry
+      Keith Kodama
+      Kirt Sanchez
+      Kyle Robbins
+      Lacey Crawford-Witkos
+      Melvin Allen
+      Mike Juarez
+      Paco Erskine
+      Scott Borakove
+      Stefan Goodreau
+      Todd Baron
+      Zachary Blough 
+
+
+QA CODE RELEASE GROUP
+
+QA CRG PROJECT LEAD
+      Matt Ryan
+
+QA CRG FLOOR LEAD
+      Jonathan Mack
+
+QA CRG TESTERS
+      Christian Vasco
+
+
+QA COMPATABILITY LAB
+
+QA CL SENIOR PROJECT LEAD
+      Chris Neal
+
+QA CL LAB PROJECT LEAD
+      John Fenoglio
+      Farid Kazimi
+      Austin Lienzie
+
+QA CL LAB TESTERS
+      Albert lee
+      William Whaley
+
+
+QA AUDIO VISUAL LAB
+
+QA AV LAB PROJECT LEAD
+      Victor Durling
+
+QA AV LAB SENIOR TESTER
+      Cliff Hooper
+
+
+QA BURNROOM
+
+BURN ROOM SUPERVISOR
+      Joule Middleton
+
+BURN ROOM TECHNICIANS
+      Tyree Deramus
+      Danny Feng
+      Jose Hernandez
+      Kai Hsu
+      Sean Kim
+      Rodrigo Magana
+
+
+QA MIS
+
+SENIOR MANAGER, QA TECHNOLOGIES
+      Indra Yee
+
+QA MIS MANAGER
+      Dave Garcia-Gomez
+
+QA MIS TECHNICIANS
+      Teddy Hwang
+      Brian Martin
+      Jeremy Torres
+      Lawrence Wei
+
+QA MIS WEB DEVELOPER
+      Sean Olson
+
+QA MIS EQUIPMENT COORDINATORS
+      Long Le
+      Coleman Thaxton
+
+
+QA DATABASE ADMINISTRATION GROUP
+
+SENIOR LEAD DATABASE ADMINISTRATOR
+      Jeremy Richards
+
+LEAD DATABASE ADMINISTRATOR
+      Kelly Huffine
+
+DBA SENIOR TESTER
+      Christopher Shanley
+      Timothy Toledo
+
+DBA SENIOR TESTER
+      Wayne Williams
+      Derrick Davis
+
+DBA TESTERS
+      Dennis Soh
+      Mike Genadry
+      Nick Chavez
+      Allison Diaz
+      Matthew Hui
+      Randi Williams-Pardo
+
+
+QA OPERATIONS GROUP
+
+DIRECTOR, QA OPERATIONS
+      George Viegas
+
+OPERATIONS AND PLANNING SUPERVISOR
+      Jeremy Shortell
+
+OPERATIONS ASSOCIATE
+      Paul Colbert
+
+
+CUSTOMER SUPPORT
+
+CUSTOMER SUPPORT MANAGERS
+      Gary Bolduc
+      Michael Hill
+
+QA SPECIAL THANKS
+      Abby Alvarez
+      Nuria Andres
+      Brian Carlson
+      Mike Clarke
+      Randolph L.S. d'Amore
+      Aileen Paul
+      Maria Gonzalez
+      Sofia Hadjeri
+      Rachel Overton
+      Dylan Rixford
+      Tracy Sheppard
+      Jacqueline Jolie Sheltmire
+      Nadine Theuzillot
+      Jennifer Vitiello
+      Marc Williams
+      Freddie Odlum
+      Lorena Rosales
+      Rachael Harper
+
+
+GLOBAL BRAND MANAGEMENT
+
+DIRECTOR OF GLOBAL BRAND MANAGEMENT
+      Tracy Williams
+
+GLOBAL BRAND MANAGER
+      Greg Rosenfeld
+
+ASSOCIATE BRAND MANAGER
+      Steve Fuller
+
+
+PUBLIC RELATIONS AND PUBLICITY
+
+SR. MANAGER, CORPORATE COMMUNICATIONS
+      Mike Mantarro
+
+MANAGER, CORPORATE COMMUNICATIONS
+      Marshall MacLean
+
+JR. PUBLICIST, CORPORATE COMMUNICATIONS
+      Claire Gregory
+
+
+LOCALIZATIONS
+
+LOCALIZATION TOOLS AND SUPPORT
+      Xloc Inc.
+
+DIRECTOR OF PRODUCTION SERVICES EUROPE
+      Barry Kehoe
+
+LOCALIZATIONS PROJECT MANAGER
+      Mary Kettle
+
+LOCALIZATIONS QA LEAD
+      Dominik Hilse
+
+LOCALIZATIONS QA
+      Jon Galparsoro Lozano
+      Luis Hernandez Dalmau
+      Sergio Sampalo Alvarez
+      Jose Torres Garrido
+      Dimitri Baubooa
+      Eduardo Surian
+      Manuele Albano
+      Claudio Perazzo
+      Yves Saliou
+      Sebastian Le Port
+      Jeremy Fantoni
+
+
+LOCALIZATION CONSULTANT
+      Stephanie O'Malley Deming
+
+
+CENTRAL STUDIO
+
+LEAD GAME DESIGNER
+      Derek Daniels
+
+GAME DESIGNER
+      Thomas Wells
+
+GAME DESIGN ANALYST
+      Jeff Chen
+
+SENIOR DIRECTOR OF GAME DESIGN
+      Carl Schnurr
+
+MANAGER, CENTRAL USER TESTING
+      Ray Kowalewski
+
+
+CENTRAL ART SERVICES
+
+ART SERVICES MANAGER
+      Todd Pruyn
+
+ART SERVICES LEAD
+      David Asadourian
+
+ART SERVICES COORDINATORS
+      Mike Hunau
+      Christopher Reinhart
+      Charles Carr
+      Adam Bava
+      Randi Cohn
+
+
+CENTRAL AUDIO
+
+DIRECTOR OF CENTRAL AUDIO
+      Adam Levenson
+
+TALENT COORDINATOR
+      Noah Sarid
+
+CENTRAL TECHNOLOGY
+
+INSTALLER
+      Ryan Ford
+
+OPERATIONS
+
+SR. MANAGER, MAINLINE OPERATIONS
+      Jen Sullivan
+
+SR. DIRECTOR, SUPPLY CHAIN
+      Laura Hoegler
+
+ACTIVISION SPECIAL THANKS
+      Mike Griffith
+      Maria Stipp
+      Brian Ward
+      Will Kassoy
+      Dave Stohl
+      Dan Winters
+      Matt Wilkinson
+      Greg Deutsch
+      Chris Cosby
+      Jane Elms
+      Danielle Kim
+      Amanda O'Keefe
+      David Blackwell
+      Sheilah Brooks
+      Shannon Wahl 
+
+And all of our spouses, significant others, family, friends and coworkers who supported us.
+
+ADDITIONAL DIALOGUE
+      Adam Foshko
+ 
+ADDITIONAL CASTING, DIRECTION AND ENGINEERING BY
+      PCB Productions - Los Angeles, CA
+ 
+VOICE DIRECTION AND ENGINEERING:
+      Keith Arem
+ 
+ADDITIONAL ENGINEERING AND DIALOG EDITORIAL:
+      Aaron Gallant
+      Matt Lemberger
+      Austin Krier
+ 
+ADDITIONAL CASTING AND COORDINATION:
+      Valerie Arem
+  
+INTRO CINEMATIC BY
+      Blur Studios
+
+CG SUPERVISOR
+      Jerome Denjean
+
+ANIMATION SUPERVISORS
+      Derron Ross
+      Shaun Escayg
+
+CREATIVE DIRECTOR
+      Tim Miller
+ 
+PRODUCER
+      Debbie Yu
+
+EXECUTIVE PRODUCER
+      Al Shier
+
+FX SUPERVISOR
+      Brandon Riza
+
+MODELING, LIGHTING AND COMPOSITING LEAD
+      Chris Bedrosian
+
+LAYOUT
+      Franck Balson
+
+MODELING
+      Shaun Absher
+      Darren Butler
+      Zack Cork
+      Jinho Jang
+      Sze Jones
+      Alex Litchinko
+      Jan Major
+      Laurent Pierlot
+      Dan Woje
+ 
+RIGGING
+      Steven Caron
+      Enoch Ihde
+      Michael Stieber
+
+ANIMATION
+      Jean-Dominique Fievet
+      Jeremiah Izzard
+      David Lam
+      Michael Loeck
+      Nick Maw-Naing
+      Thai Nguyen
+      Rocky Vanoost
+      Jon Vener
+      Brian Whitmire
+
+HAIR AND CLOTH SIMULATION
+      Becca Baldwin
+      Jon Jordan
+ 
+LIGHTING AND COMPOSITING
+      Leandro Amaral
+      Jan Major
+      Laurent Pierlot
+      Brian Prince
+      Fabio Stabel
+      Dan Woje
+ 
+FX
+      Marek Denko
+      John Kosnik
+      Andrew Melnychuk-Oseen
+      Peter Sanitra
+ 
+MOCAP PREP AND CLEAN UP
+      Ryan Girard
+      Anthony Romero
+
+TECHNICAL AND QC SUPERVISORS
+      Shaun Absher
+      Steven Caron
+      Ben Durkin
+      Sze Jones
+      Barrett Meeker
+
+CONCEPT DESIGN
+      Chuck Wojtkiewicz
+
+MATTE PAINTER
+      Jaime Jasso
+
+TOOLS AND SCRIPTS
+      Karl "Krash" Goldshmidt
+      Eric Hulser
+      Jentzen Mooney
+      Tomas Pulmano
+ 
+PROGRAMMING AND SYSTEMS ADMINISTRATION
+      Duane Powell
+      Jeremy Donahue
+      Paul Huang
+      Matt Newell
+      Abe Shelton
+
+MOCAP TALENT
+      Dalilah-Rain Freedman
+      Christopher Hicks
+      Kristin Rinaldi
+      Derron Ross
+
+
+ADDITIONAL CINEMATICS BY
+      Brain Zoo Studios
+
+EXECUTIVE PRODUCER / CREATIVE DIRECTOR
+      Mo Davoudian
+
+PRODUCER
+      Les Jones
+
+ANIMATION DIRECTOR
+      Doug Buzwick
+
+EDITOR
+      Desireh Sedaghat
+
+ART DIRECTOR
+      Hyon Kim
+
+LEAD TDS
+      Hyon Kim
+      Francis Co
+      David Hickey
+
+CG ARITSTS
+      Mark Levine
+      Tricia Barrett
+      Christy Arnold
+      Vincent kuo
+      Daniel Herrera
+      Holly Wagner
+      Hung Vodinh
+      Sanjay Chand
+      Steven Chen
+      Paul Haman
+      Thomas Judd
+
+MOTION CAPTURE ACTORS
+      George Roberson
+      Megan Nguyen
+      Sean Kinney
+      Mo Davoudian
+
+
+WEB OF INTRIGUE CINEMATICS BY
+      GoldTooth Creative
+
+DIRECTOR / LEAD EDITOR
+      Paul Furminger
+
+EXECUTIVE PRODUCER / CREATIVE DIRECTOR
+      Kody Sabourin
+
+PRODUCER / ASSOCIATE CREATIVE DIRECTOR
+      Ben Burden Smith
+
+PRODUCTION MANAGER
+      Julia Ferguson
+
+AUDIO DIRECTOR
+      Tyler Weiss
+
+ASSISTANT AUDIO
+      Brooke Graeff
+
+LEAD MOTION GRAPHICS ARTIST
+      Jose Pablo Gonzalez
+
+EDITOR / MOTION GRAPHICS ARTIST
+      Lisa von Sturmer
+
+MOTION GRAPHICS ARTIST
+      Alex Rupert
+
+CONCEPT DESIGN / 2D DIGITAL ARTIST
+      Mike Smith-Kennard
+
+3D DIGITAL ARTIST
+      Nathan Breton
+
+ASSISTANT EDITOR / 2D DIGITAL ARTIST
+      Andrew McSherry
+
+COMPOSITOR
+      Keegen Douglas
+
+EDITOR
+      Mike Dowding
+
+ASSISTANT COORDINATOR
+      Natalie LaPointe
+
+UBISOFT CONNECT VERSION
+
+ACTIVISION PUBLISHING
+SENIOR DIRECTOR
+      Christopher Wilson
+      
+PRODUCER
+      David Lara
+      
+EMERGING FRANCHISES
+      Jason Finn
+      Kenny Lennon
+      Becca Verstraete
+      Ben Perry
+      William De La Torre
+      
+BEENOX
+      Nicolas Bourgault
+      Simon Caux-Barge
+      Mathieu Charlebois-Lévesque
+      Benjamin Descamps
+      Gabriel Dion
+      Guillaume Duminy
+      Richard Harvey-Levert
+      Jonathan St-André
+      Philippe Troie
+      Laura Turcotte
+
+SPECIAL THANKS
+      David Boudreault
+      Karim Idrissi
+      Nicolas Lepage
+      Marc-Alexandre Milot
+      Valentin Nicolats
+      Tristan Roy-Nault
+      Sébastien Saucier
+
+QA - MINNESOTA
+PROJECT LEAD
+      Arden Chrusciel
+      Simon Wolfe
+      
+ASSOCIATE PROJECT LEAD
+      Nicholas Littlefield
+      Michael Ritari
+      
+SENIOR TESTER
+      Gabriel Barott
+      
+QA TESTER
+      Alex Fox
+      Cason Lyons
+      Chue Vue
+      Emily Danko
+      Eric Stites
+      Ian Hickel
+      Kole Buscher
+      Logan Klopp
+      Michael Leonard
+      Michael Rauser
+      Michael Sullivan
+      Yai Chang
+
+TECHNICAL REQUIREMENTS GROUP
+SR TRG PLATFORM LEAD
+      Brian Bensi
+      Nicholas Blanchard
+      
+PLATFORM LEADS
+      Kenneth Curtis
+      Oliver Hsia
+      Donny Laws
+      Alden Paguia
+      
+ASSOCIATE PROJECT LEAD	
+      Fin Burbey
+      Colin Kawakami
+      Dannette Salinas
+      Hunter Stokes
+      Jonathan Wood
+      
+TECHNICAL REQUIREMENT SPECIALISTS
+      Zach Alicaway
+      Eric Castillo
+      Kyle Cloos
+      David Delanty
+      Peter Doan
+      Andrea Livingston
+      Damien Miller
+      Tom Shelley
+      Sara Valdez
+
+SR REQUIREMENTS TESTER
+      Tyler Perez
+      Tevin Wilkerson
+      
+TECHNICAL REQUIREMENTS TESTER
+      Kevin Baxter
+      Brian Dionne
+      Tim Fox
+      Chris Tomlinson
+      
+QA - LABS
+ASSOCIATE PROJECT LEAD
+      John Purdham 
+      Zach Hayes
+      Nick Ingerson
+      
+SENIOR TESTER
+      Damien Poncel
+      Alex Schindeldecker
+
+QA TESTER
+      Brendan Wilson
+      Jac Mateja
+      Jace Floyd
+      Samuel Grausam
+
+PRODUCTION SERVICES EUROPE
+ACTIVISION LOCALIZATION
+      Barry Kehoe
+      Fiona Ebbs
+      Javier Martin Alvarez
+      Muirne Maher
+      Joe Manly
+      Marina Montero Caamaño
+      Lily Dashkevich
+      Dirim Dikol
+      Andrea Rueda
+      Maria Simkhes
+      Julie Wüthrich
+      Carl Cullen
+      Adam McCarthy
+      Maisoun Qasem
+      Khawla Mualla
+      Thierry Moura
+      Mai Miyakawa
+      Saori Ichiryu
+      Hojeong Kim
+      Choonkyu Lee
+      Xiaoming Wu
+      Jiawen Cen
+      Chia Yin Tien
+      Lydia Yi Chen Li
+      Kira Bayda
+      Alaa Magdy
+      Walison Andrade
+      Thomas Strahl
+      Manon Boderé
+      Marina Nicolás López
+      Greta Fardello
+      Otowa Fukahori
+      Iksong Kim
+      Aurora Trigo
+      Hubert Zięba
+      Trevor Hayman Lo
+      Deniz Özdemir
+      Javier Martin Alvarez
+      Oguzhan Uygun
+      Pattadon Kamolsereerat
+      Nopparuj Saadruks
+      Tamara Martin
+      Kevin Hannigan
+      Caterina Singh
+      Sinéad O'Shaughnessy
+      Rosslyn Doyle
+      Fergus Lindsay
+      Ciarán O'Shea
+      Mannix Kelly
+      Franck Morisseau
+      Igor Mantovani
+      Julie Balester
+      Werner Nemetz
+      Heberto Rios
+      Manuela Loritz
+      Eva Lara
+      Tomasz Wojtkiewicz
+      Yongwon La
+      Sami Eltaib
+      Virginia Vega
+      Noriyuki Dochi
+      Ekaterina Vdovchenko
+      Yifu Chen
+      Haeun Kang
+      Karlla Melo
+      Angelo Nieri
+      Francesca Palumbo
+      Aziz Janah
+      Constantin Ignat
+      Falk Buerger
+      Sonia Martín Lafuente
+      Leonardo Christello Díaz
+      Lucas Almada Pinto
+      Lolita Guseinova
+      Dominik Merkun
+      Salah Khalil
+      Minji Kim
+      Aki Nishikawa
+      Wenyang Zhao
+      Shan Huei Lu
+      Christophe Bugny-Leroy
+      Pierrick Eliceiry
+      Marylou Larrieu
+      Yuri Filippi
+      Fabiana Ippolito
+      Sara Gazzadi
+      Lea Skudlarek
+      Peter Röthlein
+      Justus-Benedict Wagener
+      Raquel Lijó Gómez
+      Verónica Ramírez Olivero
+      Eugenia Domínguez Rodríguez
+      Leticia Sessa
+      Mayela Izaguirre Sousa
+      Gustavo Serdoch
+      Sabrina Veloso
+      Fernanda Brito
+      Allan Fidelis
+      Sergei Moistus
+      Asya Moskalenko
+      Olha Samara
+      Krzysztof Podstawski
+      Monika Kuźba
+      Martyna Gołaś
+      Hammou Houdjedje
+      Hana Ismail
+      Jaeyoung Han
+      Jakyung Koo
+      Jieun Park
+      Eri Drugeon
+      Kazuki Ueno
+      Qitao Zhu
+      Jinghong Yan
+      Chunjun Guo
+      Ya-Han Chang
+      Wei Lin Lai
+      Léo Siron
+      Aurélien Taraud
+      Axel Fernandez
+      Margot Biland
+      Romane Glas
+      Pierre Henry
+      Manon Victoire
+      Marco Santorsa
+      Alex Siddi
+      Emanuele Davide Chiappetta
+      Michael Morelli
+      Vittoria Scarso
+      Mario Altrui
+      Valeria Pagotto
+      Elisa Armari
+      Alina Catalina Petica
+      Holger Schwendler
+      Natascha Gehring
+      Julia Schimanski
+      Angela Brauer
+      Chris Bethe
+      Valeria Wittmann
+      Kevin Li
+      Jule Marie Loescher
+      María Lucía Martínez del Jesús
+      Adrián González Blanco
+      Melody Rodríguez Lomba
+      Ana Sánchez
+      Níchel Moreno Vieira
+      Álvaro Cima Fernández
+      Jose Belmonte
+      Jesús Echeverría Magunacelaya
+      Daniela Uribe Venegas
+      Simón Salvatierra L.
+      Guillermo Lara Franco
+      Iván Schweizer
+      Ana Olivares Muñoz Ledo
+      Eliette Hermosilla Saavedra
+      Victor Jimenez
+      Eduardo dos Santos Tomazzoni
+      Gabriel Delbone
+      Talita Colin Pereira
+      Matheus Angelotti
+      Cristine Fernandes dos Santos
+      Mateus Tarckiani Faria
+      Daria Demianenko
+      Nadia Onoguekhian-Habert
+      Valeria Brinza
+      Irina Mufazalova
+      Viktoriia Artamonova
+      Pavlo Konon
+      Dominik Gliwinski
+      Anastasiia Danilina
+      Katarzyna Tokarczyk
+      Mikołaj Kukiałka
+      Marta Wróblewska
+      Hubert Matijuk
+      Angela Simiriotis
+      Dina Tamimi
+      Abdurrahman Abuali
+      Ameen Noor
+      Rana Roshdy
+      Anis Slimene
+      Mohammed Algharrash
+      Omran Abedalkader
+      Yeonji Kim
+      Ilji Maeng
+      Kang Hyuck Lee
+      Miseon Kim
+      Jeewoo Yoon
+      Sojin Lee
+      Hana Suzuki
+      Yuki Matsuo
+      Hitomi Rorke
+      Maya Iba
+      Hiroomi Kitsugi
+      Kazuma Ukawa
+      Ikumi Ozono Foreman
+      Minami Slezacek
+      Jaeseong Ma
+      Mikari Sakurada
+      Zhexun Hou
+      Xueting Wang
+      Chenghao Liu
+      Ru Bai
+      Mengtong Xiao
+      Ching Yun Lu
+      Ivy Ho
+      Ya Ching Chang
+      Kurt Chen
+      Estella Hung
+      Qingqing Zhao
+      Hao Ping Chang
+      Damian Debny
+      Parat Piyapanant
+      Kanokwan Phungkhliang
+      Alex Mangdindam
+      Polawat Tantirangsee
+      Pam Prommetta
+      Ekin Konya
+      Onur Demir
+      Emre Öney
+      Daniel Gu
+      Carolin Zaniewicz
+  
+DEMONWARE
+      Jordan Abbatiello
+      Elijah Abram
+      George Adyrhaiev
+      Ria Agarwal
+      Caitlin Ah Sing
+      Sameer Ahmed
+      Alaa Al-Ramly
+      Cameron Altenhof-Long
+      Ryad Ammar
+      Andreas Anglin
+      Bassel Ashi
+      Segal Au
+      Vladimir Avram
+      Noah Baker
+      Graeme Baker
+      David Ballano-Fernandez
+      Gaurav Baney
+      Pooja Bansal
+      Rob Baron
+      Ally Barra
+      Patrick Barrington
+      Graeme Bates
+      Edgar Baudry
+      Alberto Bautista
+      Kavish Bhathija
+      Sushil Bhojwani
+      Rishav Bhowmick
+      Robin Björklin
+      Amanda Black
+      Jordan Black 
+      Cormac Blackwell
+      Alex Blackwell
+      Katarzyna (Kat) Boddy
+      Dustin Boersma
+      Andrea Boonyarungsrit
+      Xander Botha
+      Will Bowers
+      Alex Boyd
+      Suzanne Boylan
+      Morgan Brickley
+      Dmitri Burakov
+      Luke Burden
+      Mark Burmeister
+      Kyle Burnette
+      Gemma Butterly
+      Will Cagney Murphy
+      Grant Cahill
+      Vinicius Caixeta dos Santos
+      Josh Campbell
+      Daniel Casari
+      Neil Eldridge
+      Luca Castoro
+      Gabriele Cerami
+      Frederico Cerqueira Alves
+      Pratik Chakravorty
+      Henry Chan
+      Karan Chaudhary
+      Liang Chen
+      Mike Chi
+      Vito Francisco Chiarella
+      Richard Chien
+      Luca Chiossi
+      Olivia Chung
+      Amy Collins
+      Iván Company Avi
+      Conor Conroy
+      Sean Cortes
+      Etienne Cournoyer
+      Keith Crosby
+      Colin Cyr
+      Rebecca Czaicka
+      Tim Czerniak
+      Darius Darida
+      Kris Davidsohn
+      James Davidson
+      Mauro de Carvalho
+      Emily DeLisle
+      Thayer Dennison
+      Hamad Deshmukh
+      Avery Devlin
+      Esteban Diaz
+      Julian Ding
+      Andre Campos
+      Juan Domenech Fernandez
+      Dylan Dowling
+      Malcolm Dowse
+      Martynas Draždžiulis
+      Tom Dryer
+      Mitch Duffield
+      J.R. Dunn
+      Steven Eareast
+      Terrence Earle
+      Mike Edwards
+      Stanislava Egorova
+      Edwin Elisia
+      Robin Ellsworth
+      Farzin Faghihi
+      Shawn Feeney
+      Kevin Fei
+      Julie Ferguson
+      Brendan Fields
+      Patrick Filion
+      Sergei Fomin
+      Steven Foster
+      Eric Frank
+      Steve Fraser
+      Kurt Gabrick
+      Michael Gale
+      Rob Gallagher
+      Samson Gama
+      Vidhi Gandhi
+      Omi Gao
+      Michael Geary
+      Taylor Geery
+      Ayush Ghai
+      Maarten Goldstein
+      Daria Golubova
+      Luis Gomez
+      David Grant
+      Jeff Greene
+      Björn Grönesjö
+      Stephen Guan
+      Manek Gujral
+      Artur Gukasian
+      Alex Guo
+      Varun Gupta
+      James Hall
+      Alan Hall
+      Marcus Hall
+      Josh Hall
+      Padraic Hallinan
+      Jack Halpin
+      John Hamill
+      Dermot Hanley
+      Luke Hansen
+      Ida Hashemi
+      Bowen He
+      Cheryl Hepas
+      Rory Higgins
+      Paul Hoefgen
+      Thomas Holland
+      Luke Hollinda
+      Nick Hopewell
+      Mykola Hrebenyuk
+      Yiming Huang
+      Karlo Hurtado
+      Abe Hwang
+      Albert Hynek
+      Adam Hynek
+      Omar Ishkintana
+      Ashrey Jairath
+      Ebby Jeyapaul
+      Will Ji
+      Fan Jia
+      Roy Jiang
+      Jean-Philippe Jodoin
+      Nick Johnson
+      Jagadish Kagitala
+      Animesh Kanabar
+      Samir Karki
+      Shadae Kawaguchi
+      Romin Kayani
+      Valery Kayukov
+      Anastasia Kim
+      Chris Kimberley
+      Karolina Kluska
+      Chris Knee
+      Casey Knutson
+      Vijendar Komalla
+      Yurii Konovaliuk
+      Vincent Koo
+      Dustin Koupal
+      Vlad Kovacik
+      Ivan Kovalkovskyi
+      Yevhen Kovtun
+      Harsha Krishne Gowda
+      Kendra Krzywicki
+      Omkar Kulkarni
+      Joseph Kulnis
+      Allan Kumka
+      Maksym Kuts
+      Jesse Labate
+      Aidan Lambe
+      David Landau
+      Klaudia Landicho
+      Ian Laue
+      Alan Lavery
+      Jasmine Lea
+      Imre Leen
+      Karina Lei
+      Jason Lei
+      Cristina Lester
+      Anthony Leung
+      Zoey Liao
+      Zhi Han Lim
+      Daniel Lin
+      Jessica Lin
+      Derek Lindahl
+      Will Liu
+      Sampson Liu
+      Aaron LIU
+      Steve Loken
+      Daniella Almeida
+      Zach Lorimer
+      Laurent Loubière
+      Yunjia Lu
+      Francis Lu
+      Pat Lynam
+      Andrei Vladimirovich Lysov
+      Rohith Madamshetty
+      Robin Mahony
+      Bruno de Lima Marques
+      Damien Marshall
+      Asako Matsuoka
+      Meabh McCarthy
+      Emma McCarthy
+      Martin McGovern
+      Chris McKnight
+      Pat McKnight
+      Emily Mecke
+      Adit Mehta
+      Tal Melamed
+      Arthur Mencke
+      Enrique Mendoza
+      Matt Mercer
+      Carlo Messere
+      Deives Michellis
+      Alex Miller
+      George Miller
+      Kalah Mingo
+      Andrew Mitchell
+      Pranay Mithaigari
+      Robin Mizreh
+      Yawar Mohammad Khan
+      Derick Moncado
+      Jennifer Morehead
+      Jen Muller
+      David Munton
+      Visalakshi Murugappan
+      James Nagel
+      Sivateja Nalluri
+      Dave Neary
+      Trung Nguyen
+      Darrin Nguyen
+      Chenyang Nie
+      Vadzim Novikau
+      Shaunee OBrien
+      John O'Donnell
+      Cathal O'Halloran
+      Stephen O'Neill
+      Kevin O'Sullivan
+      Mônica Mota Ocariz
+      Jacob Odulio
+      Rich Oh
+      Hyeree Oh
+      Ayokunle Onamusi
+      Curtis Onuczko
+      Gilberto Ortiz
+      Andrei Pampukha
+      Pritish Panda
+      Gabor Pardi-Kis
+      Tirth Patel
+      Julilla Paul
+      Adam Penner
+      Amy Perdiew
+      Dan Pereira
+      Jithin P
+      Julio Cesar Pescuite Goncalves Batista
+      Andy Phillips
+      Byron Pile
+      Clark Polo
+      Ery Polovina
+      Owen Poon
+      Glen Powley
+      Rashmi Prasad
+      Neil Prasad
+      Dara Price
+      Yifei Qu
+      Gary Quan
+      Kenneth Quibuyen
+      Attheera Rachkeeree
+      Sindhoora Rangineni
+      Rajeev Ranjan
+      Pariya Raoufi
+      Froilán Regueiro Noguera
+      Andrew Reiser
+      Tom Remoleur
+      Maksym Reva
+      Gabe Reyes
+      Eric Ripa
+      Stephen Roantree
+      Julian Rocha
+      Samus Rooney
+      Roman Rose
+      Tanner Roundy
+      Andrew Rowe
+      David Rux
+      David Ryan
+      Jaskaren Saini
+      Luca Salfi
+      Vinita Samnani
+      Art Santos
+      Angela D Scott
+      Kameshwara Sekar
+      Sanyami Shah
+      Kushal Shah
+      Jason Shao
+      Hessamoddin Sharifpour
+      Aaron Sharkey
+      Matthew Shaw
+      Pavel Shchurov
+      Rob Sherman
+      Jordan Siaw
+      Jeff Siegel
+      Frances Sin
+      Chaudhary Guroosh Singh
+      Hugo Slabbert
+      Marek Slabicki
+      Cormac Smartt
+      Greg Smith
+      Adham Sorour
+      Alexis Braga Sotto Maior
+      Flavie Soudant
+      Roland-Ovidiu Stefani
+      Nive Subas
+      Jiawei Sun
+      Matthew Taggart
+      Christopher Tan
+      Steve Thiakos
+      Keenan Tims
+      Vlad Titov
+      Michael Tom-Wing
+      Mark Tong
+      Carlos Torres
+      Camy Tran
+      Stella Tran
+      Mike Trienis
+      An-Chih Tsai
+      Tim Tschirner
+      Oleksandr Tymchyshyn
+      Rashid Umar
+      Mithun Krishnan Umesan
+      Ravi Vadlamudi
+      Ali Vakilzade
+      Vikrant Vikrant
+      David Villatoro
+      Max Vizard
+      Francis Wan
+      Jun Wang
+      Yuke Wang
+      Angela Wang
+      Eden Wang
+      Jason Wei
+      William Wei
+      Jacob Wessa
+      Mike Whitty
+      Patrik Wihlke
+      Josh Williams
+      Clint Willmore
+      Cara Wills
+      Nic Wolf
+      Sean Wu
+      Ruiyuan Xia
+      Jeffery Xiao
+      Jake Xu
+      Woody Yang
+      Steven Yang
+      Iris Yao
+      Otto Yiu
+      Jason You
+      Andrew Yu
+      Sky Yuan
+      Andrew Yuen
+      Reza Zarebidaky
+      Allen Zhang
+      Yi Zhang
+      Pete Zhang
+      Chuan Zhang
+      Minchang Zhang
+      Jessica Zhao
+      Yicong Zhou
+      Xinqi Zhu
+      
+IRON GALAXY STUDIOS
+      Adam Kavanaugh
+      Anna Heart
+      Austin Lasher
+      Bill Sellinger
+      Brandon Miller
+      Brian Rose
+      Carlo Mixco
+      Connor Fitzpatrick
+      Eric Musser
+      Jacob McLemore
+      James Longstreet
+      Jonathan Mosoff
+      Karim Abdel Hamid
+      Madeline LaPorte
+      Mark Reeves
+      Steve Burton
+Fonts by T26 Digital Type Foundry
+
+Dolby and the double-D symbol are trademarks of Dolby Laboratories
+
+Portions of this software are included under license © 2008 Scaleform Corporation.  All rights reserved.
+
+Alienware and the Alienware logo are registered trademarks and trademarks of Alienware Corporation
+LOGO:AlienwareLogo
+
+Uses Bink video.  Copyright © 1997-2009 by RAD Game Tools, Inc.
+
+LOGO:BinkLogo
+
+Lua 5.0\nCopyright © 1994-2008 Lua.org, PUC-Rio.
+
+libpng version 1.2.8 - December 3, 2004\nCopyright © 1998-2004 Glenn Randers-Pehrson
+
+zlib version 1.2.3, July 18, 2005\nCopyright © 1995-2005\nJean-Loup Gailly and Mark Adler
+
+Pluto version 2.3, February 20, 2008\nCopyright © 2004 by Ben Sunshine-Hill

@@ -1,0 +1,16 @@
+[package]
+name = "prototype-refl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Reflection data extracted from prototypeenginef.dll: content::ClassInfo registry and (later) property schemas"
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+prototype-common.workspace = true
+
+[dev-dependencies]

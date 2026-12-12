@@ -1,0 +1,38 @@
+# ---- build / generated -------------------------------------------------
+target/
+*.rlib
+*.rmeta
+*.d
+*.pdb
+incremental/
+
+# ---- local evidence and device captures (never part of the source) -----
+catalogs/
+apk*/
+ghidra_projects/
+re_notes/
+*.log
+*.png
+*.jpg
+*.ppm
+*.idsig
+
+# ---- Activision / Radical game data (clean-room rule) ------------------
+# Never commit the retail engine, archives, Pure3D assets, video, or
+# extracted data.  Game files stay in PROTOTYPE_DATA_DIR, outside git.
+*.dll
+*.exe
+*.rcf
+*.p3d
+*.p3d.rz
+*.bik
+*.dat
+*.apk
+*.tbl
+.p3d/
+
+# ---- editor / OS -------------------------------------------------------
+.DS_Store
+.idea/
+.vscode/
+*.swp

@@ -1,0 +1,20 @@
+[package]
+name = "prototype-rcf"
+description = "Radical Cement File (RCF) archive walker + RZ decompressor"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+prototype-common = { workspace = true }
+prototype-p3d    = { workspace = true }
+byteorder        = { workspace = true }
+thiserror        = { workspace = true }
+crc32fast        = { workspace = true }
+
+[dev-dependencies]
+prototype-lua = { workspace = true }

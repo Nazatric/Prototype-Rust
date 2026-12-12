@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prototype Rust — the activity theme.
+
+     `Theme.NoTitleBar.Fullscreen` hides the title and status bar, but the
+     window still excludes the display cutout (the punch-hole camera strip:
+     `dumpsys display` reports 130 px on the right edge in landscape on the
+     target phone), which left a black column beside the game.  `shortEdges`
+     lets the window own the whole panel; the immersive JNI call in
+     `activity.rs` hides the navigation/gesture bar on top of this. -->
+<resources>
+    <style name="PrototypeFullscreen" parent="@android:style/Theme.NoTitleBar.Fullscreen">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+</resources>
