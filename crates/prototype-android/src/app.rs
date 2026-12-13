@@ -855,6 +855,15 @@ pub struct App {
         crate::frontend::DevState,
         prototype_render::gfx_ui::GfxFrame,
     )>,
+    /// Reveal clock for the on-demand shipped page (the row container's
+    /// 32-frame `INTRO`).
+    page_clock: Option<Instant>,
+    /// Cached converted page frame, keyed by page, reveal frame, overlay
+    /// frame, selected row and surface size.
+    page_cache: Option<(
+        (crate::frontend::PageId, u16, u16, usize, u32, u32),
+        prototype_render::gfx_ui::GfxFrame,
+    )>,
     /// Block 97: `protohud.gfx` packed for the GPU, cached for this
     /// surface size (~108k triangles' worth of vertices — re-tessellating
     /// and re-packing every frame cost ~35 fps on device).
@@ -1102,6 +1111,8 @@ impl App {
             menu_clock: None,
             menu_cache: None,
             dev_cache: None,
+            page_clock: None,
+            page_cache: None,
             hud_bytes: None,
             touch_grace: None,
             collision: None,
@@ -1930,9 +1941,39 @@ impl App {
         self.screen = crate::frontend::Screen::Game;
         self.menu_cache = None;
         self.dev_cache = None;
+        self.page_cache = None;
+        self.page_clock = None;
         self.ui.open = false;
         self.touch_stick = None;
         self.look_stick = None;
+    }
+
+    /// Open one of the shipped sub-pages (`protooptions.gfx`, …) on demand.
+    /// The movie and its `ImportAssets2` siblings are decoded the first time
+    /// the page opens, then reused.
+    fn enter_page(&mut self, page: crate::frontend::PageId) {
+        let Some(fe) = self.frontend.as_mut() else {
+            log::warn!(
+                "front-end: '{}' requested with no front-end loaded",
+                page.name()
+            );
+            return;
+        };
+        match fe.open_page(page) {
+            Ok(()) => {
+                fe.page_reset();
+                self.screen = crate::frontend::Screen::Page(page);
+                self.page_clock = Some(Instant::now());
+                self.page_cache = None;
+                self.menu_cache = None;
+                self.dev_cache = None;
+                self.ui.open = false;
+                self.touch_stick = None;
+                self.look_stick = None;
+                log::info!("front-end: page '{}' -> screen=Page", page.name());
+            }
+            Err(e) => log::warn!("front-end: page '{}' failed to load: {e}", page.name()),
+        }
     }
 
     /// Block 106: open the shipped developer menu (`protodevmenu.gfx`) with
@@ -1942,6 +1983,8 @@ impl App {
         self.screen = crate::frontend::Screen::Dev;
         self.menu_cache = None;
         self.dev_cache = None;
+        self.page_cache = None;
+        self.page_clock = None;
         if let Some(fe) = self.frontend.as_mut() {
             fe.dev_reset();
         }
@@ -1957,6 +2000,8 @@ impl App {
         self.menu_clock = Some(Instant::now());
         self.menu_cache = None;
         self.dev_cache = None;
+        self.page_cache = None;
+        self.page_clock = None;
         self.touch_stick = None;
         self.look_stick = None;
     }
@@ -4440,6 +4485,48 @@ impl ApplicationHandler for App {
                         if let Some(v) = f {
                             verts.extend_from_slice(v);
                         }
+                    } else if let crate::frontend::Screen::Page(page_id) = self.screen {
+                        // P1-09: the shipped page, decoded on demand.  The
+                        // row container plays its 32-frame `INTRO` once,
+                        // then holds its last frame; the imported
+                        // `StdOverlay` is held at `STATIC_INTRO_END` so the
+                        // frame border is part of the settled page.
+                        let f = if let Some(fe) = self.frontend.as_mut() {
+                            let elapsed = self
+                                .page_clock
+                                .map(|c| c.elapsed().as_secs_f32())
+                                .unwrap_or(1.0);
+                            // Both the row-container `INTRO` (frame 0..31) and
+                            // the imported `StdOverlay` timeline (`STATIC_INTRO`
+                            // 61 -> `STATIC_INTRO_END` 87) advance at the page
+                            // movie's own frame rate.
+                            let fps = fe.page_frame_rate().max(1.0);
+                            let frames = (elapsed * fps).floor();
+                            let last = fe.page_reveal_frames();
+                            let reveal = (frames as u16).min(last);
+                            let overlay = ((crate::frontend::PAGE_OVERLAY_START as f32
+                                + frames)
+                                .min(crate::frontend::PAGE_OVERLAY_SETTLED as f32))
+                                as usize;
+                            let key = (
+                                page_id,
+                                reveal,
+                                overlay as u16,
+                                fe.page_selection(),
+                                tw as u32,
+                                th as u32,
+                            );
+                            if self.page_cache.as_ref().map(|(k, _)| *k) != Some(key) {
+                                let converted = fe.page_frame(reveal, overlay, tw, th);
+                                self.page_cache = converted.map(|c| (key, c));
+                            }
+                            self.page_cache.as_ref().map(|(_, f)| f.verts.as_slice())
+                        } else {
+                            None
+                        };
+                        if let Some(v) = f {
+                            verts.extend_from_slice(v);
+                        }
                     } else {
                         // The HUD is one frame; pack it once per surface
                         // size (≈108k glyph/geometry triangles) and upload
@@ -4762,24 +4849,86 @@ impl ApplicationHandler for App {
                                         // (`protodevmenu.gfx`), not a
                                         // port-authored panel.
                                         self.enter_dev();
+                                    } else if btn.name == "Options" {
+                                        // P1-09: the shipped Options page,
+                                        // decoded from `art.rcf` on demand
+                                        // with its `ImportAssets2` siblings.
+                                        self.enter_page(crate::frontend::PageId::Options);
                                     } else {
-                                        // Measured: `protooptions.gfx` imports
-                                        // `OptionButtons` from
-                                        // `protooptionsoverlay.swf`, and every
-                                        // page stops its row container on frame
-                                        // 0 of a 32/38-frame reveal that retail
-                                        // ActionScript plays.  The loader does
-                                        // not resolve the page siblings yet, so
-                                        // drawing the page would show a header
-                                        // and no rows.
                                         log::info!(
-                                            "front-end: '{}' — shipped page needs its ImportAssets2 siblings + the AVM1 reveal (gap)",
+                                            "front-end: '{}' — shipped page not wired yet (gap)",
                                             btn.name
                                         );
                                     }
                                 }
                             } else {
                                 log::debug!("front-end: tap outside a menu row ({x:.0},{y:.0})");
+                            }
+                            self.touch_stick = None;
+                            self.look_stick = None;
+                            return;
+                        }
+                        crate::frontend::Screen::Page(_) => {
+                            // P1-09: the Options overview.  Its three rows
+                            // are the shipped `mcOptionBtn0..2`; the bottom
+                            // `mcHint1` bar is `$HINT_BACK`.  First tap
+                            // focuses a row, the second would enter its
+                            // sub-page (video/audio/controller — still a
+                            // logged gap), and the Back hint returns to the
+                            // main menu.
+                            let (back, hit) = match self.page_cache.as_ref() {
+                                Some((_, f)) => {
+                                    let back = f.rects.get("mcHint1").is_some_and(|r| {
+                                        x >= r[0] - 12.0
+                                            && x <= r[2] + 12.0
+                                            && y >= r[1] - 12.0
+                                            && y <= r[3] + 12.0
+                                    });
+                                    (
+                                        back,
+                                        prototype_render::gfx_ui::hit_button(f, x, y).cloned(),
+                                    )
+                                }
+                                None => (false, None),
+                            };
+                            if back {
+                                log::info!("front-end: options BACK hint -> main menu");
+                                self.open_menu();
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
+                            if let Some(btn) = hit {
+                                let row = btn
+                                    .placement
+                                    .strip_prefix("mcOptionBtn")
+                                    .and_then(|s| s.parse::<usize>().ok());
+                                if let Some(row) = row {
+                                    let current = self
+                                        .frontend
+                                        .as_ref()
+                                        .map(|fe| fe.page_selection())
+                                        .unwrap_or(0);
+                                    if row != current {
+                                        if let Some(fe) = self.frontend.as_mut() {
+                                            fe.page_select(row);
+                                        }
+                                        self.page_cache = None;
+                                        log::info!(
+                                            "front-end: options cursor -> '{}'",
+                                            btn.placement
+                                        );
+                                    } else {
+                                        log::info!(
+                                            "front-end: options '{}' selected — its shipped sub-page is not wired yet (gap)",
+                                            btn.placement
+                                        );
+                                    }
+                                }
+                            } else {
+                                log::debug!(
+                                    "front-end: tap outside the options rows ({x:.0},{y:.0})"
+                                );
                             }
                             self.touch_stick = None;
                             self.look_stick = None;
@@ -4870,11 +5019,15 @@ impl ApplicationHandler for App {
                 if event.state == ElementState::Pressed {
                     self.skip_boot_movie();
                     // Block 106: Escape leaves the dev screen (the retail
-                    // pad's B / `ExitScreen`).
+                    // pad's B / `ExitScreen`).  P1-09: the same Back action
+                    // leaves a shipped page.
                     if matches!(event.logical_key, Key::Named(NamedKey::Escape))
-                        && self.screen == crate::frontend::Screen::Dev
+                        && matches!(
+                            self.screen,
+                            crate::frontend::Screen::Dev | crate::frontend::Screen::Page(_)
+                        )
                     {
-                        log::info!("front-end: dev ESC -> main menu");
+                        log::info!("front-end: ESC -> main menu");
                         self.open_menu();
                     }
                 }

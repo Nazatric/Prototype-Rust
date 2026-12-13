@@ -2,8 +2,11 @@
 
 Status: **working on device** at Block 107 (Android APK
 `apk106/prototype-rs-block106.apk`, 3,154,373 B, md5
-`bdf9767f3c12334418cc68f2167e1380`). Remaining Phase 1 gaps are listed at the
-end; they are log-only routes, not silent stubs.
+`bdf9767f3c12334418cc68f2167e1380`). Block 108 adds the on-demand Options
+page (`apk107/prototype-rs-p109.apk`, 3,162,565 B, md5
+`00060d7e462c8be2ee975af718962ea6`); its device visual is
+`needs_device_test` until the installer round-trip. Remaining Phase 1 gaps
+are listed at the end; they are log-only routes, not silent stubs.
 
 ## 1. Data root and mount plan
 
@@ -85,28 +88,72 @@ centres `(0.16w, 0.76h)` and `(0.84w, 0.76h)`.
 [EVIDENCE: crates/prototype-render/src/hud.rs (`gamepad_layout`, `gamepad_hit`)]
 [EVIDENCE: measured on device, PROGRESS.md block 104]
 
-## 6. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
+## 6. Options page stack (P1-09, on demand)
+
+`protooptions.gfx` is **not** preloaded. `FrontEnd::open_page(PageId::Options)`
+reads the member from `art.rcf` (loose `art/hud/protooptions.gfx` first when
+present), parses it, then walks every `ImportAssets2` recursively and fetches
+each sibling by archive leaf name, case-insensitively: `protooptionsoverlay`,
+`stdoverlay`, `protolist`, `protocontrols`, `stdframe`, `gfxfontlib` and the
+`fonts_latin` library. Boot time is unchanged; the page pays its own parse
+cost on first open and is cached in `FrontEnd::page`.
+
+The app routes it as `Screen::Page(PageId)`. `app.rs` keeps a single-entry
+`page_cache` keyed `(PageId, reveal, overlay, selection, w, h)`; `page_clock`
+drives both animations at the page movie's own frame rate:
+
+| element | source | timeline |
+|---|---|---|
+| rows container `mcOptionButtons` | `protooptions.gfx` char#5 | 32-frame `INTRO`, held at last frame 31 |
+| overlay `mcOverlay` | imported `StdOverlay` | `STATIC_INTRO` 61 → `STATIC_INTRO_END` 87 |
+| `mcOptionBtn3` | `protooptions.gfx` | hidden by `Initialize01` (never drawn) |
+
+Settled labels (text bible, English): `mcOptionBtn0`=`VIDEO` (`VIDEO`),
+`mcOptionBtn1`=`AUDIO` (`AUDIO`), `mcOptionBtn2`=`CONTROLS`
+(`PAUSE_CONTROLLER`), `mcScreenName`=`OPTIONS`, `mcHint1`=`BACK`,
+`mcHint2`=`CONFIRM`. Selected row uses the movie's own highlight frame
+(char#32772, `#ffa448`), unselected char#32770 `#c80000`. Tapping the
+`mcHint1` bar (or B / Escape) returns to the main menu; row taps focus and
+log the still-missing Video/Audio/Controller subpages.
+
+Hit rectangles are label-aware: `character_bounds_labeled` measures the
+drawn override HTML, not the movie's `Default` placeholder, so a row is as
+wide as the string the player sees (`CONTROLS` 111 px vs `VIDEO` 61 px at
+stage scale). Empty fields fall back to their shipped design-time box so the
+hint bars stay tappable before ActionScript fills them.
+
+`Movie::font(face)` resolves an alias and, failing that, the literal face
+name: `fonts_latin.gfx` publishes `BodyFont`/`TitleFont`/`SubtitleFont`
+while `FONT_ALIASES` maps `BodyFont`→`PrototypeBodyPC` for the main menu.
+Without the literal fallback the options rows laid out no glyphs.
+
+[EVIDENCE: crates/prototype-android/src/frontend.rs (`PageId`, `LoadedPage`,
+`open_page`, `page_frame`); app.rs (`enter_page`, `page_clock`, `page_cache`)]
+[EVIDENCE: test `the_options_page_loads_on_demand_with_imported_rows`
+(prototype-android, real art.rcf) and
+`the_options_page_draws_its_imported_rows` (prototype-render)]
+[EVIDENCE: `cargo run -q -p prototype-render --example options_preview --
+/storage/emulated/0/Antigem <out> 31 0` writes the settled 1280×720 page:
+`5222 triangles, 8 texts, 13 rects`]
+[EVIDENCE: `protooptions.gfx` AVM1 `Initialize01` decoded dump
+(`.../usr/tmp/opencode/options-actions.txt`): `mcOptionBtn3._visible=false`,
+row labels, hint labels, `mcOverlay.startFrame='STATIC_INTRO'`]
+[EVIDENCE: `stdoverlay.gfx` sprite 16 label table: `STATIC_INTRO` 61,
+`STATIC_INTRO_END` 87]
+
+## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
   applied by Rust equivalents of the movie's own functions. The highlight
-  alpha is baked 90/256; the retail sweep is ActionScript.
-* **Options / Extras / Difficulty / Credits / Save-Load pages are wired
-  offline only.** The movies exist (`protooptions.gfx`,
-  `protoextras.gfx`, `protosaveload.gfx`, `protocredits.gfx`,
-  `protovideooption.gfx`, … — offsets in `SPECS/rcf_format.md` §5).
-  `protooptions.gfx` imports `OptionButtons from protooptionsoverlay.swf`
-  (local 5) and `StdOverlay from stdoverlay.swf` (local 9); the archive
-  stores both as `art\hud\*.gfx`. `GfxScreen::load` resolves those
-  siblings, and the new test `the_options_page_draws_its_imported_rows`
-  proves the settled page draws its four `mcOptionBtn0..3` rows with the
-  real atlas. **The app does not open the page yet** — `FrontEnd` only
-  preloads `MENU_MEMBERS`, so the in-app route is still the log-only arm.
-
-  [EVIDENCE: `cargo run -q -p prototype-gfx --example gfx_raw -- protooptions`
-  prints `local 5 <- OptionButtons from protooptionsoverlay.swf` and
-  `local 9 <- StdOverlay from stdoverlay.swf`]
-  [EVIDENCE: test `the_options_page_draws_its_imported_rows` in
-  crates/prototype-render/src/gfx_ui.rs]
+  alpha is baked 90/256; the retail sweep is ActionScript. The Options
+  overlay/reveal are likewise frame stepping, not bytecode.
+* **Options subpages are still log-only.** Video, Audio and Controller rows
+  focus and log; their shipped pages (`protovideooption.gfx`,
+  `protoaudiooption.gfx`, `protocontrols.gfx`; offsets in
+  `SPECS/rcf_format.md` §5) wait on `P1-20`. Extras/SaveLoad/Credits/
+  Difficulty movies exist but are not opened yet (`P1-10`…`P1-12`).
+* `%0:BUTTON02` / `%0:BUTTON01` symbol substitution in hint strings is not
+  implemented; hints show plain `BACK` / `CONFIRM` text.
 * **Continue / Quit / SaveLoad are unimplemented behaviours.**
 * `mcHint1..4` share one `DefineEditText` (id 32772), so per-slot hint text
   needs a synthetic field.

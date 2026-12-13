@@ -1,23 +1,23 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 107 baseline + Session 0 process setup (2026-12-13)
-**Active task:** `P1-09` — resolve `ImportAssets2` page siblings, render the Options page
+**Block:** 108 — P1-09 shipped Options page loaded on demand (2026-12-13)
+**Active task:** `P1-20` — Video / Audio / Controller rows open their shipped pages
 **Data:** `/storage/emulated/0/Antigem` (archives) · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
 
-1. Retail dev menu (`protodevmenu.gfx`) runs on device: 14 rows, 70 missions, label taps open the list, mission rows start the world (PROGRESS 106–107).
-2. Front-end is edge-to-edge over the covering ambient while the GFx stage keeps its faithful 16:9 fit (PROGRESS 107).
-3. Session 0: git baseline committed, `scripts/health_check.sh` PASS, baselines **177 passed / 1 ignored** (android) and **169 passed** (render, +1 options-page test).
+1. `protomainmenu.gfx` OPTIONS now opens `protooptions.gfx` decoded on demand from `art.rcf`: recursive `ImportAssets2` siblings, 32-frame row reveal, `StdOverlay` 61→87, VIDEO/AUDIO/CONTROLS rows, BACK/CONFIRM hints, amber highlight.
+2. Hit rects are label-aware (`character_bounds_labeled`) and `Movie::font` falls back to the literal face name, so the imported rows measure and draw the strings the player sees.
+3. Gates: **169 passed** (prototype-render) and **178 passed / 1 ignored** (prototype-android `winit-app`), with real-archive tests for the page load and settle.
 
 ## Honest crate audit (19)
 
 | crate | status | note |
 |---|---|---|
-| prototype-android | working | front-end/HUD/dev menu/gamepad device-verified; page routes log-only |
+| prototype-android | working | menu/HUD/dev menu/gamepad device-verified; Options page wired, subpages log-only |
 | prototype-render | working | wgpu pipelines, GFx/HUD tessellation, BC1/2/3 CPU decoders; no sky/fog/shadows |
-| prototype-gfx | partial | real GFX/SWF parse + tessellation; **no AVM1 interpreter** |
+| prototype-gfx | partial | real GFX/SWF parse + tessellation + label-aware bounds; **no AVM1 interpreter** |
 | prototype-p3d | partial | geometry/anim/skin decode proven; BC feature detect + ASTC cache pending |
 | prototype-rcf | working | header/directory/hash/RZ proven on the user's archives |
 | prototype-engine | working | mission registry (70) + text bible; save/load gaps |
@@ -37,13 +37,12 @@
 
 ## Active gaps / blockers
 
-* No AVM1: dev highlight alpha baked 90/256; page reveals and per-slot hints wait on `P1-08`.
-* Options page draws offline (4 imported rows, new test); in-app route still log-only (`P1-09`). Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`).
+* No AVM1: menu/page reveals and hint substitution are Rust equivalents (`P1-08`). `%0:BUTTON01/02` glyphs not drawn.
+* Options rows focus/activate but the Video/Audio/Controller pages are log-only (`P1-20`). Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`).
+* Device visual of the Options page is `needs_device_test` on `apk107/prototype-rs-p109.apk`; ADB disconnected, install via Package Installer.
 * Loose-file precedence contradicts AGENTS.md §3; unproven (`P1-07`).
 * Ghidra native decompiler is x86-only on this arm64 host → use `re/tools/x86dis.py`.
-* ADB disconnected: APK installs go through the Package Installer UI.
-* Frame border with corner dots not found in the shipped movies; not invented (`P1-18`).
-* `cargo fmt --check` reports 6395 hunks and clippy 20 errors (pre-existing at block 107); tracked as `P0-05`/`P0-06`, not hidden.
+* `cargo fmt --check` reports 6394 hunks and clippy 20 errors (pre-existing block 107, one fewer fmt hunk); tracked as `P0-05`/`P0-06`.
 
 ## Next command
 
@@ -51,5 +50,6 @@
 cd /storage/emulated/0/Antigem/rust && bash scripts/health_check.sh
 ```
 
-Then start `P1-09`: enumerate `ImportAssets2` names in `protooptions.gfx` and its
-siblings, load them from `art.rcf`, and add the page preview test.
+Then start `P1-20`: open `protovideooption.gfx` / `protoaudiooption.gfx` /
+`protocontrols.gfx` through `FrontEnd::open_page`, render settled frames, Back
+returns to `protooptions.gfx`.

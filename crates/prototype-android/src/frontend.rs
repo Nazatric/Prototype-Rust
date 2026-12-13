@@ -44,6 +44,42 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
     ("Quit", "QUIT"),
 ];
 
+/// Strings the shipped option pages fill their widgets from.  `$VIDEO`,
+/// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
+/// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
+/// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
+const PAGE_TEXT_KEYS: [&str; 6] = [
+    "VIDEO",
+    "AUDIO",
+    "PAUSE_CONTROLLER",
+    "OPTIONS",
+    "HINT_BACK",
+    "HINT_CONFIRM",
+];
+
+/// Rows `protooptions.gfx` labels in `Initialize01`; `mcOptionBtn3` is set
+/// invisible in the same function, so the page shows these three.
+const OPTION_ROWS: [(&str, &str); 3] = [
+    ("mcOptionBtn0", "VIDEO"),
+    ("mcOptionBtn1", "AUDIO"),
+    ("mcOptionBtn2", "PAUSE_CONTROLLER"),
+];
+
+/// `StdOverlay` frame `STATIC_INTRO` — where the page starts its frame
+/// border.  The imported overlay sprite has 157 frames; retail stores this
+/// label in `mcOverlay.startFrame` and plays the intro from here.
+///
+/// [EVIDENCE: `stdoverlay.gfx` DefineSprite labels: `STATIC_INTRO` 61,
+/// `STATIC_INTRO_END` 87, `MAIN_INTRO` 88, `MAIN_INTRO_END` 156]
+pub const PAGE_OVERLAY_START: usize = 61;
+
+/// `StdOverlay` frame `STATIC_INTRO_END` — the settled frame border with
+/// the corner dots.
+///
+/// [EVIDENCE: `stdoverlay.gfx` DefineSprite labels: `STATIC_INTRO` 61,
+/// `STATIC_INTRO_END` 87, `MAIN_INTRO` 88, `MAIN_INTRO_END` 156]
+pub const PAGE_OVERLAY_SETTLED: usize = 87;
+
 /// Members the front-end resolves, by archive path.
 ///
 /// The last two are the REAL developer menu (`protodevmenu.gfx`) and the
@@ -79,15 +115,57 @@ pub enum Screen {
     /// `protodevmenu.gfx` — the shipped developer menu (mission/location
     /// select), the same screen the retail build opens from `DEV MENU`.
     Dev,
+    /// A shipped sub-page (`protooptions.gfx`, …) loaded on demand.
+    Page(PageId),
     /// `protohud.gfx` over the world.
     Game,
 }
 
+/// Which shipped sub-page the front-end currently shows.
+///
+/// Retail stores the page stack in `gStorage` (`PROTO_SCREENSETTINGOPTION`
+/// pushes `PROTO_VIDEOOPTION`/`PROTO_AUDIOOPTION`/…); the port owns one page
+/// at a time for now, starting with the Options overview.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageId {
+    /// `protooptions.gfx` — the options overview (`$OPTIONS`).
+    Options,
+}
+
+impl PageId {
+    /// Archive member the page is decoded from.
+    pub fn member(self) -> &'static str {
+        match self {
+            PageId::Options => r"art\hud\protooptions.gfx",
+        }
+    }
+
+    /// Short name for logs and test failures.
+    pub fn name(self) -> &'static str {
+        match self {
+            PageId::Options => "protooptions",
+        }
+    }
+}
+
+/// One on-demand page: the shipped movie plus the state ActionScript would
+/// keep for it (`OPTIONS_CURSELECTION`, the row focus).
+pub struct LoadedPage {
+    /// Which page this is.
+    pub id: PageId,
+    /// The decoded movie (with its imported siblings merged in).
+    pub screen: GfxScreen,
+    /// Index of the focused row (`mcOptionBtn{selection}`).
+    pub selection: usize,
+    /// Frames in the row container's `INTRO` reveal.
+    pub reveal_frames: u16,
+}
+
 impl Screen {
-    /// True for the GFx title/dev menus, false for the game.  The ambient
-    /// Bink movie and the freeze-the-world rule apply to both menus.
+    /// True for the GFx title/dev/page screens, false for the game.  The
+    /// ambient Bink movie and the freeze-the-world rule apply to all of them.
     pub fn is_front_end(self) -> bool {
-        matches!(self, Screen::Menu | Screen::Dev)
+        matches!(self, Screen::Menu | Screen::Dev | Screen::Page(_))
     }
 }
 
@@ -197,6 +275,16 @@ pub struct FrontEnd {
     /// movie carries it.  The down arrow is the same character mirrored
     /// on Y, as the retail placement does.
     dev_arrow_character: Option<u16>,
+    /// `art.rcf` path, kept for on-demand page loads.  Boot still streams
+    /// only [`MENU_MEMBERS`]; a page is decoded the first time it opens.
+    art_archive: PathBuf,
+    /// `fonts_latin.gfx` bytes, merged into every on-demand page.
+    library: Vec<u8>,
+    /// The shipped page currently decoded, if any.
+    page: Option<LoadedPage>,
+    /// Text-bible strings the pages fill from (`VIDEO`, `AUDIO`,
+    /// `PAUSE_CONTROLLER`, `OPTIONS`, `HINT_BACK`, `HINT_CONFIRM`).
+    page_strings: Vec<(&'static str, String)>,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -355,6 +443,42 @@ fn apply_rows(menu: &mut GfxScreen, rows: &[(&'static str, String)], selected: u
     }
 }
 
+/// `SetLabel` HTML for one Options row: `#c80000` normal, `#ffa448`
+/// highlighted, exactly the two `txtLabel` definitions in the shipped
+/// `protoButton` component (`protocontrols.gfx`).  The row's own frame 1
+/// uses the highlight field; the label override has to carry the colour
+/// because the override replaces that field's HTML.
+fn option_row_html(text: &str, selected: bool) -> String {
+    let colour = if selected { "#ffa448" } else { "#c80000" };
+    format!(
+        "<p align=\"left\"><font face=\"BodyFont\" size=\"21\" color=\"{colour}\" \
+         letterSpacing=\"2.000000\" kerning=\"1\">{text}</font></p>"
+    )
+}
+
+/// `NavigationHintInit` text (the bar's field is right-aligned).
+fn hint_html(text: &str) -> String {
+    format!("<p align=\"right\">{text}</p>")
+}
+
+/// Placement name -> character id, at the root or one level inside a sprite.
+fn character_named(movie: &prototype_gfx::Movie, name: &str) -> Option<u16> {
+    movie
+        .frames
+        .iter()
+        .flat_map(|f| f.iter())
+        .find(|o| o.name.as_deref() == Some(name))
+        .map(|o| o.character)
+        .or_else(|| {
+            movie
+                .sprites
+                .values()
+                .flat_map(|s| s.frames.iter().flat_map(|f| f.iter()))
+                .find(|o| o.name.as_deref() == Some(name))
+                .map(|o| o.character)
+        })
+}
+
 impl FrontEnd {
     /// Load every movie the menu and HUD need from `art.rcf`.
     pub fn load(archives: &[PathBuf]) -> Result<Self, String> {
@@ -437,6 +561,7 @@ impl FrontEnd {
         // strings in four languages; English is what the movie asks for by
         // default.  Without it the rows keep the `Default` placeholder.
         let mut rows: Vec<(&'static str, String)> = Vec::new();
+        let mut page_strings: Vec<(&'static str, String)> = Vec::new();
         match get(TEXT_BIBLE_MEMBER) {
             Some(bytes) => match prototype_p3d::textbible::TextBibleSet::parse(&bytes) {
                 Ok(set) => match set.default_language() {
@@ -449,6 +574,12 @@ impl FrontEnd {
                                 None => log::warn!("front-end: bible key {key} missing"),
                             }
                         }
+                        for key in PAGE_TEXT_KEYS {
+                            match bible.get(key) {
+                                Some(text) => page_strings.push((key, text.to_string())),
+                                None => log::warn!("front-end: page bible key {key} missing"),
+                            }
+                        }
                         // The header is `mcOverlay.mcScreenName.txtBox`,
                         // assigned by ActionScript in the retail build.
                         if let Some(text) = bible.get("MAIN_MENU") {
@@ -458,11 +589,12 @@ impl FrontEnd {
                             );
                         }
                         log::info!(
-                            "front-end: text bible {} ({} keys, {} languages), {} menu labels",
+                            "front-end: text bible {} ({} keys, {} languages), {} menu labels, {} page strings",
                             bible.language,
                             bible.len(),
                             set.languages.len(),
-                            rows.len()
+                            rows.len(),
+                            page_strings.len()
                         );
                     }
                     None => log::warn!("front-end: text bible has no language table"),
@@ -617,13 +749,6 @@ impl FrontEnd {
         hud.set_atlas(atlas.clone());
         dev.set_atlas(atlas.clone());
 
-        let bible_owned = match get(TEXT_BIBLE_MEMBER) {
-            Some(bytes) => prototype_p3d::textbible::TextBibleSet::parse(&bytes)
-                .ok()
-                .and_then(|set| set.default_language().cloned()),
-            None => None,
-        };
-        let _ = &bible_owned;
         drop(banks);
 
         let menu_frames = menu.movie.frames.len();
@@ -650,6 +775,10 @@ impl FrontEnd {
             dev_state: DevState::default(),
             dev_row_character,
             dev_arrow_character,
+            art_archive: path.clone(),
+            library,
+            page: None,
+            page_strings,
         };
         // Block 105: the retail at-rest HUD.  Everything the file draws but
         // gameplay does not show until an event fires is hidden here.
@@ -666,6 +795,230 @@ impl FrontEnd {
         }
         self.menu_selection = index;
         apply_rows(&mut self.menu, &self.menu_rows, index);
+    }
+
+    // --- on-demand shipped pages ---------------------------------------
+
+    /// One text-bible string the pages need.
+    fn page_string(&self, key: &str) -> Option<&str> {
+        self.page_strings
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|(_, v)| v.as_str())
+    }
+
+    /// Decode a page from `art.rcf` the first time it opens and resolve its
+    /// `ImportAssets2` siblings from the same archive.  Boot deliberately
+    /// reads only [`MENU_MEMBERS`]; this runs on the tap that opens the
+    /// page.
+    pub fn open_page(&mut self, id: PageId) -> Result<(), String> {
+        if self.page.as_ref().is_some_and(|p| p.id == id) {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        let mut file = std::fs::File::open(&self.art_archive)
+            .map_err(|e| format!("art.rcf open failed ({}): {e}", self.art_archive.display()))?;
+        let (_header, entries) = prototype_rcf::parse_directory(&mut file).map_err(|e| {
+            format!(
+                "{}: directory parse failed: {e}",
+                self.art_archive.display()
+            )
+        })?;
+        let read = |file: &mut std::fs::File, member: &str| -> Option<Vec<u8>> {
+            let want = prototype_rcf::hash_name(member);
+            let entry = entries.iter().find(|e| e.name_hash == want)?;
+            prototype_rcf::read_member_payload(file, entry).ok()
+        };
+
+        let page_bytes = read(&mut file, id.member()).ok_or_else(|| {
+            format!(
+                "{}: not present in {}",
+                id.member(),
+                self.art_archive.display()
+            )
+        })?;
+        let page_movie = prototype_gfx::Movie::parse(&page_bytes)
+            .map_err(|e| format!("{}: parse failed: {e:?}", id.member()))?;
+
+        // Resolve the page's imports and theirs, by SWF basename.  The
+        // archive stores the same movies under `art\hud\*.gfx`; the leaf
+        // name is what `ImportAssets2` records.
+        let mut fetched: Vec<(String, Vec<u8>)> = Vec::new();
+        let mut queue: Vec<String> = page_movie
+            .imports
+            .iter()
+            .map(|(url, _, _)| url.clone())
+            .collect();
+        while let Some(url) = queue.pop() {
+            let base = url.trim_end_matches(".swf").trim_end_matches(".SWF");
+            let leaf = base
+                .rsplit(|c| c == '\\' || c == '/')
+                .next()
+                .unwrap_or(base);
+            let key = leaf.to_ascii_lowercase();
+            if key.is_empty() || fetched.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            let candidates = [
+                format!(r"art\hud\{leaf}.gfx"),
+                format!(r"art\{leaf}.gfx"),
+                format!(r"{leaf}.gfx"),
+            ];
+            let mut got = None;
+            for member in &candidates {
+                if let Some(bytes) = read(&mut file, member) {
+                    got = Some((member.clone(), bytes));
+                    break;
+                }
+            }
+            let Some((member, bytes)) = got else {
+                log::warn!("front-end page: import {url} not found in art.rcf");
+                continue;
+            };
+            match prototype_gfx::Movie::parse(&bytes) {
+                Ok(m) => queue.extend(m.imports.iter().map(|(u, _, _)| u.clone())),
+                Err(e) => log::warn!("front-end page: sibling {member} parse failed: {e:?}"),
+            }
+            log::info!(
+                "front-end page: sibling {member} ({} B) for import {url}",
+                bytes.len()
+            );
+            fetched.push((key, bytes));
+        }
+
+        let mut screen = GfxScreen::load(
+            id.name(),
+            &page_bytes,
+            |base| {
+                let base = base.trim_end_matches(".swf").trim_end_matches(".SWF");
+                let leaf = base
+                    .rsplit(|c| c == '\\' || c == '/')
+                    .next()
+                    .unwrap_or(base);
+                let key = leaf.to_ascii_lowercase();
+                fetched
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, b)| b.clone())
+            },
+            &self.library,
+        )
+        .map_err(|e| format!("{}: {e}", id.member()))?;
+        screen.set_atlas(self.atlas.clone());
+
+        let selection = 0usize;
+        match id {
+            PageId::Options => {
+                let hid = screen.hide_placement("mcOptionBtn3");
+                log::info!("front-end page: protooptions mcOptionBtn3 hidden ({hid})");
+                let header = self.page_string("OPTIONS").unwrap_or("OPTIONS").to_string();
+                screen
+                    .set_placement_label("mcScreenName", format!("<p align=\"left\">{header}</p>"));
+                for (placement, key) in [("mcHint1", "HINT_BACK"), ("mcHint2", "HINT_CONFIRM")] {
+                    if let Some(text) = self.page_string(key) {
+                        screen.set_placement_label(placement, hint_html(text));
+                    }
+                }
+            }
+        }
+        let row_labels: Vec<String> = OPTION_ROWS
+            .iter()
+            .enumerate()
+            .map(|(i, (_, key))| {
+                option_row_html(self.page_string(key).unwrap_or(key), i == selection)
+            })
+            .collect();
+        for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
+            screen.set_placement_label(placement, row_labels[i].clone());
+            screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
+        }
+        screen.set_sprite_frame("mcOptionButtons", 0);
+        let reveal_frames = character_named(&screen.movie, "mcOptionButtons")
+            .and_then(|c| screen.movie.sprites.get(&c))
+            .map(|s| s.frames.len().saturating_sub(1) as u16)
+            .unwrap_or(0);
+        log::info!(
+            "front-end page: {} decoded on demand ({} shapes, {} sprites, {} texts, {} rows, reveal 0..{reveal_frames}, {:.1} ms)",
+            id.name(),
+            screen.movie.shapes.len(),
+            screen.movie.sprites.len(),
+            screen.movie.texts.len(),
+            OPTION_ROWS.len(),
+            started.elapsed().as_secs_f32() * 1000.0
+        );
+        self.page = Some(LoadedPage {
+            id,
+            screen,
+            selection,
+            reveal_frames,
+        });
+        Ok(())
+    }
+
+    /// The loaded page, if it is this one.
+    pub fn page_id(&self) -> Option<PageId> {
+        self.page.as_ref().map(|p| p.id)
+    }
+
+    /// Focused page row.
+    pub fn page_selection(&self) -> usize {
+        self.page.as_ref().map(|p| p.selection).unwrap_or(0)
+    }
+
+    /// Last frame of the row container's `INTRO` reveal.
+    pub fn page_reveal_frames(&self) -> u16 {
+        self.page.as_ref().map(|p| p.reveal_frames).unwrap_or(0)
+    }
+
+    /// The page movie's own frame rate — the reveal and the overlay intro
+    /// advance at this rate in the retail player, not at the display rate.
+    pub fn page_frame_rate(&self) -> f32 {
+        self.page
+            .as_ref()
+            .map(|p| p.screen.movie.frame_rate)
+            .unwrap_or(30.0)
+    }
+
+    /// Focus one Options row (retail `SetSelectedByIndex`) and repaint its
+    /// label in the shipped normal/highlight colours.
+    pub fn page_select(&mut self, index: usize) -> bool {
+        if index >= OPTION_ROWS.len() {
+            return false;
+        }
+        let labels: Vec<String> = OPTION_ROWS
+            .iter()
+            .enumerate()
+            .map(|(i, (_, key))| option_row_html(self.page_string(key).unwrap_or(key), i == index))
+            .collect();
+        let Some(page) = self.page.as_mut() else {
+            return false;
+        };
+        page.selection = index;
+        for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
+            page.screen
+                .set_placement_label(placement, labels[i].clone());
+            page.screen
+                .set_sprite_frame(placement, if i == index { 1 } else { 0 });
+        }
+        true
+    }
+
+    /// Reset focus to the first row (used when the page is reopened).
+    pub fn page_reset(&mut self) {
+        self.page_select(0);
+    }
+
+    /// Convert one frame of the loaded page.  `reveal` is `0..=reveal_frames`;
+    /// `overlay` is the imported `StdOverlay` timeline (use
+    /// [`PAGE_OVERLAY_SETTLED`] for the settled border).
+    pub fn page_frame(&mut self, reveal: u16, overlay: usize, w: f32, h: f32) -> Option<GfxFrame> {
+        let page = self.page.as_mut()?;
+        page.screen
+            .set_sprite_frame("mcOptionButtons", reveal.min(page.reveal_frames));
+        // The page movie stops on its own last authored frame
+        // (`protooptions.gfx`: root frame 2 of 3), not frame 0.
+        let root = page.screen.movie.stop_frame.unwrap_or(0);
+        Some(page.screen.frame_with_overlay(root, overlay, w, h))
     }
 
     // --- the shipped developer menu -----------------------------------
@@ -993,6 +1346,92 @@ mod tests {
             assert!(bytes.len() > 1000, "{name}: {} B", bytes.len());
             assert_eq!(&bytes[..3], b"GFX", "{name} is not a GFx movie");
         }
+    }
+
+    /// P1-09: the Options page is decoded from the retail archive the first
+    /// time it opens (boot still streams only `MENU_MEMBERS`).  The page's
+    /// two `ImportAssets2` siblings must resolve, the three live rows must
+    /// carry the bible labels, the imported overlay must supply the settled
+    /// frame border, and the Back hint must be a hit target.
+    #[test]
+    fn the_options_page_loads_on_demand_with_imported_rows() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        assert_eq!(fe.page_id(), None, "boot must not stream the page");
+        fe.open_page(PageId::Options).expect("open options");
+        assert_eq!(fe.page_id(), Some(PageId::Options));
+        assert_eq!(fe.page_selection(), 0);
+        assert!(
+            fe.page_reveal_frames() >= 31,
+            "row container has {} reveal frames",
+            fe.page_reveal_frames()
+        );
+
+        let settled = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("page frame");
+        let mut rows: Vec<&str> = settled
+            .buttons
+            .iter()
+            .map(|b| b.placement.as_str())
+            .filter(|p| p.starts_with("mcOptionBtn"))
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(rows, vec!["mcOptionBtn0", "mcOptionBtn1", "mcOptionBtn2"]);
+        for b in &settled.buttons {
+            assert!(
+                b.rect[0] >= 0.0 && b.rect[2] <= 1280.0 && b.rect[1] >= 0.0 && b.rect[3] <= 720.0,
+                "{} outside the stage: {:?}",
+                b.placement,
+                b.rect
+            );
+        }
+        for name in ["mcHint1", "mcHint2", "mcScreenName"] {
+            assert!(
+                settled.rects.contains_key(name),
+                "{name} missing from {:?}",
+                settled.rects.keys().collect::<Vec<_>>()
+            );
+        }
+
+        let page = fe.page.as_ref().expect("page loaded");
+        let label = |placement: &str| {
+            page.screen
+                .button_labels
+                .get(placement)
+                .map(String::as_str)
+                .unwrap_or("")
+        };
+        assert!(
+            label("mcOptionBtn0").contains("#ffa448"),
+            "{}",
+            label("mcOptionBtn0")
+        );
+        assert!(label("mcOptionBtn0").contains("VIDEO"));
+        assert!(label("mcOptionBtn1").contains("#c80000"));
+        assert!(label("mcOptionBtn1").contains("AUDIO"));
+        assert!(label("mcOptionBtn2").contains("CONTROLS"));
+        assert!(label("mcScreenName").contains("OPTIONS"));
+        assert!(label("mcHint1").contains("BACK"));
+        assert!(label("mcHint2").contains("CONFIRM"));
+
+        // `SetSelectedByIndex(1)`: the focused row highlights, the old one
+        // returns to the shipped normal colour.
+        assert!(fe.page_select(1));
+        let page = fe.page.as_ref().expect("page loaded");
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcOptionBtn1")
+            .is_some_and(|l| l.contains("#ffa448")));
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcOptionBtn0")
+            .is_some_and(|l| l.contains("#c80000")));
     }
 
     #[test]

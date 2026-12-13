@@ -25,7 +25,7 @@
         ".gitignore"
       ],
       "exit_gate_cmd": "git -C /storage/emulated/0/Antigem/rust log --oneline -1",
-      "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md §1.3."
+      "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md \u00a71.3."
     },
     {
       "id": "P0-02",
@@ -63,7 +63,7 @@
         "STATE.md"
       ],
       "exit_gate_cmd": "jq -e '.tasks | length > 0' ROADMAP.json",
-      "notes": "Session start/end rituals in AGENTS.md §6 followed."
+      "notes": "Session start/end rituals in AGENTS.md \u00a76 followed."
     },
     {
       "id": "P0-05",
@@ -108,7 +108,7 @@
       "evidence_refs": [
         "PROGRESS.md block 104",
         "PROGRESS.md block 107",
-        "SPECS/boot_and_menus.md §3"
+        "SPECS/boot_and_menus.md \u00a73"
       ],
       "exit_gate_cmd": "device: MAIN MENU + [NEW]; tap once selects, twice enters",
       "notes": "Two-stage taps; cache invalidated on selection change."
@@ -168,7 +168,7 @@
       "title": "Prove loose-file vs RCF precedence from the engine binary",
       "status": "todo",
       "evidence_refs": [
-        "SPECS/rcf_format.md §6"
+        "SPECS/rcf_format.md \u00a76"
       ],
       "exit_gate_cmd": "rea function /storage/emulated/0/Antigem/prototypeenginef.dll --procedure=<archive lookup> --provider ghidra --json | jq '.evidence'",
       "notes": "Port currently prefers RCF; AGENTS.md says loose overrides. Unresolved hypothesis. Ghidra unavailable on this host; use re/tools/x86dis.py fallback."
@@ -180,7 +180,7 @@
       "status": "todo",
       "evidence_refs": [
         "PROGRESS.md block 102 AVM1 census",
-        "SPECS/dev_menu.md §2-3"
+        "SPECS/dev_menu.md \u00a72-3"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib avm1 && cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Must cover ActionRecord decoding, function calls, string/array, _alpha/_x/_visible, CXFORM. Exit proof: dev-menu highlight alpha/sweep comes from bytecode, baked 90/256 removed."
@@ -189,15 +189,35 @@
       "id": "P1-09",
       "phase": 1,
       "title": "Resolve ImportAssets2 page siblings and render the Options page",
-      "status": "in_progress",
+      "status": "verified",
       "evidence_refs": [
         "game_data/art.rcf protooptions.gfx @ 36231168",
         "protooptionsoverlay.gfx @ 36241408",
-        "crates/prototype-android/src/app.rs options arm",
-        "test the_options_page_draws_its_imported_rows (prototype-render/src/gfx_ui.rs)"
+        "crates/prototype-android/src/frontend.rs open_page/PageId/LoadedPage",
+        "crates/prototype-android/src/app.rs enter_page/page_cache",
+        "crates/prototype-render/src/gfx_ui.rs character_bounds_labeled",
+        "test the_options_page_loads_on_demand_with_imported_rows (prototype-android, real art.rcf)",
+        "test the_options_page_draws_its_imported_rows (prototype-render)",
+        "examples/options_preview.rs settled 1280x720 page PNG"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && offline preview PNG",
-      "notes": "Sibling URLs proven: OptionButtons <- protooptionsoverlay.swf, StdOverlay <- stdoverlay.swf. Offline page draws 4 imported rows; app still logs the route (FrontEnd preloads only MENU_MEMBERS). Next: load page on demand from art.rcf + Screen::Page route."
+      "notes": "On-demand page load (no boot cost), recursive ImportAssets2 sibling fetch from art.rcf, Screen::Page route, 32-frame row reveal, StdOverlay STATIC_INTRO 61 -> STATIC_INTRO_END 87 at movie fps, VIDEO/AUDIO/CONTROLS + OPTIONS + BACK/CONFIRM labels, label-aware hit rects. Back hint / B / Escape returns to main menu; row taps log the subpage gap. Gates: 169 render, 178 android/1 ignored.",
+      "needs_device_test": "APK apk107/prototype-rs-p109.apk (3,162,565 B, md5 00060d7e462c8be2ee975af718962ea6): tap OPTIONS, confirm the shipped page (OPTIONS header, three rows, BACK/CONFIRM hints, amber VIDEO highlight, ambient behind), tap BACK to return.",
+      "verified_at": "2026-12-13"
+    },
+    {
+      "id": "P1-20",
+      "phase": 1,
+      "title": "Options subpages: Video, Audio and Controller rows open their shipped pages",
+      "status": "todo",
+      "evidence_refs": [
+        "game_data/art.rcf protovideooption.gfx @ 36777984",
+        "game_data/art.rcf protoaudiooption.gfx @ 34222080",
+        "SPECS/boot_and_menus.md \u00a76 (P1-09 page stack)",
+        "crates/prototype-android/src/app.rs page row arm (currently logs)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && cargo test -q -p prototype-render --lib && offline PNG of each subpage",
+      "notes": "P1-09 loads protooptions.gfx on demand and focuses/activates the three rows; activation currently logs. Next: reuse open_page/LoadedPage for the subpage movies, render their settled frames, wire Back to the Options page. Controller page uses protocontrols.gfx (already an imported sibling)."
     },
     {
       "id": "P1-10",
@@ -251,7 +271,7 @@
       "title": "HUD health-bar scale to retail",
       "status": "todo",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6"
+        "SPECS/boot_and_menus.md \u00a76"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib hud",
       "notes": "Design-time ~1230 px vs retail ~220 px at 1024; ActionScript scale not recovered."
@@ -297,10 +317,11 @@
       "status": "todo",
       "evidence_refs": [
         "PROGRESS.md block 104 'Still missing'",
-        "Prototype Real Game Images/"
+        "Prototype Real Game Images/",
+        "SPECS/boot_and_menus.md \u00a76: stdoverlay.gfx frame 61+ draws top/bottom bars + four 6x6 corner dots"
       ],
       "exit_gate_cmd": "cargo run -q -p prototype-android --example gfx_members",
-      "notes": "Not in protomainmenu, stdframe.gfx or the ambient. Do not invent it."
+      "notes": "mcOverlay (imported StdOverlay) frame 61+ does draw the bars and four 6x6 corner dots; the static main menu has no overlay, so it is invisible there. Options page now holds it at STATIC_INTRO_END (87). Still to check: whether the main menu should also open StdOverlay on the pause/intro timeline."
     },
     {
       "id": "P1-19",
@@ -386,7 +407,7 @@
       "title": "Disk ASTC/ETC2 cache under <PROTOTYPE_DATA_DIR>/.proto_rust_cache/",
       "status": "todo",
       "evidence_refs": [
-        "AGENTS.md §3"
+        "AGENTS.md \u00a73"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib && device texture-load timing",
       "notes": "Transcode once, validate cache key + invalidation."
@@ -430,7 +451,7 @@
       "title": "Measured hybrid ECS spike (bevy_ecs headless, avian3d vs rapier3d)",
       "status": "todo",
       "evidence_refs": [
-        "AGENTS.md §7-8 Phase 3"
+        "AGENTS.md \u00a77-8 Phase 3"
       ],
       "exit_gate_cmd": "cargo run -p prototype-sim --release -- spike && device 60 FPS + dev menu smoke",
       "notes": "No bevy_render/ui/winit. Gate: 60 FPS with N entities and protodevmenu still starts missions."

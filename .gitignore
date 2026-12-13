@@ -5,3 +5,8 @@ catalogs/
 ghidra_projects/
 re_notes/
 *.apk
+
+# Generated test fixtures (extracted from the user's game files)
+crates/*/tests/fixtures/
+dist/
+*.log

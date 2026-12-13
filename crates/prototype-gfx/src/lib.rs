@@ -60,7 +60,7 @@ pub mod images;
 pub mod bounds;
 pub mod clip;
 
-pub use bounds::character_bounds;
+pub use bounds::{character_bounds, character_bounds_labeled};
 pub use canvas::{Canvas, Stats};
 pub use images::{AtlasEntry, AtlasImage, ImageAtlas, WHITE_UV};
 pub use movie::{ColorTransform, EditText, ExternalImage, FontFace, Movie, PlacedObject, Sprite};

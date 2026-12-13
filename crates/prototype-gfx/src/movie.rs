@@ -875,12 +875,19 @@ impl Movie {
     /// `DigitalFont` -> `PrototypeDigital`, `SubtitleFont` ->
     /// `PrototypeSubtitle`; the table is at DLL file offset `0xE18BD8`).
     pub fn font(&self, face: &str) -> Option<&FontFace> {
-        let real = FONT_ALIASES
+        // A face resolves through the engine alias table when the alias is
+        // registered (`BodyFont` -> `PrototypeBodyPC`), then its literal
+        // family name.  The shipped data uses both spellings: the main menu
+        // library registers the aliases, while `fonts_latin.gfx` (merged for
+        // the option pages) publishes literal `BodyFont`/`TitleFont`/
+        // `SubtitleFont`, and the option components ask for `BodyFont`.
+        let aliased = FONT_ALIASES
             .iter()
             .find(|(alias, _)| alias.eq_ignore_ascii_case(face))
-            .map(|(_, real)| *real)
-            .unwrap_or(face);
-        let id = self.fonts_by_name.get(real)?;
+            .map(|(_, real)| *real);
+        let id = aliased
+            .and_then(|real| self.fonts_by_name.get(real))
+            .or_else(|| self.fonts_by_name.get(face))?;
         self.fonts.get(id)
     }
 

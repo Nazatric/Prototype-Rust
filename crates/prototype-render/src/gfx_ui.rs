@@ -583,18 +583,6 @@ fn draw_list(
             continue;
         }
         let clip_rect = clip.map(|(r, _)| r);
-        // Named placement → rectangle in stage pixels (the `frame()` tail
-        // scales every rect by the stage fit).  Only placements that are
-        // actually visible are recorded, so a hit target can never outlive
-        // its art.
-        if let Some(name) = obj.name.as_deref() {
-            let visible = world_color.apply([255, 255, 255, 255])[3] > 0;
-            if visible {
-                if let Some(b) = character_bounds(movie, obj.character, &world, time, depth + 1) {
-                    out.rects.entry(name.to_string()).or_insert(b);
-                }
-            }
-        }
         // A named placement carries its own label; a row's label is
         // inherited by everything the button sprite draws.
         let label = obj
@@ -602,6 +590,27 @@ fn draw_list(
             .as_deref()
             .and_then(|n| labels.get(n).copied())
             .or(inherited);
+        // Named placement → rectangle in stage pixels (the `frame()` tail
+        // scales every rect by the stage fit).  Only placements that are
+        // actually visible are recorded, so a hit target can never outlive
+        // its art.  Label overrides are measured too: a row is as wide as
+        // the string the player actually sees.
+        if let Some(name) = obj.name.as_deref() {
+            let visible = world_color.apply([255, 255, 255, 255])[3] > 0;
+            if visible {
+                if let Some(b) = prototype_gfx::character_bounds_labeled(
+                    movie,
+                    obj.character,
+                    &world,
+                    time,
+                    depth + 1,
+                    labels,
+                    label,
+                ) {
+                    out.rects.entry(name.to_string()).or_insert(b);
+                }
+            }
+        }
         if let Some(shape) = movie.shapes.get(&obj.character) {
             if debug {
                 eprintln!(
@@ -679,6 +688,12 @@ fn draw_list(
             };
             let frame = match forced {
                 Some(f) => movie.sprite_frame_raw(obj.character, f as usize),
+                // `mcOverlay` ships stopped on frame 0; `frame_with_overlay`
+                // gives it its own clock, so that clock must bypass the
+                // stop() clamp the same way a forced frame does.
+                None if obj.name.as_deref() == Some("mcOverlay") => {
+                    movie.sprite_frame_raw(obj.character, t)
+                }
                 None => movie.sprite_frame_at(obj.character, t),
             };
             if debug {
@@ -739,9 +754,15 @@ fn draw_list(
                     || name.starts_with("mcOptionBtn")
                     || name.starts_with("mcButton");
                 if is_row && movie.sprites.contains_key(&obj.character) {
-                    if let Some(rect) =
-                        character_bounds(movie, obj.character, &world, time, depth)
-                    {
+                    if let Some(rect) = prototype_gfx::character_bounds_labeled(
+                        movie,
+                        obj.character,
+                        &world,
+                        time,
+                        depth,
+                        labels,
+                        label,
+                    ) {
                         out.buttons.push(GfxButton {
                             depth: obj.depth,
                             name: name.trim_start_matches("mcBtn").to_string(),
@@ -1179,14 +1200,36 @@ mod tests {
 
     /// The Options page is a real movie plus two `ImportAssets2` siblings
     /// (`protooptionsoverlay.swf`, `stdoverlay.swf`).  With the siblings
-    /// resolved, the settled page draws its four `mcOptionBtn*` rows from
-    /// the imported `OptionButtons` component — no synthetic content.
+    /// resolved, the settled page draws its three live `mcOptionBtn*` rows
+    /// from the imported `OptionButtons` component — no synthetic content.
+    ///
+    /// `mcOptionBtn3` is invisible in the shipped ActionScript
+    /// (`mcOptionBtn3._visible = false` in `Initialize01`), and the imported
+    /// `StdOverlay` frame `STATIC_INTRO_END` (frame 87 of 157) carries the
+    /// settled frame border.  Both are part of the retail state, not port
+    /// additions.
     #[test]
     fn the_options_page_draws_its_imported_rows() {
-        let page = load("protooptions");
+        let mut page = load("protooptions");
         assert_eq!(page.movie.frame_count, 3);
-        let frame = page.frame(2, 1280.0, 720.0);
+        assert!(page.hide_placement("mcOptionBtn3"));
+        // The row container plays `INTRO` and stops on its last frame (31).
+        assert!(page.set_sprite_frame("mcOptionButtons", 31));
+        assert!(page.set_sprite_frame("mcOptionBtn0", 1));
+        // The hint bars ship empty; `NavigationHintInit` fills them from the
+        // text bible in the retail build.
+        page.set_placement_label("mcHint1", "<p align=\"right\">BACK</p>");
+        page.set_placement_label("mcHint2", "<p align=\"right\">CONFIRM</p>");
+
+        let plain = page.frame_with_overlay(2, 0, 1280.0, 720.0);
+        let frame = page.frame_with_overlay(2, 87, 1280.0, 720.0);
         assert!(frame.triangles > 1000, "{} triangles", frame.triangles);
+        assert!(
+            frame.triangles > plain.triangles + 10,
+            "settled overlay adds the frame border ({} vs {})",
+            plain.triangles,
+            frame.triangles
+        );
         let mut rows: Vec<&str> = frame
             .buttons
             .iter()
@@ -1194,10 +1237,7 @@ mod tests {
             .filter(|p| p.starts_with("mcOptionBtn"))
             .collect();
         rows.sort_unstable();
-        assert_eq!(
-            rows,
-            vec!["mcOptionBtn0", "mcOptionBtn1", "mcOptionBtn2", "mcOptionBtn3"]
-        );
+        assert_eq!(rows, vec!["mcOptionBtn0", "mcOptionBtn1", "mcOptionBtn2"]);
         for b in &frame.buttons {
             assert!(
                 b.rect[0] >= 0.0 && b.rect[2] <= 1280.0 && b.rect[1] >= 0.0 && b.rect[3] <= 720.0,
@@ -1206,7 +1246,13 @@ mod tests {
                 b.rect
             );
         }
-        // The overview hint bars are named placements the page acts on.
-        assert!(!frame.rects.is_empty(), "no named placement rects");
+        // The hint bars are the page's real touch targets for Back/Confirm.
+        for name in ["mcHint1", "mcHint2"] {
+            assert!(
+                frame.rects.contains_key(name),
+                "{name} missing from {:?}",
+                frame.rects.keys().collect::<Vec<_>>()
+            );
+        }
     }
 }
