@@ -43,7 +43,10 @@ fn main() {
 
     let mut fe = FrontEnd::load(std::slice::from_ref(&art)).expect("load front-end");
     fe.open_page(page).expect("open page");
-    let reveal = fe.page_reveal_frames();
+    let reveal = std::env::var("REVEAL")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or_else(|| fe.page_reveal_frames());
     let frame = fe
         .page_frame(reveal, overlay, STAGE_W as f32, STAGE_H as f32)
         .expect("page frame");

@@ -821,6 +821,16 @@ pub struct LoadedPage {
     pub reveal_frames: u16,
     /// The profile values this page was painted with.
     pub settings: PageSettings,
+    /// Hold the row container at the END of its `INTRO` from the first
+    /// rendered frame instead of playing the authored stagger.
+    ///
+    /// `mcOptionButtons` frames 1..30 blink the three nav rows out and back
+    /// in (frame 0 and the last frame are identical).  Retail plays that as a
+    /// screen-change flourish, but the port enters pages from an already
+    /// settled screen, where it reads as the nav flashing CONTROLS/AUDIO
+    /// before VIDEO.  `enter_page` sets this; offline previews leave it off so
+    /// they can still inspect the authored intro.
+    pub skip_reveal: bool,
 }
 
 impl Screen {
@@ -1275,6 +1285,53 @@ fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
         }
         screen.set_path_sprite_frame(&path, frame);
     }
+}
+
+/// The shipped `protoslider` meter bar is a 200x1280 twip shape filled with
+/// a flat **black** bitmap (`protolist__I1D.dds`); the lit / selected colours
+/// come entirely from the bar placement's colour transform
+/// (`mul = 0`, `add = (25,0,0)` off / `(175,0,0)` on / `(255,204,153)`
+/// highlight).  The port's renderers multiply the sampled texture by the
+/// transformed colour and cannot add after the multiply, so a black texture
+/// stays black.  The device-side fix is the same one the dev-menu red bar
+/// already uses: replace the flat fill with white, so the transform's add is
+/// exactly the pixel.
+///
+/// Only the bar shape carries that bitmap file, and it is placed solely by
+/// `protolist` sprite 34's meter frames (verified with `refs_probe`: shape 30
+/// <- sprite 31 <- sprite 34; nothing else references it), so this cannot
+/// recolour unrelated art.
+///
+/// [EVIDENCE: `protolist.gfx` sprite 34 frames 0/1/2 place char#31 with
+/// `mul=[0,0,0,256] add=[25,0,0,0] / [175,0,0,0] / [255,204,153,0]`;
+/// sprite 31 places shape 30 (fill bitmap `protolist__I1D.dds`)]
+fn bake_slider_meter_fills(movie: &mut prototype_gfx::Movie) -> usize {
+    let bars: std::collections::BTreeSet<u16> = movie
+        .images
+        .values()
+        .filter(|im| {
+            im.file
+                .rsplit(|c| c == '\\' || c == '/')
+                .next()
+                .is_some_and(|leaf| leaf.eq_ignore_ascii_case("protolist__I1D.dds"))
+        })
+        .map(|im| im.id)
+        .collect();
+    if bars.is_empty() {
+        return 0;
+    }
+    let mut n = 0;
+    for shape in movie.shapes.values_mut() {
+        for fill in shape.fills.iter_mut() {
+            if let prototype_gfx::FillKind::Bitmap { bitmap_id, .. } = &fill.style {
+                if bars.contains(bitmap_id) {
+                    fill.style = prototype_gfx::FillKind::Solid([255, 255, 255, 255]);
+                    n += 1;
+                }
+            }
+        }
+    }
+    n
 }
 
 /// Placement name -> character id, at the root or one level inside a sprite.
@@ -1780,6 +1837,13 @@ impl FrontEnd {
                 self.setup_subpage(id, &mut screen);
             }
         }
+        if id != PageId::Options {
+            let baked = bake_slider_meter_fills(&mut screen.movie);
+            log::info!(
+                "front-end page: {} slider meter bar fill(s) baked to white for the add tint",
+                baked
+            );
+        }
         if id == PageId::Options {
             let row_labels: Vec<String> = OPTION_ROWS
                 .iter()
@@ -1820,6 +1884,7 @@ impl FrontEnd {
             selection,
             reveal_frames,
             settings,
+            skip_reveal: false,
         });
         Ok(())
     }
@@ -1967,13 +2032,27 @@ impl FrontEnd {
         self.page_select(0);
     }
 
+    /// Hold the row container at the end of its authored `INTRO` (see
+    /// [`LoadedPage::skip_reveal`]).  Called when the device enters a page:
+    /// the shipped frames 1..30 blink the nav rows out and in, which reads as
+    /// a CONTROLS/AUDIO flash when the page was opened from a settled screen.
+    pub fn page_skip_intro(&mut self) {
+        if let Some(page) = self.page.as_mut() {
+            page.skip_reveal = true;
+        }
+    }
+
     /// Convert one frame of the loaded page.  `reveal` is `0..=reveal_frames`;
     /// `overlay` is the imported `StdOverlay` timeline (use
     /// [`PAGE_OVERLAY_SETTLED`] for the settled border).
     pub fn page_frame(&mut self, reveal: u16, overlay: usize, w: f32, h: f32) -> Option<GfxFrame> {
         let page = self.page.as_mut()?;
-        page.screen
-            .set_sprite_frame("mcOptionButtons", reveal.min(page.reveal_frames));
+        let reveal = if page.skip_reveal {
+            page.reveal_frames
+        } else {
+            reveal.min(page.reveal_frames)
+        };
+        page.screen.set_sprite_frame("mcOptionButtons", reveal);
         // The page movie stops on its own last authored frame
         // (`protooptions.gfx`: root frame 2 of 3), not frame 0.
         let root = page.screen.movie.stop_frame.unwrap_or(0);
@@ -2391,6 +2470,89 @@ mod tests {
             .button_labels
             .get("mcOptionBtn0")
             .is_some_and(|l| l.contains("#c80000")));
+    }
+
+    /// P1-24: the `protoslider` meter bar is a flat black 200x1280 shape
+    /// whose lit colours come from `mul = 0` + `add`; the port's texture
+    /// multiply cannot apply the add, so the bar fill is baked to white.
+    /// Without that, the AUDIO page's MUSIC / SOUND FX / DIALOGUE meters are
+    /// black on black.
+    #[test]
+    fn the_audio_slider_meters_are_baked_so_their_add_tint_shows() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Audio).expect("audio");
+        let screen = &fe.page.as_ref().expect("page").screen;
+        let bar = screen
+            .movie
+            .shapes
+            .values()
+            .find(|s| s.bounds == (-100, -640, 100, 640) && s.fills.len() == 1)
+            .expect("the 200x1280 twip meter bar shape");
+        assert!(
+            matches!(bar.fills[0].style, prototype_gfx::FillKind::Solid([255, 255, 255, 255])),
+            "meter bar fill is {:?}",
+            bar.fills[0].style
+        );
+        // Nothing still samples the flat black bar bitmap.
+        for shape in screen.movie.shapes.values() {
+            for fill in &shape.fills {
+                if let prototype_gfx::FillKind::Bitmap { bitmap_id, .. } = &fill.style {
+                    let name = screen
+                        .movie
+                        .images
+                        .get(bitmap_id)
+                        .map(|im| im.file.as_str())
+                        .unwrap_or("");
+                    assert!(
+                        !name.ends_with("protolist__I1D.dds"),
+                        "shape {} still draws the black bar bitmap",
+                        shape.shape_id
+                    );
+                }
+            }
+        }
+    }
+
+    /// P1-23: `mcOptionButtons` frames 1..30 are an intro that blinks the
+    /// three nav rows out and back in (frame 0 and the last frame are
+    /// identical).  Entering a page from a settled screen must not replay
+    /// that stagger: the device asks for the settled frame from the first
+    /// converted page frame.
+    #[test]
+    fn entering_a_page_holds_the_settled_nav_instead_of_the_intro_blink() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        // The authored intro really is different mid-way (the rows blink).
+        let mid = fe
+            .page_frame(4, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("frame");
+        let settled = fe
+            .page_frame(u16::MAX, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("frame");
+        assert_ne!(
+            mid.triangles, settled.triangles,
+            "the intro frame must differ from the settled one, otherwise this              test proves nothing"
+        );
+        // Entering a page skips it, whatever reveal the clock reports.
+        fe.page_skip_intro();
+        let first = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("frame");
+        let settled = fe
+            .page_frame(31, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("frame");
+        assert_eq!(
+            first.triangles, settled.triangles,
+            "the first rendered page frame must already be the settled nav"
+        );
     }
 
     /// P1-20: the three option sub-pages open from the shipped movies, take

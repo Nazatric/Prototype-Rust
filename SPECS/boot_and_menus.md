@@ -268,6 +268,54 @@ fixed by the 4th `UI_BANK_MEMBERS` entry]
 `the_option_sub_pages_load_with_the_profile_values` (real art.rcf) and
 `the_gamma_anchor_draws_the_loaded_gradient` (triangles grow, +214)]
 
+### 6.4 Row container INTRO is skipped when a page opens (P1-23)
+
+`protovideooption.gfx` / `protoaudiooption.gfx` / `protocontrolleroption.gfx`
+place their three nav rows (`mcOptionBtn0` VIDEO, `mcOptionBtn1` AUDIO,
+`mcOptionBtn2` CONTROLS) inside one container sprite, `mcOptionButtons`.
+Timeline frame 0 and frame 31 are **identical**; frames 1..30 are an authored
+stagger that blanks the rows and brings them back.  At 60 fps that is half a
+second of nav flicker — retail plays it as a screen-change flourish, but the
+port already enters from a settled screen, so it read as "CONTROLS/AUDIO flash
+before VIDEO".
+
+[EVIDENCE: `every_extracted_ui_movie_parses` / `subpage_preview -- video`
+frame dumps: `reveal 0..31`; renders of frames 0, 4, 8, 16, 24, 31 at
+`CROP=80,140,360,360` — frames 4/8/16 differ (rows missing), 0/24/31 byte
+identical; 13,480 triangles at frame 4 vs 15,690 at frames 0/16/24/31]
+
+`FrontEnd::page_skip_intro` sets `LoadedPage::skip_reveal`, and
+`page_frame` then clamps to the container's last frame, so the first converted
+frame already shows the settled nav.  `app::enter_page` calls it right after
+`open_page`; offline previews leave it off so the authored intro can still be
+inspected (`REVEAL=n`).  Covered by
+`entering_a_page_holds_the_settled_nav_instead_of_the_intro_blink` (asserts the
+intro really differs first, then that frame 0 == frame 31 once entered).
+
+### 6.5 Slider meter bars (P1-24)
+
+`protoslider` (in `protolist.gfx`) draws its ten-tick meter as shape 30 — a
+200×1280 twip bar filled with the flat **black** bitmap
+`protolist__I1D.dds`, placed by sprite 31 inside sprite 34.  The lit/selected
+colours do **not** live in the bitmap: sprite 34's three frames give the bar
+placement a colour transform `mul = 0` plus `add = (25,0,0)` (off),
+`(175,0,0)` (on) and `(255,204,153)` (highlight).  The port's renderers are
+`texture * mul + add`-in-shader only for straight alpha, and the CPU/UI path
+samples `texture * tint`, so a black texture stays black in every frame — the
+AUDIO meters were black rectangles on the dark page.
+
+[EVIDENCE: `protolist.gfx` `refs_probe` — shape 30 bounds (-100,-640,100,640),
+1 bitmap fill `protolist__I1D.dds`; sprite 31 places char#30; sprite 34 frames
+0/1/2 place char#31 with `mul=[0,0,0,256]` and `add=[25,0,0,0] / [175,0,0,0] /
+[255,204,153,0]` (`meter_probe` example)
+
+`bake_slider_meter_fills` replaces only fills whose bitmap leaf name is
+`protolist__I1D.dds` with white; the colour transform's `add` then *is* the
+pixel, which is how the dev-menu red bar is already drawn.  No other shape
+references that bitmap (`refs_probe`: shape 30 ← sprite 31 ← sprite 34 only),
+so nothing else is recoloured.  Covered by
+`the_audio_slider_meters_are_baked_so_their_add_tint_shows`.
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are

@@ -1,8 +1,8 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 110 — P1-21/P1-22 device-verified preview art; P1-15 audio verified (2026-12-14)
-**Active task:** `P1-23` VIDEO nav flash, then `P1-24` AUDIO meter bars (ADB connected, p123 installed)
+**Block:** 111 — P1-23 nav INTRO skipped; P1-24 slider meter bars baked (2026-12-14)
+**Active task:** device-verify `P1-23`/`P1-24` on `apk107/prototype-rs-p124.apk`, then interactive option rows + persistence
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
@@ -17,7 +17,15 @@
    Device p123 shows the shipped Manhattan street preview photo.
 3. `P1-15` device-verified by ADB: `audio focus -> 1`, AudioTrack open 48 kHz
    stereo, `Main Nav/Select/Back` + `HighTech Select/Back` named clips logged;
-   118-120 fps. Gates: **52** gfx, **171** render, **179 / 1 ignored** android.
+   118-120 fps.
+4. `P1-23`: `mcOptionButtons` frames 1..30 blink the nav rows; frames 0 and 31
+   are identical. `page_skip_intro` holds the settled frame from the first
+   converted frame (`enter_page` calls it).
+5. `P1-24`: the `protoslider` meter bar is a flat **black** `protolist__I1D.dds`
+   fill whose lit colours come from the placement's `mul=0 + add`; the fill is
+   now baked white in the page movie so the add is the pixel (off/on/highlight).
+6. Gates at this commit: **52** gfx, **171** render, **181 / 1 ignored**
+   android `winit-app`.
 
 ## Honest crate audit (19)
 
@@ -33,8 +41,7 @@
 ## Active gaps / blockers
 
 * No AVM1: page reveals/labels/values are Rust equivalents (`P1-08`).
-* VIDEO page nav flash (`P1-23`) and AUDIO meter bars (`P1-24`) queued from
-  device notes; then option rows interactive + persisted (`P1-25` idea).
+* Option must be **interactive**: rows navigate, sliders change, DEFAULTS/APPLY persist to `Saves/profile.bin`.
 * Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`); HUD health bar (`P1-14`).
 * Ghidra native decompiler is x86-only here → use `re/tools/x86dis.py`.
 * `cargo fmt --check` 6394 hunks, clippy 20 errors (pre-existing; `P0-05`/`P0-06`).
@@ -42,12 +49,12 @@
 ## Next command
 
 ```sh
-# reproduce P1-23: from OPTIONS, tap VIDEO once (cursor) then again (open)
-# and capture the first ~0.5 s of the page transition, e.g.
-adb shell screenrecord --time-limit 3 /sdcard/p123-video.mp4
-adb pull /sdcard/p123-video.mp4 /storage/emulated/0/Antigem/rust/catalogs/
-grep -E "front-end: 'protovideooption'|page '" /storage/emulated/0/Antigem/prototype-rs.log | tail
+adb install -r /storage/emulated/0/Antigem/apk107/prototype-rs-p124.apk
+adb shell am force-stop com.prototype_rs.app
+adb shell monkey -p com.prototype_rs.app -c android.intent.category.LAUNCHER 1
+# VIDEO: rows appear immediately (no flash); AUDIO: meters red/amber.
+adb exec-out screencap -p > /storage/emulated/0/Antigem/rust/catalogs/device-audio.png
+grep -E "slider meter bar|page '" /storage/emulated/0/Antigem/prototype-rs.log | tail
 ```
 
-Then P1-23 (nav flash), P1-24 (AUDIO meters), interactive rows + persistence,
-P1-10…P1-13, P1-14, P1-08.
+Next: interactive option rows + persistence, then `P1-10`…`P1-14`, `P1-08`.

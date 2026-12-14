@@ -811,26 +811,28 @@
       "id": "P1-23",
       "phase": 1,
       "title": "Option sub-pages: stop the nav flash before the page settles",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
         "device observation 2026-12-14 (P1-20 pass)",
-        "crates/prototype-android/src/frontend.rs open_page/subpage_setup"
+        "crates/prototype-android/src/frontend.rs open_page/subpage_setup",
+        "SPECS/boot_and_menus.md \u00a76.4"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Opening VIDEO briefly paints CONTROLS/AUDIO in the left nav before the reveal settles on [VIDEO]. Likely the imported sub-page's initial labels are shown for a frame before the Rust nav override applies; apply the nav selection before the first presented frame."
+      "notes": "skip_reveal clamps mcOptionButtons to its settled last frame from the first converted frame when entered from the app; offline previews keep the authored intro. Asserted intro differs + first frame == last frame."
     },
     {
       "id": "P1-24",
       "phase": 1,
       "title": "AUDIO page: paint the MUSIC / SOUND FX / DIALOGUE meter bars",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
         "device observation 2026-12-14 (P1-20 pass)",
         "art\\hud\\protoaudiooption.gfx mcMeter1..mcMeter10",
-        "art\\hud\\protolist.gfx protoslider.mSound/SM_SLIDER_MOVE"
+        "art\\hud\\protolist.gfx protoslider.mSound/SM_SLIDER_MOVE",
+        "SPECS/boot_and_menus.md \u00a76.5"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
-      "notes": "The value labels paint but the ten-step meter strips next to each slider are missing (hidden overlay widgets or an unrevealed protoslider child). Reuse the hidden-row/hide_path plumbing to reveal mcMeterN and light N segments from Saves/profile.bin (music/sfx/dialog)."
+      "notes": "bake_slider_meter_fills turns the flat black protolist__I1D.dds meter bar fill to white so the placement colour transform's add (off/on/highlight) is the pixel. Asserted bar fill white and no remaining reference."
     }
   ]
 }

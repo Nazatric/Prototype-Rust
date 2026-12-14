@@ -2052,6 +2052,9 @@ impl App {
         };
         match fe.open_page(page) {
             Ok(()) => {
+                // P1-23: hold the nav container on its settled frame; the
+                // authored INTRO blinks the rows out/in (reads as a flash).
+                fe.page_skip_intro();
                 fe.page_reset();
                 self.screen = crate::frontend::Screen::Page(page);
                 self.page_clock = Some(Instant::now());
