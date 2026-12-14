@@ -1591,6 +1591,7 @@ dependencies = [
  "prototype-p3d",
  "prototype-rcf",
  "prototype-render",
+ "prototype-save",
  "prototype-stream",
  "prototype-video",
  "thiserror 1.0.69",

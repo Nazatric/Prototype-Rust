@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-13",
+  "updated": "2026-12-14",
   "baseline_block": 107,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -201,23 +201,28 @@
         "examples/options_preview.rs settled 1280x720 page PNG"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && offline preview PNG",
-      "notes": "On-demand page load (no boot cost), recursive ImportAssets2 sibling fetch from art.rcf, Screen::Page route, 32-frame row reveal, StdOverlay STATIC_INTRO 61 -> STATIC_INTRO_END 87 at movie fps, VIDEO/AUDIO/CONTROLS + OPTIONS + BACK/CONFIRM labels, label-aware hit rects. Back hint / B / Escape returns to main menu; row taps log the subpage gap. Gates: 169 render, 178 android/1 ignored.",
-      "needs_device_test": "APK apk107/prototype-rs-p109.apk (3,162,565 B, md5 00060d7e462c8be2ee975af718962ea6): tap OPTIONS, confirm the shipped page (OPTIONS header, three rows, BACK/CONFIRM hints, amber VIDEO highlight, ambient behind), tap BACK to return.",
+      "notes": "On-demand page load (no boot cost), recursive ImportAssets2 sibling fetch from art.rcf, Screen::Page route, 32-frame row reveal, StdOverlay STATIC_INTRO 61 -> STATIC_INTRO_END 87 at movie fps, VIDEO/AUDIO/CONTROLS + OPTIONS + BACK/CONFIRM labels, label-aware hit rects. Back hint / B / Escape returns to main menu; row taps log the subpage gap. Gates: 169 render, 178 android/1 ignored. Device-verified 2026-12-13 on APK apk107/prototype-rs-p109.apk (3,162,565 B, md5 00060d7e462c8be2ee975af718962ea6): tap OPTIONS, shipped page with OPTIONS header, three rows, BACK/CONFIRM hints, amber VIDEO highlight, ambient behind; BACK returns. Dev menu + 3D world unaffected.",
       "verified_at": "2026-12-13"
     },
     {
       "id": "P1-20",
       "phase": 1,
       "title": "Options subpages: Video, Audio and Controller rows open their shipped pages",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
         "game_data/art.rcf protovideooption.gfx @ 36777984",
         "game_data/art.rcf protoaudiooption.gfx @ 34222080",
-        "SPECS/boot_and_menus.md \u00a76 (P1-09 page stack)",
-        "crates/prototype-android/src/app.rs page row arm (currently logs)"
+        "game_data/art.rcf protocontrolleroption.gfx @ 34291712",
+        "SPECS/boot_and_menus.md \u00a76.1",
+        "crates/prototype-android/src/frontend.rs PageId::member/rows/hidden_widgets/open_page/setup_subpage",
+        "crates/prototype-gfx/src/movie.rs clone_character (dropped undecodable placement)",
+        "test the_option_sub_pages_load_with_the_profile_values (prototype-android, real art.rcf)",
+        "tests an_undecodable_placement_is_dropped_not_given_a_reserved_id / the_linked_pages_have_no_dangling_placements (prototype-gfx)",
+        "examples/subpage_preview.rs per-page PNG"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && cargo test -q -p prototype-render --lib && offline PNG of each subpage",
-      "notes": "P1-09 loads protooptions.gfx on demand and focuses/activates the three rows; activation currently logs. Next: reuse open_page/LoadedPage for the subpage movies, render their settled frames, wire Back to the Options page. Controller page uses protocontrols.gfx (already an imported sibling)."
+      "notes": "Three shipped sub-pages decode and paint: nav VIDEO/AUDIO/CONTROLS (retail top-to-bottom order, bracket+amber on the active one), rows from PageSettings = Saves/profile.bin, path-addressed overrides so identical child names do not collide, per-page hidden widgets (engine-only rows), Back returns to the Options page, Escape pops it. Added regression tests for the import-id aliasing that drew a 954 px black bar (link_with now drops undecodable placements and returns their id). Not implemented by design: row-to-row navigation, value changes, ProtoList row layout, gamma image anchor. Gates: 170 render, 49 gfx, 179 android/1 ignored. Awaiting device pass.",
+      "verified_at": null
     },
     {
       "id": "P1-10",
@@ -759,6 +764,32 @@
       ],
       "exit_gate_cmd": "signed artefacts + install/run checklist",
       "notes": "BYO game files documented; no assets bundled."
+    },
+    {
+      "id": "P1-21",
+      "phase": 1,
+      "title": "Decode the skipped DefineShape4 tags and the video page preview photo",
+      "status": "todo",
+      "evidence_refs": [
+        "crates/prototype-gfx/src/movie.rs Movie::skipped_shapes",
+        "game_data/art.rcf protovideooption.gfx id 3 (85 B) / protolist.gfx id 32 (40 B)",
+        "SPECS/boot_and_menus.md \u00a77"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-gfx && cargo run -q -p prototype-android --features winit-app --example subpage_preview -- video <out>",
+      "notes": "Six shipped menu movies carry one DefineShape4 each; the parser skips them. Decoding them restores the video page's preview box art (protovideooption char#8 sprite draws 0 parts today) and lets the skip list shrink."
+    },
+    {
+      "id": "P1-22",
+      "phase": 1,
+      "title": "Load the gamma gradient image anchor",
+      "status": "todo",
+      "evidence_refs": [
+        "protovideooption.gfx CustomInitialize02 mcGammaImageAnchor.Load('protogammaimage.gfx')",
+        "game_data/art.rcf protogammaimage.gfx @ 35723264",
+        "SPECS/boot_and_menus.md \u00a76.1"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+      "notes": "Shipped member is a 214 B stub (sprite char#3 -> protogammaimage__I1.dds) and Movie has no cross-movie merge API, so the anchor stays empty and the page's authored band is hidden. Needs a merge/load-at-depth path plus a decision on the stub art."
     }
   ]
 }

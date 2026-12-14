@@ -4868,14 +4868,11 @@ impl ApplicationHandler for App {
                             self.look_stick = None;
                             return;
                         }
-                        crate::frontend::Screen::Page(_) => {
-                            // P1-09: the Options overview.  Its three rows
-                            // are the shipped `mcOptionBtn0..2`; the bottom
-                            // `mcHint1` bar is `$HINT_BACK`.  First tap
-                            // focuses a row, the second would enter its
-                            // sub-page (video/audio/controller — still a
-                            // logged gap), and the Back hint returns to the
-                            // main menu.
+                        crate::frontend::Screen::Page(page) => {
+                            // P1-20: the Options overview and its three
+                            // shipped sub-pages (video/audio/controller).
+                            // Rows are the shipped `mcOptionBtn0..2`, the
+                            // bottom `mcHint1` bar is `$HINT_BACK`.
                             let (back, hit) = match self.page_cache.as_ref() {
                                 Some((_, f)) => {
                                     let back = f.rects.get("mcHint1").is_some_and(|r| {
@@ -4892,8 +4889,16 @@ impl ApplicationHandler for App {
                                 None => (false, None),
                             };
                             if back {
-                                log::info!("front-end: options BACK hint -> main menu");
-                                self.open_menu();
+                                if page == crate::frontend::PageId::Options {
+                                    log::info!("front-end: options BACK hint -> main menu");
+                                    self.open_menu();
+                                } else {
+                                    log::info!(
+                                        "front-end: '{}' BACK hint -> options",
+                                        page.name()
+                                    );
+                                    self.enter_page(crate::frontend::PageId::Options);
+                                }
                                 self.touch_stick = None;
                                 self.look_stick = None;
                                 return;
@@ -4904,30 +4909,49 @@ impl ApplicationHandler for App {
                                     .strip_prefix("mcOptionBtn")
                                     .and_then(|s| s.parse::<usize>().ok());
                                 if let Some(row) = row {
-                                    let current = self
-                                        .frontend
-                                        .as_ref()
-                                        .map(|fe| fe.page_selection())
-                                        .unwrap_or(0);
-                                    if row != current {
-                                        if let Some(fe) = self.frontend.as_mut() {
-                                            fe.page_select(row);
+                                    if page == crate::frontend::PageId::Options {
+                                        let current = self
+                                            .frontend
+                                            .as_ref()
+                                            .map(|fe| fe.page_selection())
+                                            .unwrap_or(0);
+                                        if row != current {
+                                            if let Some(fe) = self.frontend.as_mut() {
+                                                fe.page_select(row);
+                                            }
+                                            self.page_cache = None;
+                                            log::info!(
+                                                "front-end: options cursor -> '{}'",
+                                                btn.placement
+                                            );
+                                        } else if let Some(target) =
+                                            crate::frontend::PageId::from_option_row(row)
+                                        {
+                                            log::info!(
+                                                "front-end: options '{}' -> shipped page '{}'",
+                                                btn.placement,
+                                                target.name()
+                                            );
+                                            self.enter_page(target);
+                                            return;
                                         }
-                                        self.page_cache = None;
+                                    } else if let Some(target) =
+                                        crate::frontend::PageId::from_nav_row(row)
+                                    {
                                         log::info!(
-                                            "front-end: options cursor -> '{}'",
-                                            btn.placement
+                                            "front-end: '{}' nav '{}' -> '{}'",
+                                            page.name(),
+                                            btn.placement,
+                                            target.name()
                                         );
-                                    } else {
-                                        log::info!(
-                                            "front-end: options '{}' selected — its shipped sub-page is not wired yet (gap)",
-                                            btn.placement
-                                        );
+                                        self.enter_page(target);
+                                        return;
                                     }
                                 }
                             } else {
                                 log::debug!(
-                                    "front-end: tap outside the options rows ({x:.0},{y:.0})"
+                                    "front-end: tap outside the {} rows ({x:.0},{y:.0})",
+                                    page.name()
                                 );
                             }
                             self.touch_stick = None;
@@ -5027,8 +5051,21 @@ impl ApplicationHandler for App {
                             crate::frontend::Screen::Dev | crate::frontend::Screen::Page(_)
                         )
                     {
-                        log::info!("front-end: ESC -> main menu");
-                        self.open_menu();
+                        match self.screen {
+                            // A sub-page pops back to the Options overview;
+                            // the overview and the dev screen leave to the
+                            // main menu.
+                            crate::frontend::Screen::Page(page)
+                                if page != crate::frontend::PageId::Options =>
+                            {
+                                log::info!("front-end: ESC '{}' -> options", page.name());
+                                self.enter_page(crate::frontend::PageId::Options);
+                            }
+                            _ => {
+                                log::info!("front-end: ESC -> main menu");
+                                self.open_menu();
+                            }
+                        }
                     }
                 }
                 if let Some(k) = map_key(&event.logical_key) {

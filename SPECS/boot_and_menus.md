@@ -141,17 +141,87 @@ row labels, hint labels, `mcOverlay.startFrame='STATIC_INTRO'`]
 [EVIDENCE: `stdoverlay.gfx` sprite 16 label table: `STATIC_INTRO` 61,
 `STATIC_INTRO_END` 87]
 
+### 6.1 Option sub-pages (P1-20)
+
+`PageId::{Video,Audio,Controller}` reuse `open_page`, `LoadedPage` and
+`page_cache`, so each page pays its own parse on first open and Back returns
+to the cached Options page (`OPTIONS_BACKFROMSUB`).  Members:
+`protovideooption.gfx` @ 36777984, `protoaudiooption.gfx` @ 34222080,
+`protocontrolleroption.gfx` @ 34291712 — **not** `protocontrols.gfx`, which is
+the 1280×768 `protoButton` component library.  Each imports `StdOverlay`,
+`protolist`, `protocontrols`, `protostatictransition` and `gfxfontlib`.
+
+Navigation is the page root's `mcOptionButtons` (`$VIDEO`, `$AUDIO`,
+`$PAUSE_CONTROLLER`).  The row shown is bracketed and amber
+(`[VIDEO]` `#ffa448`, `protoButton.OnHighlight`), the others plain
+`#c80000` on the `Disabled` frame.
+
+Top-to-bottom order is VIDEO / AUDIO / CONTROLS, taken from the shipped PC
+screen and from `protooptions.actions.txt` (`GotoVideo` on `mcOptionBtn0`),
+**not** from the sub-page AS array, which pushes
+`[$PAUSE_CONTROLLER,$AUDIO,$VIDEO]` and would put CONTROLS on top.  That
+divergence is recorded, and the in-game look wins.
+
+Rows are painted by `PageSettings` (`Saves/profile.bin` via
+`prototype-save`; missing/corrupt → shipped defaults + warn) into the overlay's
+own instances with path-addressed overrides (`tglShadows.mcOption`,
+`sldGamma.mcMeterContainer.mcMeter5`), because every row reuses the same
+`mcLabel`/`mcOption`/`mcMeterN` child names.  Video: gamma `UnitSlider`
+(10 ticks, base −1, `mcMeter10` hidden), resolution (17-entry hardcoded
+fallback table), anti-alias (4x/2x/NONE), Vsync, shadows, quality.  Audio:
+music/SFX/dialogue sliders, subtitles, latency (stored 0 → `32ms`).  Controller:
+invert X/Y/tank/heli, wheel, target toggle, default controller (no pad →
+empty, AS-exact), mouse sensitivity (`SLOW - 8`), keyboard-mapping button.
+PS3/Xenon-only rows (`tglTHX`, `tglSpeaker`, `tglBuffer`, `tglMixType`,
+`tglRumble`, `btnControllerMap`) and the engine-built `mcList` stay hidden.
+
+`mcGammaImageAnchor.Load("protogammaimage.gfx")` is not evaluated (the member
+is a 214 B stub and `Movie` has no cross-movie merge), so the page root's own
+gradient band (depth 13 → `protovideooption__IA.dds`) is hidden: it is authored
+for the ActionScript row layout (`ProtoList.Initialize`, 32 px pitch,
+`mVCenterAlign`) that the port does not emulate, and lands on the ANTI-ALIAS
+row.
+
+`Movie::link_with` clones imported characters; a placement whose character the
+parser skipped (`DefineShape4`, see `Movie::skipped_shapes`) is now dropped
+(`character = 0`) and its reserved id handed back, instead of keeping an id the
+next import could redefine — that aliasing drew a 954 px black bar across the
+video page.  Ids are reserved before recursing so mutually-referencing sprites
+clone once.
+
+[EVIDENCE: `protovideooption.gfx` / `protoaudiooption.gfx` /
+`protocontrolleroption.gfx` AVM1 dumps (`.../opencode/p120/*.actions.txt`,
+`*.tree.txt`) — label keys, `Setting*` storage keys, element tables, row Y]
+[EVIDENCE: `.../opencode/pvs2.png` retail PC VIDEO screen — nav order,
+brackets, focused-row red bar]
+[EVIDENCE: tests `the_option_sub_pages_load_with_the_profile_values`
+(prototype-android, real art.rcf), `an_undecodable_placement_is_dropped_not_given_a_reserved_id`,
+`mutually_referencing_sprites_clone_once`, `the_linked_pages_have_no_dangling_placements`
+(prototype-gfx), `an_unnamed_placement_is_addressable_by_its_depth`
+(prototype-render)]
+[EVIDENCE: `cargo run -q -p prototype-android --features winit-app --example
+subpage_preview -- <page> <outdir>` — video 15456 tris/19 texts, audio
+12792/15, controller 21588/25 at 1280×720]
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
   applied by Rust equivalents of the movie's own functions. The highlight
   alpha is baked 90/256; the retail sweep is ActionScript. The Options
   overlay/reveal are likewise frame stepping, not bytecode.
-* **Options subpages are still log-only.** Video, Audio and Controller rows
-  focus and log; their shipped pages (`protovideooption.gfx`,
-  `protoaudiooption.gfx`, `protocontrols.gfx`; offsets in
-  `SPECS/rcf_format.md` §5) wait on `P1-20`. Extras/SaveLoad/Credits/
-  Difficulty movies exist but are not opened yet (`P1-10`…`P1-12`).
+* **Option sub-pages open but cannot be navigated.** First row is focused;
+  moving between rows (`CustomOnSelectItem`) and changing a value
+  (`OnApplySetting`) need real AVM1, as does `ProtoList.Initialize`'s row
+  layout — that layout is also why the video page's gradient band is hidden
+  (§6.1). Extras/SaveLoad/Credits/Difficulty movies exist but are not opened
+  yet (`P1-10`…`P1-12`), and `mcHint2`/`mcHint3` (DEFAULTS/APPLY) are painted
+  but inert.
+* **Retail VIDEO page preview photo is missing:** the page-root sprite's
+  shape (`protovideooption.gfx` char#8) decodes with `parts=0`, and the
+  `DefineShape4` tags (`protovideooption` id 3, 85 B; `protolist` id 32,
+  40 B) still fail `decode_define_shape`. Tracked as `P1-21`.
+* **Gamma image anchor not loaded** (`protogammaimage.gfx` is a 214 B stub);
+  the gamma value is shown only by the slider's lit meters. Tracked as `P1-22`.
 * `%0:BUTTON02` / `%0:BUTTON01` symbol substitution in hint strings is not
   implemented; hints show plain `BACK` / `CONFIRM` text.
 * **Continue / Quit / SaveLoad are unimplemented behaviours.**

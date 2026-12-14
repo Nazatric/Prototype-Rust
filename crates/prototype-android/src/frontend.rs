@@ -48,13 +48,56 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 6] = [
+const PAGE_TEXT_KEYS: [&str; 43] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
     "OPTIONS",
     "HINT_BACK",
     "HINT_CONFIRM",
+    // Sub-page navigation hints (`$RESTORE_DEFAULTS`, `$HINT_APPLY`).
+    "RESTORE_DEFAULTS",
+    "HINT_APPLY",
+    // `$VIDEO` option rows.
+    "GAMMA_OPTIONS",
+    "VIDEO_RES_OPTIONS",
+    "ANTI_ALIAS_OPTIONS",
+    "VSYNC_OPTIONS",
+    "SHADOW_OPTIONS",
+    "GRAPHIC_QUALITY_OPTIONS",
+    // `$AUDIO` option rows.
+    "SOUNDTRACK",
+    "SOUND_FX",
+    "DIALOGUE",
+    "SUBTITLE_OPTIONS",
+    "LATENCY_OPTIONS",
+    // `$PAUSE_CONTROLLER` option rows.
+    "INVERT_X_OPTIONS",
+    "INVERT_Y_OPTIONS",
+    "INVERT_Y_OPTIONS_TANK",
+    "INVERT_Y_OPTIONS_HELI",
+    "INVERT_WHEEL_OPTIONS_HELI",
+    "TARGET_TOGGLE_OPTIONS",
+    "DEFAULT_CONTROLLER",
+    "MOUSE_SENSITIVITY",
+    "VIEW_KEYBOARD_OPTION",
+    // Toggle element labels.
+    "ON",
+    "OFF",
+    "HIGH",
+    "MED",
+    "LOW",
+    "ANTI_ALIAS_4",
+    "ANTI_ALIAS_2",
+    "ANTI_ALIAS_NONE",
+    // `$LATENCY_OPTIONS` elements, 96 ms down to 32 ms.
+    "LATENCY_4608_96MS",
+    "LATENCY_4096_85MS",
+    "LATENCY_3584_75MS",
+    "LATENCY_3072_64MS",
+    "LATENCY_2560_53MS",
+    "LATENCY_2048_43MS",
+    "LATENCY_1536_32MS",
 ];
 
 /// Rows `protooptions.gfx` labels in `Initialize01`; `mcOptionBtn3` is set
@@ -64,6 +107,495 @@ const OPTION_ROWS: [(&str, &str); 3] = [
     ("mcOptionBtn1", "AUDIO"),
     ("mcOptionBtn2", "PAUSE_CONTROLLER"),
 ];
+
+/// `mcMouseSenSlider`'s 20 element labels (`$MOUSE_SEN_1_OPTION` …
+/// `$MOUSE_SEN_20_OPTION`); the field shows `SLOW - 8` for the shipped
+/// sensitivity of 8.
+const MOUSE_SEN_KEYS: [&str; 20] = [
+    "MOUSE_SEN_1_OPTION",
+    "MOUSE_SEN_2_OPTION",
+    "MOUSE_SEN_3_OPTION",
+    "MOUSE_SEN_4_OPTION",
+    "MOUSE_SEN_5_OPTION",
+    "MOUSE_SEN_6_OPTION",
+    "MOUSE_SEN_7_OPTION",
+    "MOUSE_SEN_8_OPTION",
+    "MOUSE_SEN_9_OPTION",
+    "MOUSE_SEN_10_OPTION",
+    "MOUSE_SEN_11_OPTION",
+    "MOUSE_SEN_12_OPTION",
+    "MOUSE_SEN_13_OPTION",
+    "MOUSE_SEN_14_OPTION",
+    "MOUSE_SEN_15_OPTION",
+    "MOUSE_SEN_16_OPTION",
+    "MOUSE_SEN_17_OPTION",
+    "MOUSE_SEN_18_OPTION",
+    "MOUSE_SEN_19_OPTION",
+    "MOUSE_SEN_20_OPTION",
+];
+
+/// Nav rows on every option *sub-page*.  The imported `OptionButtons`
+/// component is filled from `mLocalButtonStrings = [$PAUSE_CONTROLLER,
+/// $AUDIO, $VIDEO]` top to bottom, and `mOptionScreenNames =
+/// [PROTO_CONTROLLEROPTION, PROTO_AUDIOOPTION, PROTO_SCREENSETTINGOPTION]`
+/// gives the page that owns each row.
+///
+/// [EVIDENCE: `protovideooption.gfx` `Initialize01` AVM1; the same three
+/// arrays appear in `protoaudiooption.gfx` and `protocontrolleroption.gfx`]
+/// The sub-page nav stack, top button first.
+///
+/// Retail PC draws VIDEO / AUDIO / CONTROLS with the current page bracketed
+/// (`[VIDEO]`), which is also the order the Options page itself uses
+/// (`protooptions.gfx` assigns `mcOptionBtn0..2` = `$VIDEO`/`$AUDIO`/
+/// `$PAUSE_CONTROLLER`).  The sub-page ActionScript instead builds
+/// `mLocalButtonStrings = [$PAUSE_CONTROLLER, $AUDIO, $VIDEO]` and feeds it
+/// to `mcOptionBtn0..2`, i.e. it would label the **top** button CONTROLS —
+/// the shipped build does not look like that, so the array order is treated
+/// as a build divergence and the in-game order wins.
+///
+/// [EVIDENCE: PC options screenshot `pvs2.png` — `[VIDEO]` above `AUDIO`
+/// above `CONTROLS`; `protooptions.actions.txt` `mcOptionBtn0 = $VIDEO`,
+/// `mcOptionBtn1 = $AUDIO`, `mcOptionBtn2 = $PAUSE_CONTROLLER`;
+/// `protoaudiooption.actions.txt` `mLocalButtonStrings = [$PAUSE_CONTROLLER,
+/// $AUDIO, $VIDEO]`; `OptionButtons` sprite frame 0 places `mcOptionBtn0` at
+/// y -41.5 (top) and `mcOptionBtn2` at y 17.9]
+const SUBPAGE_NAV: [(&str, &str, PageId); 3] = [
+    ("mcOptionBtn0", "VIDEO", PageId::Video),
+    ("mcOptionBtn1", "AUDIO", PageId::Audio),
+    ("mcOptionBtn2", "PAUSE_CONTROLLER", PageId::Controller),
+];
+
+/// One option row a sub-page's ActionScript pushes into `mOptions`: the
+/// shipped component instance, the text-bible key for its label, and how the
+/// row shows its value.
+pub(crate) struct Row {
+    /// Instance name inside the page's option overlay
+    /// (`mcVideoOverlay.sldGamma`).
+    placement: &'static str,
+    /// Text-bible key (`$GAMMA_OPTIONS`, …) the movie passes to `SetLabel`.
+    label: &'static str,
+    value: RowValue,
+}
+
+/// How a row renders its value; every variant cites the ActionScript that
+/// builds the row's element list.
+pub(crate) enum RowValue {
+    /// A `prototoggle` fed `(bible key, value)` pairs in push order.
+    /// `SetSelectedByValue` shows the pair whose value matches the stored
+    /// setting, and `SetSelectedByIndex(-1)` blanks the field when none
+    /// does.
+    Toggle(&'static [(&'static str, i32)]),
+    /// A `protoslider` driven by `SetValue(setting - base)`.  `ticks` is
+    /// `Some(10)` for the `UnitSlider` gamma row, `None` to take the
+    /// component's own meter count.
+    Slider {
+        base: i32,
+        ticks: Option<usize>,
+    },
+    /// A `protoButton` row with no value column (`btnKeyMap`).
+    Button,
+    /// The engine's own display-mode list (`rm_GetNumAvailableResolutions`).
+    Resolution,
+    /// `fe_GetControllerName` list; empty when no pad is connected.
+    DefaultController,
+    /// The 20-element `mcMouseSenSlider` toggle.
+    MouseSensitivity,
+}
+
+/// `$SOUNDTRACK`, `$SOUND_FX`, `$DIALOGUE` sliders.  Retail sets
+/// `SetSound` on music/dialogue (they audition while dragged) but the
+/// visible state is `SetValue(<setting>)`.
+///
+/// [EVIDENCE: `protoaudiooption.gfx` `CustomInitialize02` and the
+/// `mAudioOptions` pushes: `$SOUNDTRACK`/`SettingAudioMusicVolume`/`sldMusic`,
+/// `$SOUND_FX`/`SettingAudioSFXVolume`/`sldSFX`,
+/// `$DIALOGUE`/`SettingAudioDialogVolume`/`sldDialog`]
+const AUDIO_ROWS: [Row; 5] = [
+    Row {
+        placement: "sldMusic",
+        label: "SOUNDTRACK",
+        value: RowValue::Slider {
+            base: 0,
+            ticks: None,
+        },
+    },
+    Row {
+        placement: "sldSFX",
+        label: "SOUND_FX",
+        value: RowValue::Slider {
+            base: 0,
+            ticks: None,
+        },
+    },
+    Row {
+        placement: "sldDialog",
+        label: "DIALOGUE",
+        value: RowValue::Slider {
+            base: 0,
+            ticks: None,
+        },
+    },
+    Row {
+        placement: "tglSubs",
+        label: "SUBTITLE_OPTIONS",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    // Latency elements are pushed 96ms(6) down to 32ms(0), so element order
+    // is descending and the stored 0 is the 32ms setting.
+    Row {
+        placement: "tglLatency",
+        label: "LATENCY_OPTIONS",
+        value: RowValue::Toggle(&[
+            ("LATENCY_4608_96MS", 6),
+            ("LATENCY_4096_85MS", 5),
+            ("LATENCY_3584_75MS", 4),
+            ("LATENCY_3072_64MS", 3),
+            ("LATENCY_2560_53MS", 2),
+            ("LATENCY_2048_43MS", 1),
+            ("LATENCY_1536_32MS", 0),
+        ]),
+    },
+];
+
+/// `$VIDEO` page rows in `mVideoOptions` push order.
+///
+/// [EVIDENCE: `protovideooption.gfx` `CustomInitialize01`/`CustomInitialize02`
+/// — `sldGamma` with `SetType("UnitSlider")`, `SetAllowOff(false)`,
+/// `SetBaseOffset(-1)`; `tglResolution`, `tglAntiAlias`, `tglVsync`,
+/// `tglShadows`, `tglGraphicQuality` with the element lists below]
+const VIDEO_ROWS: [Row; 6] = [
+    Row {
+        placement: "sldGamma",
+        label: "GAMMA_OPTIONS",
+        value: RowValue::Slider {
+            base: -1,
+            ticks: Some(10),
+        },
+    },
+    Row {
+        placement: "tglResolution",
+        label: "VIDEO_RES_OPTIONS",
+        value: RowValue::Resolution,
+    },
+    Row {
+        placement: "tglAntiAlias",
+        label: "ANTI_ALIAS_OPTIONS",
+        value: RowValue::Toggle(&[
+            ("ANTI_ALIAS_4", 2),
+            ("ANTI_ALIAS_2", 1),
+            ("ANTI_ALIAS_NONE", 0),
+        ]),
+    },
+    Row {
+        placement: "tglVsync",
+        label: "VSYNC_OPTIONS",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglShadows",
+        label: "SHADOW_OPTIONS",
+        value: RowValue::Toggle(&[("HIGH", 2), ("MED", 1), ("LOW", 0)]),
+    },
+    Row {
+        placement: "tglGraphicQuality",
+        label: "GRAPHIC_QUALITY_OPTIONS",
+        value: RowValue::Toggle(&[("HIGH", 2), ("MED", 1), ("LOW", 0)]),
+    },
+];
+
+/// `$PAUSE_CONTROLLER` rows on the PC build.
+///
+/// `btnKeyMap` and `tglInvertWheelHeli` are added inside
+/// `PLATFORM == RAD_WIN32` blocks, `tglRumble` only inside a
+/// `PLATFORM == RAD_PS3_PPU` one, and `btnControllerMap` is hidden when
+/// `fe_IsGamepadAvailable` is false.
+///
+/// [EVIDENCE: `protocontrolleroption.gfx` pushes: `$VIEW_KEYBOARD_OPTION`/
+/// `btnKeyMap`, `$INVERT_X_OPTIONS`/`tglInvertX`, `$INVERT_Y_OPTIONS`/
+/// `tglInvertY`, `$INVERT_Y_OPTIONS_TANK`/`tglInvertYTank`,
+/// `$INVERT_Y_OPTIONS_HELI`/`tglInvertYHeli`, `$INVERT_WHEEL_OPTIONS_HELI`/
+/// `tglInvertWheelHeli`, `$TARGET_TOGGLE_OPTIONS`/`tglTargetToggle`,
+/// `$RUMBLE_OPTIONS`/`tglRumble`, `$DEFAULT_CONTROLLER`/
+/// `tglDefaultController`, `$MOUSE_SENSITIVITY`/`mcMouseSenSlider`]
+const CONTROLLER_ROWS: [Row; 9] = [
+    Row {
+        placement: "tglInvertX",
+        label: "INVERT_X_OPTIONS",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglInvertY",
+        label: "INVERT_Y_OPTIONS",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglInvertYTank",
+        label: "INVERT_Y_OPTIONS_TANK",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglInvertYHeli",
+        label: "INVERT_Y_OPTIONS_HELI",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglInvertWheelHeli",
+        label: "INVERT_WHEEL_OPTIONS_HELI",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglTargetToggle",
+        label: "TARGET_TOGGLE_OPTIONS",
+        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+    },
+    Row {
+        placement: "tglDefaultController",
+        label: "DEFAULT_CONTROLLER",
+        value: RowValue::DefaultController,
+    },
+    Row {
+        placement: "mcMouseSenSlider",
+        label: "MOUSE_SENSITIVITY",
+        value: RowValue::MouseSensitivity,
+    },
+    Row {
+        placement: "btnKeyMap",
+        label: "VIEW_KEYBOARD_OPTION",
+        value: RowValue::Button,
+    },
+];
+
+/// Overlay instances the retail build never adds to the option list, so
+/// `Initialize01` leaves them hidden: `mcList` (the scrolling list the pages
+/// no longer use), the console-only audio rows and the non-Windows ones.
+/// `#13` is the page root's unnamed gamma gradient strip
+/// (`protovideooption.gfx` frame 0 depth 13 -> sprite 12 -> shape 11, the
+/// `protovideooption__IA.dds` band at y 389..421, mirrored on X).
+///
+/// Retail positions that band above the GAMMA LEVEL row, but the shipped
+/// ActionScript builds the row list itself (`ProtoList.Initialize` with its
+/// own 32 px pitch and `mVCenterAlign`), and the port still paints the rows
+/// at the overlay's authored Y.  The band therefore lands on the ANTI-ALIAS
+/// row and clips its label, so it stays hidden until the list layout is
+/// emulated; the value it illustrates (the profile's 5 of 10) is already
+/// shown by the slider's lit meters.
+///
+/// [EVIDENCE: `protovideooption.gfx` root frame 0 `d13 - char#12` sprite,
+/// child `d1 - char#11` shape on `protovideooption__IA.dds`]
+const VIDEO_HIDDEN: [&str; 2] = ["mcList", "#13"];
+const AUDIO_HIDDEN: [&str; 5] = ["mcList", "tglTHX", "tglSpeaker", "tglBuffer", "tglMixType"];
+const CONTROLLER_HIDDEN: [&str; 3] = ["mcList", "btnControllerMap", "tglRumble"];
+
+/// `$VIDEO_RES_OPTIONS` element labels ActionScript hardcodes as its
+/// fallback before `rm_GetNumAvailableResolutions` rebuilds the list.  The
+/// engine enumeration is not decoded yet, so the stored index indexes this
+/// table.
+///
+/// [EVIDENCE: `protovideooption.gfx` AVM1 pushes 17 `{w,h,label}` objects,
+/// `2560x1600` first and `640x480` last]
+/// [UNVERIFIED_HYPOTHESIS] the stored `SettingVideoResolution` is the index
+/// into the *enumerated* list, which on the retail PC build is the display's
+/// own modes — not this fallback table.
+const RESOLUTION_FALLBACK: [&str; 17] = [
+    "2560x1600",
+    "2048x1536",
+    "2048x1152",
+    "1920x1200",
+    "1920x1080",
+    "1680x1050",
+    "1600x1200",
+    "1440x900",
+    "1280x1024",
+    "1280x800",
+    "1280x720",
+    "1152x864",
+    "1152x720",
+    "1024x768",
+    "800x600",
+    "800x480",
+    "640x480",
+];
+
+/// The values the option pages display, read out of the player's own
+/// `Saves/profile.bin` — the same table the retail `optionscontainer` reads
+/// through the GameDB (`db_GetInt(<setting name>)`).
+///
+/// Every row's ActionScript names its setting explicitly
+/// (`SettingVideoGammaCorrection`, `SettingAudioMusicVolume`,
+/// `Proto_Profile_CameraHorizontalInv`, …); the keys are already decoded in
+/// `prototype_save::keys`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PageSettings {
+    gamma: i32,
+    resolution: i32,
+    anti_alias: i32,
+    vsync: i32,
+    shadows: i32,
+    quality: i32,
+    music: i32,
+    sfx: i32,
+    dialogue: i32,
+    subtitles: i32,
+    latency: i32,
+    invert_x: i32,
+    invert_y: i32,
+    invert_y_tank: i32,
+    invert_y_heli: i32,
+    invert_wheel_heli: i32,
+    target_toggle: i32,
+    mouse_sensitivity: i32,
+}
+
+impl Default for PageSettings {
+    fn default() -> Self {
+        PageSettings::SHIPPED
+    }
+}
+
+impl PageSettings {
+    /// The values the shipped `Saves/profile.bin` on this machine carries.
+    /// Used verbatim when the file is missing or does not parse, and logged
+    /// as the fallback so the page never shows an invented value silently.
+    ///
+    /// [EVIDENCE: `Saves/profile.bin` via `prototype_save::retail`:
+    /// gamma 5, resolution 0, AA 0, vsync 1, shadow detail 2, graphic
+    /// quality 2; music/SFX/dialogue 10, subtitles 1, latency 0; invert
+    /// X/Y/Tank/Heli/Wheel 0, target toggle 0, mouse sensitivity 8]
+    pub const SHIPPED: PageSettings = PageSettings {
+        gamma: 5,
+        resolution: 0,
+        anti_alias: 0,
+        vsync: 1,
+        shadows: 2,
+        quality: 2,
+        music: 10,
+        sfx: 10,
+        dialogue: 10,
+        subtitles: 1,
+        latency: 0,
+        invert_x: 0,
+        invert_y: 0,
+        invert_y_tank: 0,
+        invert_y_heli: 0,
+        invert_wheel_heli: 0,
+        target_toggle: 0,
+        mouse_sensitivity: 8,
+    };
+
+    /// Read `Saves/profile.bin` next to `art.rcf`.  Any decode failure keeps
+    /// [`SHIPPED`](Self::SHIPPED) and logs why.
+    pub fn load(art_archive: &Path) -> PageSettings {
+        let Some(dir) = art_archive.parent() else {
+            log::warn!("option pages: art.rcf has no parent, using shipped profile values");
+            return PageSettings::SHIPPED;
+        };
+        let path = dir.join("Saves").join("profile.bin");
+        let bytes = match std::fs::read(&path) {
+            Ok(b) => b,
+            Err(e) => {
+                log::warn!(
+                    "option pages: {} unreadable ({e}), using shipped profile values",
+                    path.display()
+                );
+                return PageSettings::SHIPPED;
+            }
+        };
+        let save = match prototype_save::retail::parse_profile(&bytes) {
+            Ok(s) => s,
+            Err(e) => {
+                log::warn!(
+                    "option pages: {} did not parse ({e:?}), using shipped profile values",
+                    path.display()
+                );
+                return PageSettings::SHIPPED;
+            }
+        };
+        let inner = match save.inner() {
+            Ok(i) => i,
+            Err(e) => {
+                log::warn!(
+                    "option pages: {} inner table failed ({e:?}), using shipped profile values",
+                    path.display()
+                );
+                return PageSettings::SHIPPED;
+            }
+        };
+        let mut out = PageSettings::SHIPPED;
+        let read = |field: &mut i32, name: &str| {
+            let key = prototype_save::keys::uid_hash(name);
+            let Some(entry) = inner.get(key) else {
+                return;
+            };
+            // The GameDB `DBTYPE_INT` keys are 4 bytes wide and not strings.
+            if entry.width == 4 && entry.flags != 2 && entry.value.len() >= 4 {
+                *field = i32::from_le_bytes(entry.value[..4].try_into().unwrap());
+            }
+        };
+        read(&mut out.gamma, "SettingVideoGammaCorrection");
+        read(&mut out.resolution, "SettingVideoResolution");
+        read(&mut out.anti_alias, "SettingVideoAALevel");
+        read(&mut out.vsync, "SettingVideoVSyncEnabled");
+        read(&mut out.shadows, "SettingVideoShadowDetail");
+        read(&mut out.quality, "SettingVideoGraphicQuality");
+        read(&mut out.music, "SettingAudioMusicVolume");
+        read(&mut out.sfx, "SettingAudioSFXVolume");
+        read(&mut out.dialogue, "SettingAudioDialogVolume");
+        read(&mut out.subtitles, "SettingAudioSubtitlesEnabled");
+        read(&mut out.latency, "SettingAudioLatency");
+        read(&mut out.invert_x, "Proto_Profile_CameraHorizontalInv");
+        read(&mut out.invert_y, "Proto_Profile_CameraVerticalInv");
+        read(&mut out.invert_y_tank, "Proto_Profile_CameraVerticalInv_Tank");
+        read(&mut out.invert_y_heli, "Proto_Profile_CameraVerticalInv_Heli");
+        read(
+            &mut out.invert_wheel_heli,
+            "Proto_Profile_MouseWheelInv_Heli",
+        );
+        read(&mut out.target_toggle, "Proto_Profile_TargetToggleEnabled");
+        read(&mut out.mouse_sensitivity, "SettingsMouseSensitivity");
+        log::info!(
+            "option pages: settings from {} (gamma {}, res {}, aa {}, vsync {}, shadow {}, quality {}, music {}, sfx {}, dialog {}, subs {}, latency {}, mouse {})",
+            path.display(),
+            out.gamma,
+            out.resolution,
+            out.anti_alias,
+            out.vsync,
+            out.shadows,
+            out.quality,
+            out.music,
+            out.sfx,
+            out.dialogue,
+            out.subtitles,
+            out.latency,
+            out.mouse_sensitivity
+        );
+        out
+    }
+
+    /// Stored value for one row, by the instance name ActionScript uses.
+    pub(crate) fn value(&self, row: &Row) -> i32 {
+        match row.placement {
+            "sldGamma" => self.gamma,
+            "tglResolution" => self.resolution,
+            "tglAntiAlias" => self.anti_alias,
+            "tglVsync" => self.vsync,
+            "tglShadows" => self.shadows,
+            "tglGraphicQuality" => self.quality,
+            "sldMusic" => self.music,
+            "sldSFX" => self.sfx,
+            "sldDialog" => self.dialogue,
+            "tglSubs" => self.subtitles,
+            "tglLatency" => self.latency,
+            "tglInvertX" => self.invert_x,
+            "tglInvertY" => self.invert_y,
+            "tglInvertYTank" => self.invert_y_tank,
+            "tglInvertYHeli" => self.invert_y_heli,
+            "tglInvertWheelHeli" => self.invert_wheel_heli,
+            "tglTargetToggle" => self.target_toggle,
+            "mcMouseSenSlider" => self.mouse_sensitivity,
+            _ => 0,
+        }
+    }
+}
 
 /// `StdOverlay` frame `STATIC_INTRO` — where the page starts its frame
 /// border.  The imported overlay sprite has 157 frames; retail stores this
@@ -130,6 +662,12 @@ pub enum Screen {
 pub enum PageId {
     /// `protooptions.gfx` — the options overview (`$OPTIONS`).
     Options,
+    /// `protovideooption.gfx` — the `$VIDEO` sub-page.
+    Video,
+    /// `protoaudiooption.gfx` — the `$AUDIO` sub-page.
+    Audio,
+    /// `protocontrolleroption.gfx` — the `$PAUSE_CONTROLLER` sub-page.
+    Controller,
 }
 
 impl PageId {
@@ -137,6 +675,9 @@ impl PageId {
     pub fn member(self) -> &'static str {
         match self {
             PageId::Options => r"art\hud\protooptions.gfx",
+            PageId::Video => r"art\hud\protovideooption.gfx",
+            PageId::Audio => r"art\hud\protoaudiooption.gfx",
+            PageId::Controller => r"art\hud\protocontrolleroption.gfx",
         }
     }
 
@@ -144,6 +685,98 @@ impl PageId {
     pub fn name(self) -> &'static str {
         match self {
             PageId::Options => "protooptions",
+            PageId::Video => "protovideooption",
+            PageId::Audio => "protoaudiooption",
+            PageId::Controller => "protocontrolleroption",
+        }
+    }
+
+    /// The `protooptions.gfx` row that pushes this page, or `None` for the
+    /// overview itself.
+    ///
+    /// [EVIDENCE: `protooptions.gfx` `GotoVideo`/`GotoAudio`/`GotoController`
+    /// push `PROTO_SCREENSETTINGOPTION`/`PROTO_AUDIOOPTION`/
+    /// `PROTO_CONTROLLEROPTION` before `screen.PushScreen`; the rows are
+    /// `mcOptionBtn0..2` = VIDEO/AUDIO/CONTROLS]
+    pub fn from_option_row(row: usize) -> Option<PageId> {
+        match row {
+            0 => Some(PageId::Video),
+            1 => Some(PageId::Audio),
+            2 => Some(PageId::Controller),
+            _ => None,
+        }
+    }
+
+    /// Index of this page's own button on the sub-page nav (`OptionButtons`
+    /// `mcOptionBtn0..2`, top to bottom).  Retail compares
+    /// `highlightItemOptionFE` with `mOptionScreenNames =
+    /// [PROTO_CONTROLLEROPTION, PROTO_AUDIOOPTION, PROTO_SCREENSETTINGOPTION]`
+    /// and highlights the equal row, disabling the other two.
+    ///
+    /// [EVIDENCE: `protovideooption.gfx` `Initialize01` AVM1
+    /// (`mHighlightButtonItem`, `mOptionScreenNames`, `OnHighlight`/
+    /// `SetEnabled(false)`); identical arrays in `protoaudiooption.gfx` and
+    /// `protocontrolleroption.gfx`]
+    pub fn nav_row(self) -> Option<usize> {
+        match self {
+            PageId::Options => None,
+            PageId::Video => Some(0),
+            PageId::Audio => Some(1),
+            PageId::Controller => Some(2),
+        }
+    }
+
+    /// The sub-page nav button's page, by nav row index (top button first;
+    /// see [`SUBPAGE_NAV`]).
+    pub fn from_nav_row(row: usize) -> Option<PageId> {
+        match row {
+            0 => Some(PageId::Video),
+            1 => Some(PageId::Audio),
+            2 => Some(PageId::Controller),
+            _ => None,
+        }
+    }
+
+    /// The page's option-overlay instance (`mcVideoOverlay`, …) — every
+    /// option row is a child of it, so dotted paths start here.
+    pub fn overlay(self) -> Option<&'static str> {
+        match self {
+            PageId::Options => None,
+            PageId::Video => Some("mcVideoOverlay"),
+            PageId::Audio => Some("mcAudioOverlay"),
+            PageId::Controller => Some("mcControllerOverlay"),
+        }
+    }
+
+    /// Bible key for the page's own header (`mcScreenName`) and nav label.
+    pub fn title_key(self) -> &'static str {
+        match self {
+            PageId::Options => "OPTIONS",
+            PageId::Video => "VIDEO",
+            PageId::Audio => "AUDIO",
+            PageId::Controller => "PAUSE_CONTROLLER",
+        }
+    }
+
+    /// Option rows the page's ActionScript adds to `mOptions`, in push order.
+    /// The overview is a plain nav list ([`OPTION_ROWS`]) instead.
+    pub(crate) fn rows(self) -> &'static [Row] {
+        match self {
+            PageId::Options => &[],
+            PageId::Video => &VIDEO_ROWS,
+            PageId::Audio => &AUDIO_ROWS,
+            PageId::Controller => &CONTROLLER_ROWS,
+        }
+    }
+
+    /// Overlay widgets this page must not draw because retail never adds
+    /// them on this platform (or hides them outright).
+    pub fn hidden_widgets(self) -> &'static [&'static str] {
+        match self {
+            PageId::Options => &[],
+            PageId::Video => &VIDEO_HIDDEN,
+            PageId::Audio => &AUDIO_HIDDEN,
+            PageId::Controller => &CONTROLLER_HIDDEN,
         }
     }
 }
@@ -155,10 +788,13 @@ pub struct LoadedPage {
     pub id: PageId,
     /// The decoded movie (with its imported siblings merged in).
     pub screen: GfxScreen,
-    /// Index of the focused row (`mcOptionBtn{selection}`).
+    /// Index of the focused row (`mcOptionBtn{selection}` for the overview,
+    /// the option list index for a sub-page).
     pub selection: usize,
     /// Frames in the row container's `INTRO` reveal.
     pub reveal_frames: u16,
+    /// The profile values this page was painted with.
+    pub settings: PageSettings,
 }
 
 impl Screen {
@@ -461,6 +1097,155 @@ fn hint_html(text: &str) -> String {
     format!("<p align=\"right\">{text}</p>")
 }
 
+/// One text-bible string.
+fn bible<'a>(strings: &'a [(&'static str, String)], key: &str) -> Option<&'a str> {
+    strings
+        .iter()
+        .find(|(k, _)| *k == key)
+        .map(|(_, v)| v.as_str())
+}
+
+/// `prototoggle`/`protoslider` label HTML.  The component's own frame
+/// scripts recolour both fields: `UnHighlight` writes `0xFFA448` (amber),
+/// `Highlight` writes `0xFFCC99` (the pale amber the focused meter tick
+/// uses).  An override replaces the field's HTML, so it has to carry the
+/// colour.
+///
+/// [EVIDENCE: `protolist.gfx` frame actions — `mcOption.txtLabel.textColor` /
+/// `mcLabel.txtLabel.textColor` = 16753736 (0xFFA448) and 16764057
+/// (0xFFCC99)]
+fn row_text_html(text: &str, align: &str, focused: bool) -> String {
+    let colour = if focused { "#ffcc99" } else { "#ffa448" };
+    format!(
+        "<p align=\"{align}\"><font face=\"BodyFont\" size=\"21\" color=\"{colour}\" \
+         letterSpacing=\"2.000000\" kerning=\"1\">{text}</font></p>"
+    )
+}
+
+/// The value column of one row, already resolved to the text
+/// `prototoggle.SetSelectedByValue` would show.
+fn row_value_text(
+    strings: &[(&'static str, String)],
+    settings: &PageSettings,
+    row: &Row,
+) -> Option<String> {
+    let stored = settings.value(row);
+    match &row.value {
+        RowValue::Toggle(elements) => {
+            // `SetSelectedByValue` walks the element array and stops on the
+            // first match; no match leaves `mCurSelected = -1`, which the
+            // toggle renders as an empty field.
+            let key = elements
+                .iter()
+                .find(|(_, value)| *value == stored)
+                .map(|(key, _)| *key);
+            Some(key.and_then(|k| bible(strings, k)).unwrap_or("").to_string())
+        }
+        RowValue::MouseSensitivity => {
+            let key = format!("MOUSE_SEN_{}_OPTION", stored.clamp(1, 20));
+            Some(bible(strings, &key).unwrap_or("").to_string())
+        }
+        RowValue::Resolution => Some(
+            RESOLUTION_FALLBACK
+                .get(stored.max(0) as usize)
+                .copied()
+                .unwrap_or("")
+                .to_string(),
+        ),
+        // No pad is connected, so `fe_GetNumController` yields nothing and
+        // the element array is empty — the field draws blank.
+        RowValue::DefaultController => Some(String::new()),
+        RowValue::Slider { .. } | RowValue::Button => None,
+    }
+}
+
+/// Everything one row needs drawn, resolved before the page is borrowed
+/// mutably.
+struct RowPaint {
+    /// The page's overlay instance the row lives in.
+    overlay: &'static str,
+    placement: &'static str,
+    label: String,
+    value: Option<String>,
+    focused: bool,
+    /// `(stored value, base offset, tick override)` for a slider row.
+    slider: Option<(i32, i32, Option<usize>)>,
+}
+
+/// Resolve every row of a sub-page against the loaded settings and bible.
+fn paint_rows(
+    page: PageId,
+    strings: &[(&'static str, String)],
+    settings: &PageSettings,
+    selection: usize,
+) -> Vec<RowPaint> {
+    page.rows()
+        .iter()
+        .enumerate()
+        .map(|(i, row)| {
+            let text = bible(strings, row.label).unwrap_or(row.label);
+            let focused = i == selection;
+            let label = match row.value {
+                // `protoButton` rows bracket their label and use the
+                // component's own red/amber pair.
+                RowValue::Button => option_row_html(text, focused),
+                _ => row_text_html(text, "left", focused),
+            };
+            let slider = match row.value {
+                RowValue::Slider { base, ticks } => Some((settings.value(row), base, ticks)),
+                _ => None,
+            };
+            RowPaint {
+                overlay: page.overlay().unwrap_or(""),
+                placement: row.placement,
+                label,
+                value: row_value_text(strings, settings, row)
+                    .map(|v| row_text_html(&v, "center", focused)),
+                focused,
+                slider,
+            }
+        })
+        .collect()
+}
+
+/// Push one resolved row set onto the loaded page.
+fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
+    for row in paint {
+        let path = format!("{}.{}", row.overlay, row.placement);
+        let label_path = format!("{path}.mcLabel");
+        if !screen.set_path_label(&label_path, row.label.clone()) {
+            log::warn!("option page: '{}' is not in the movie", label_path);
+        }
+        if let Some(value) = &row.value {
+            let value_path = format!("{path}.mcOption");
+            if !screen.set_path_label(&value_path, value.clone()) {
+                log::warn!("option page: '{}' is not in the movie", value_path);
+            }
+        }
+        if let Some((value, base, ticks)) = row.slider {
+            let ticks = ticks.unwrap_or_else(|| screen.slider_ticks(row.placement));
+            if !screen.set_slider_value_in(
+                Some(row.overlay),
+                row.placement,
+                value,
+                base,
+                ticks,
+            ) {
+                log::warn!("option page: '{}' has no meter container", path);
+            }
+        }
+        // `prototoggle`/`protoslider` frame 0/1 is `UnHighlight`/`Highlight`:
+        // frame 1 expands the arrows, and the frame action moves `mcBack` to
+        // its own `Highlight` frame (the red bar).  `protoButton` rows have
+        // the same shape (normal/highlight/disabled).
+        let frame = u16::from(row.focused);
+        if screen.has_placement_path(&format!("{path}.mcBack")) {
+            screen.set_path_sprite_frame(&format!("{path}.mcBack"), frame);
+        }
+        screen.set_path_sprite_frame(&path, frame);
+    }
+}
+
 /// Placement name -> character id, at the root or one level inside a sprite.
 fn character_named(movie: &prototype_gfx::Movie, name: &str) -> Option<u16> {
     movie
@@ -574,7 +1359,7 @@ impl FrontEnd {
                                 None => log::warn!("front-end: bible key {key} missing"),
                             }
                         }
-                        for key in PAGE_TEXT_KEYS {
+                        for key in PAGE_TEXT_KEYS.into_iter().chain(MOUSE_SEN_KEYS) {
                             match bible.get(key) {
                                 Some(text) => page_strings.push((key, text.to_string())),
                                 None => log::warn!("front-end: page bible key {key} missing"),
@@ -907,6 +1692,7 @@ impl FrontEnd {
         screen.set_atlas(self.atlas.clone());
 
         let selection = 0usize;
+        let settings = PageSettings::load(&self.art_archive);
         match id {
             PageId::Options => {
                 let hid = screen.hide_placement("mcOptionBtn3");
@@ -920,17 +1706,25 @@ impl FrontEnd {
                     }
                 }
             }
+            PageId::Video | PageId::Audio | PageId::Controller => {
+                self.setup_subpage(id, &mut screen);
+            }
         }
-        let row_labels: Vec<String> = OPTION_ROWS
-            .iter()
-            .enumerate()
-            .map(|(i, (_, key))| {
-                option_row_html(self.page_string(key).unwrap_or(key), i == selection)
-            })
-            .collect();
-        for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
-            screen.set_placement_label(placement, row_labels[i].clone());
-            screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
+        if id == PageId::Options {
+            let row_labels: Vec<String> = OPTION_ROWS
+                .iter()
+                .enumerate()
+                .map(|(i, (_, key))| {
+                    option_row_html(self.page_string(key).unwrap_or(key), i == selection)
+                })
+                .collect();
+            for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
+                screen.set_placement_label(placement, row_labels[i].clone());
+                screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
+            }
+        } else {
+            let paint = paint_rows(id, &self.page_strings, &settings, selection);
+            apply_row_paint(&mut screen, &paint);
         }
         screen.set_sprite_frame("mcOptionButtons", 0);
         let reveal_frames = character_named(&screen.movie, "mcOptionButtons")
@@ -943,7 +1737,11 @@ impl FrontEnd {
             screen.movie.shapes.len(),
             screen.movie.sprites.len(),
             screen.movie.texts.len(),
-            OPTION_ROWS.len(),
+            if id == PageId::Options {
+                OPTION_ROWS.len()
+            } else {
+                id.rows().len()
+            },
             started.elapsed().as_secs_f32() * 1000.0
         );
         self.page = Some(LoadedPage {
@@ -951,8 +1749,79 @@ impl FrontEnd {
             screen,
             selection,
             reveal_frames,
+            settings,
         });
         Ok(())
+    }
+
+    /// Everything a sub-page gets from its own `Initialize01` (and the
+    /// platform-gated parts of `Initialize02`): the three-row nav with this
+    /// page highlighted and the others disabled, the `mcScreenName` header,
+    /// the navigation hints, and the overlay widgets retail never adds.
+    fn setup_subpage(&self, id: PageId, screen: &mut GfxScreen) {
+        // `mcOptionBtn3` is set invisible in every page's `Initialize01`;
+        // `OptionButtons` only ever fills three labels.
+        let hid = screen.hide_placement("mcOptionBtn3");
+        for (placement, key, target) in SUBPAGE_NAV {
+            let focused = target == id;
+            let text = self.page_string(key).unwrap_or(key);
+            // `protoButton.OnHighlight` wraps the label in brackets.
+            let text = if focused {
+                format!("[{text}]")
+            } else {
+                text.to_string()
+            };
+            screen.set_placement_label(placement, option_row_html(&text, focused));
+            // `protoButton`: 0 normal, 1 `Highlight` (bracketed text),
+            // 2 `Disabled` (the AS calls `SetEnabled(false)` on the rows
+            // that are not this page).
+            screen.set_sprite_frame(placement, if focused { 1 } else { 2 });
+        }
+        if let Some(title) = self.page_string(id.title_key()) {
+            screen.set_placement_label("mcScreenName", format!("<p align=\"left\">{title}</p>"));
+        }
+        for (placement, key) in [
+            ("mcHint1", "HINT_BACK"),
+            ("mcHint2", "RESTORE_DEFAULTS"),
+            ("mcHint3", "HINT_APPLY"),
+        ] {
+            if let Some(text) = self.page_string(key) {
+                screen.set_placement_label(placement, hint_html(text));
+            }
+        }
+        for name in id.hidden_widgets() {
+            // `#<depth>` addresses an unnamed placement; every other entry is
+            // a bare instance name.
+            let hidden = if name.starts_with('#') {
+                screen.hide_path(name)
+            } else {
+                screen.hide_placement(name)
+            };
+            if !hidden {
+                log::warn!("front-end page: '{}' missing from {}", name, id.name());
+            }
+        }
+        // Every sub-page ships a `StaticTransition` instance that covers the
+        // whole stage; retail plays it as the screen-change wipe
+        // (`mcStatic.gotoAndPlay("OUTRO")` on exit) and the settled page is
+        // whatever it drew **after** the transition.  There is no transition
+        // clock here, so the settled state is the page without it.
+        if !screen.hide_placement("mcStatic") {
+            log::warn!("front-end page: '{}' has no mcStatic", id.name());
+        }
+        if id == PageId::Video {
+            // `sldGamma.SetType("UnitSlider")` → `GetNumTicks()` 10, and
+            // `Initialize` hides the component's 11th meter.
+            if !screen.hide_path("mcVideoOverlay.sldGamma.mcMeterContainer.mcMeter10") {
+                log::warn!("front-end page: sldGamma has no mcMeter10 to hide");
+            }
+        }
+        log::info!(
+            "front-end page: {} nav row {} highlighted, mcOptionBtn3 hidden ({hid}), overlay widgets hidden: {:?}",
+            id.name(),
+            id.nav_row().unwrap_or(0),
+            id.hidden_widgets()
+        );
     }
 
     /// The loaded page, if it is this one.
@@ -979,27 +1848,47 @@ impl FrontEnd {
             .unwrap_or(30.0)
     }
 
-    /// Focus one Options row (retail `SetSelectedByIndex`) and repaint its
-    /// label in the shipped normal/highlight colours.
+    /// Focus one page row (retail `SetSelectedByIndex`) and repaint its
+    /// label/frame in the shipped normal/highlight colours.  The overview
+    /// focuses its three nav rows; a sub-page focuses its option list.
     pub fn page_select(&mut self, index: usize) -> bool {
-        if index >= OPTION_ROWS.len() {
+        let Some(id) = self.page.as_ref().map(|p| p.id) else {
+            return false;
+        };
+        if id == PageId::Options {
+            if index >= OPTION_ROWS.len() {
+                return false;
+            }
+            let labels: Vec<String> = OPTION_ROWS
+                .iter()
+                .enumerate()
+                .map(|(i, (_, key))| {
+                    option_row_html(self.page_string(key).unwrap_or(key), i == index)
+                })
+                .collect();
+            let Some(page) = self.page.as_mut() else {
+                return false;
+            };
+            page.selection = index;
+            for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
+                page.screen
+                    .set_placement_label(placement, labels[i].clone());
+                page.screen
+                    .set_sprite_frame(placement, if i == index { 1 } else { 0 });
+            }
+            return true;
+        }
+        let rows = id.rows();
+        if index >= rows.len() {
             return false;
         }
-        let labels: Vec<String> = OPTION_ROWS
-            .iter()
-            .enumerate()
-            .map(|(i, (_, key))| option_row_html(self.page_string(key).unwrap_or(key), i == index))
-            .collect();
+        let settings = self.page.as_ref().map(|p| p.settings).unwrap_or_default();
+        let paint = paint_rows(id, &self.page_strings, &settings, index);
         let Some(page) = self.page.as_mut() else {
             return false;
         };
         page.selection = index;
-        for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
-            page.screen
-                .set_placement_label(placement, labels[i].clone());
-            page.screen
-                .set_sprite_frame(placement, if i == index { 1 } else { 0 });
-        }
+        apply_row_paint(&mut page.screen, &paint);
         true
     }
 
@@ -1432,6 +2321,163 @@ mod tests {
             .button_labels
             .get("mcOptionBtn0")
             .is_some_and(|l| l.contains("#c80000")));
+    }
+
+    /// P1-20: the three option sub-pages open from the shipped movies, take
+    /// their labels from the text bible, take their values from
+    /// `Saves/profile.bin`, and light the nav button that matches the page.
+    /// Every value below is the profile bit the shipped `profile.bin` stores
+    /// (`SettingVideoGammaCorrection` 5, `SettingVideoVSyncEnabled` 1, …).
+    #[test]
+    fn the_option_sub_pages_load_with_the_profile_values() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+
+        // The nav stack is VIDEO / AUDIO / CONTROLS top to bottom; the page
+        // being shown is bracketed and amber, the other two are red.
+        let nav = |fe: &FrontEnd| -> Vec<(String, Option<String>)> {
+            let screen = &fe.page.as_ref().expect("page").screen;
+            (0..3)
+                .map(|i| {
+                    let name = format!("mcOptionBtn{i}");
+                    (
+                        screen.button_labels.get(&name).cloned().unwrap_or_default(),
+                        screen.path_label(&name).map(str::to_string),
+                    )
+                })
+                .collect()
+        };
+
+        for (page, title, lit) in [
+            (PageId::Video, "VIDEO", 0usize),
+            (PageId::Audio, "AUDIO", 1),
+            (PageId::Controller, "CONTROLS", 2),
+        ] {
+            fe.open_page(page).expect("open sub-page");
+            assert_eq!(fe.page_id(), Some(page));
+            let rows = nav(&fe);
+            for (i, (label, _)) in rows.iter().enumerate() {
+                let (want, colour) = match i {
+                    0 => ("VIDEO", "#c80000"),
+                    1 => ("AUDIO", "#c80000"),
+                    _ => ("CONTROLS", "#c80000"),
+                };
+                assert!(label.contains(want), "row {i}: {label}");
+                if i == lit {
+                    assert!(label.contains("[") && label.contains("]"), "{}", label);
+                    assert!(label.contains("#ffa448"), "{}", label);
+                } else {
+                    assert!(label.contains(colour), "{label}");
+                    assert!(!label.contains('['), "{label}");
+                }
+            }
+            let screen = &fe.page.as_ref().expect("page").screen;
+            assert!(
+                screen
+                    .button_labels
+                    .get("mcScreenName")
+                    .is_some_and(|l| l.contains(title)),
+                "{} header: {:?}",
+                page.name(),
+                screen.button_labels.get("mcScreenName")
+            );
+        }
+
+        // Video rows: gamma is the `UnitSlider` (10 ticks), resolution shows
+        // the fallback table's first entry, and the three toggles come out of
+        // the stored profile bits.
+        fe.open_page(PageId::Video).expect("video");
+        let screen = &fe.page.as_ref().expect("page").screen;
+        let label = |row: &str| screen.path_label(&format!("mcVideoOverlay.{row}.mcLabel"));
+        let value = |row: &str| screen.path_label(&format!("mcVideoOverlay.{row}.mcOption"));
+        for (row, text) in [
+            ("sldGamma", "GAMMA LEVEL"),
+            ("tglResolution", "RESOLUTION"),
+            ("tglAntiAlias", "ANTI-ALIAS LEVEL"),
+            ("tglVsync", "Vsync ENABLED"),
+            ("tglShadows", "SHADOW DETAIL"),
+            ("tglGraphicQuality", "GRAPHIC QUALITY"),
+        ] {
+            assert!(
+                label(row).is_some_and(|l| l.contains(text)),
+                "{row} label: {:?}",
+                label(row)
+            );
+        }
+        // Stored 0 indexes the hardcoded fallback table, whose first entry is
+        // the widest mode the shipped ActionScript pushes.
+        assert!(
+            value("tglResolution").is_some_and(|l| l.contains("2560x1600")),
+            "{:?}",
+            value("tglResolution")
+        );
+        assert_eq!(fe.page.as_ref().expect("page").settings.resolution, 0);
+        assert_eq!(fe.page.as_ref().expect("page").settings.gamma, 5);
+        // Stored 0 is `$ANTI_ALIAS_NONE`; the value column is what proves the
+        // element match, so assert the painted text rather than the index.
+        assert!(
+            screen
+                .path_label("mcVideoOverlay.tglAntiAlias.mcOption")
+                .is_some_and(|l| l.contains("NONE")),
+            "{:?}",
+            screen.path_label("mcVideoOverlay.tglAntiAlias.mcOption")
+        );
+        assert_eq!(fe.page.as_ref().expect("page").settings.anti_alias, 0);
+
+        // Audio rows use the push order ActionScript uses, not the visual Y
+        // order, so `sldMusic` is row 0 and latency is last.
+        fe.open_page(PageId::Audio).expect("audio");
+        let screen = &fe.page.as_ref().expect("page").screen;
+        let text = |row: &str| screen.path_label(&format!("mcAudioOverlay.{row}.mcLabel"));
+        let option = |row: &str| screen.path_label(&format!("mcAudioOverlay.{row}.mcOption"));
+        for (row, what) in [
+            ("sldMusic", "MUSIC"),
+            ("sldSFX", "SOUND FX"),
+            ("sldDialog", "DIALOGUE"),
+            ("tglSubs", "SUBTITLES"),
+            ("tglLatency", "LATENCY"),
+        ] {
+            assert!(
+                text(row).is_some_and(|l| l.contains(what)),
+                "{row}: {:?}",
+                text(row)
+            );
+        }
+        assert!(
+            option("tglSubs").is_some_and(|l| l.contains("ON")),
+            "{:?}",
+            option("tglSubs")
+        );
+        // Stored latency index 0 is the 32 ms element (the array is pushed
+        // 96 ms first), which is what proves the mapping, not the order.
+        assert!(
+            option("tglLatency").is_some_and(|l| l.contains("32ms")),
+            "{:?}",
+            option("tglLatency")
+        );
+        // The PS3/Xenon-only rows are hidden, not drawn with empty values.
+        assert!(screen.path_label("mcAudioOverlay.tglTHX.mcLabel").is_none());
+
+        // Controller rows: the mouse slider shows element 8 of 20 and the
+        // keyboard row is a plain button with no value column.
+        fe.open_page(PageId::Controller).expect("controller");
+        let screen = &fe.page.as_ref().expect("page").screen;
+        let label = |row: &str| screen.path_label(&format!("mcControllerOverlay.{row}.mcLabel"));
+        assert!(label("tglInvertX").is_some_and(|l| l.contains("INVERT X AXIS - ALEX")));
+        assert!(label("tglInvertYTank").is_some_and(|l| l.contains("INVERT Y AXIS - ARMOR")));
+        assert!(label("tglInvertWheelHeli").is_some_and(|l| l.contains("INVERT MOUSE WHEEL - HELI")));
+        assert!(label("mcMouseSenSlider").is_some_and(|l| l.contains("MOUSE SENSITIVITY")));
+        assert!(screen
+            .path_label("mcControllerOverlay.mcMouseSenSlider.mcOption")
+            .is_some_and(|l| l.contains("SLOW - 8")));
+        assert!(label("btnKeyMap")
+            .is_some_and(|l| l.contains("KEYBOARD MAPPING") && l.contains("#c80000")));
+        assert!(screen
+            .path_label("mcControllerOverlay.btnKeyMap.mcOption")
+            .is_none());
     }
 
     #[test]

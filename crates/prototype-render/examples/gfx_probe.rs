@@ -100,6 +100,9 @@ fn main() {
         m.exports.len(),
         m.imports.len()
     );
+    for s in &m.skipped_shapes {
+        println!("  skipped shape id {} tag {:#06x} len {}", s.id, s.tag_code, s.len);
+    }
     for (id, img) in &m.images {
         println!("  image {id}: {}", img.file);
     }

@@ -22,6 +22,7 @@ prototype-p3d     = { workspace = true }
 prototype-rcf     = { workspace = true }
 prototype-lua     = { workspace = true }
 prototype-render  = { workspace = true }
+prototype-save    = { workspace = true }
 prototype-gfx     = { workspace = true }
 prototype-stream  = { workspace = true }
 prototype-video   = { workspace = true }

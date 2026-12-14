@@ -1078,14 +1078,23 @@ impl Movie {
             let mut map = BTreeMap::new();
             let mut next = 0x8000u16;
             map.insert(src_id, local_id);
-            clone_character(other, self, src_id, local_id, &mut map, &mut next);
-            linked += 1;
+            if clone_character(other, self, src_id, local_id, &mut map, &mut next) {
+                linked += 1;
+            }
         }
         linked
     }
 }
 
 /// Deep-copy one character from `src` into `dst` under `dst_id`.
+///
+/// Returns false when the source character is not in `src`'s dictionaries at
+/// all — the parser skips shapes it cannot decode (`protolist.gfx` ships one,
+/// the `protoslider` fill art), and a *dangling* child id is far worse than a
+/// missing one: the caller would hand out an id that a later import can then
+/// define as a completely different character, so e.g. the audio page's
+/// slider drew another component's 954 px black bar over its own label.
+/// Callers drop the placement instead.
 fn clone_character(
     src: &Movie,
     dst: &mut Movie,
@@ -1093,7 +1102,7 @@ fn clone_character(
     dst_id: u16,
     map: &mut BTreeMap<u16, u16>,
     next: &mut u16,
-) {
+) -> bool {
     if let Some(shape) = src.shapes.get(&src_id) {
         let mut s = shape.clone();
         s.shape_id = dst_id;
@@ -1108,30 +1117,35 @@ fn clone_character(
             }
         }
         dst.shapes.insert(dst_id, s);
-        return;
+        return true;
     }
     if let Some(text) = src.texts.get(&src_id) {
         let mut t = text.clone();
         t.id = dst_id;
         dst.texts.insert(dst_id, t);
-        return;
+        return true;
     }
     if let Some(img) = src.images.get(&src_id) {
         let mut i = img.clone();
         i.id = dst_id;
         dst.images.insert(dst_id, i);
-        return;
+        return true;
     }
     let Some(sprite) = src.sprites.get(&src_id) else {
-        return;
-    };    let mut frames = Vec::with_capacity(sprite.frames.len());
+        return false;
+    };
+    let mut frames = Vec::with_capacity(sprite.frames.len());
     for frame in &sprite.frames {
         let mut out = Vec::with_capacity(frame.len());
         for obj in frame {
             let mut o = obj.clone();
             if o.character != 0 {
+                // A character the parser could not decode must not get a
+                // reserved id: nothing is defined there, and the next import
+                // starts its own id allocation at `0x8000`, so the placement
+                // would silently resolve to a different component's art.
                 let child = match map.get(&o.character) {
-                    Some(id) => *id,
+                    Some(id) => Some(*id),
                     None => {
                         while dst.shapes.contains_key(&*next)
                             || dst.sprites.contains_key(&*next)
@@ -1142,12 +1156,30 @@ fn clone_character(
                         }
                         let id = *next;
                         *next = next.wrapping_add(1);
+                        // Reserve before recursing: a movie's sprites can
+                        // reference each other, and the renderer recursing on an
+                        // unresolved id would clone it again instead of reusing
+                        // the copy that is already being built.
+                        let before = id;
                         map.insert(o.character, id);
-                        clone_character(src, dst, o.character, id, map, next);
-                        id
+                        if clone_character(src, dst, o.character, id, map, next) {
+                            Some(id)
+                        } else {
+                            // Nothing was defined, so nothing was allocated:
+                            // give the id back and the next import starts
+                            // where this one did.
+                            map.remove(&o.character);
+                            *next = before;
+                            None
+                        }
                     }
                 };
-                o.character = child;
+                match child {
+                    Some(id) => o.character = id,
+                    // `0` is the empty placement: nothing is drawn, and no
+                    // later character can be addressed by it.
+                    None => o.character = 0,
+                }
             }
             out.push(o);
         }
@@ -1162,6 +1194,7 @@ fn clone_character(
             stop: sprite.stop,
         },
     );
+    true
 }
 
 /// Map one bitmap-fill image id from the source movie into `dst`,
@@ -1246,6 +1279,205 @@ mod tests {
             assert!(
                 m.sprites.contains_key(&id) || m.shapes.contains_key(&id),
                 "imported character {id} linked"
+            );
+        }
+    }
+
+    /// An empty dictionary/timeline to hang a hand-built import on.  The
+    /// struct has no `Default` because every field matters to the parser.
+    fn empty_movie() -> Movie {
+        Movie {
+            stage: (1280.0, 720.0),
+            frame_rate: 60.0,
+            frame_count: 1,
+            background: None,
+            shapes: BTreeMap::new(),
+            sprites: BTreeMap::new(),
+            texts: BTreeMap::new(),
+            images: BTreeMap::new(),
+            fonts: BTreeMap::new(),
+            fonts_by_name: BTreeMap::new(),
+            strings: BTreeMap::new(),
+            exports: Vec::new(),
+            imports: Vec::new(),
+            labels: BTreeMap::new(),
+            frames: Vec::new(),
+            stop_frame: None,
+            skipped_shapes: Vec::new(),
+        }
+    }
+
+    fn placement(depth: u16, character: u16) -> PlacedObject {
+        PlacedObject {
+            depth,
+            character,
+            matrix: Matrix::IDENTITY,
+            color: ColorTransform::default(),
+            ratio: 0,
+            name: None,
+            clip_depth: None,
+            flags: 0x06,
+        }
+    }
+
+    /// A sprite that places a character the parser never decoded (the
+    /// `DefineShape4` ids, `Movie::skipped_shapes`) must drop that placement
+    /// instead of reserving an id for it.
+    ///
+    /// Reserving an id is what put a 954 px black bar behind the video
+    /// options: the dangling placement got id `0x8000`, and the next
+    /// `ImportAssets2` — whose own allocation also starts at `0x8000` —
+    /// redefined that id as a different component's sprite, so the page
+    /// pointed the hole in its own art at somebody else's backdrop.
+    ///
+    /// [EVIDENCE: `protolist.gfx` skipped `DefineShape4` id 32, 40 B;
+    /// `protovideooption.gfx` skipped `DefineShape4` id 3, 85 B]
+    #[test]
+    fn an_undecodable_placement_is_dropped_not_given_a_reserved_id() {
+        let mut src = empty_movie();
+        src.shapes.insert(
+            20,
+            Shape {
+                tag_code: 2,
+                shape_id: 20,
+                bounds: (0, 0, 20, 20),
+                fills: Vec::new(),
+                strokes: Vec::new(),
+            },
+        );
+        src.sprites.insert(
+            10,
+            Sprite {
+                id: 10,
+                frame_count: 1,
+                // Depth 1 is the `DefineShape4` the parser skipped; depth 2
+                // is a character that really exists.
+                frames: vec![vec![placement(1, 7), placement(2, 20)]],
+                stop: None,
+            },
+        );
+
+        let mut dst = empty_movie();
+        let mut map = BTreeMap::new();
+        let mut next = 0x8000u16;
+        map.insert(10, 5u16);
+        assert!(clone_character(&src, &mut dst, 10, 5, &mut map, &mut next));
+
+        let sprite = dst.sprites.get(&5).expect("sprite cloned");
+        let frame = &sprite.frames[0];
+        assert_eq!(frame.len(), 2, "both placements kept");
+        assert_eq!(frame[0].character, 0, "the skipped character is dropped");
+        let real = frame[1].character;
+        assert!(
+            dst.shapes.contains_key(&real),
+            "the decoded character resolves: {real} not in {:?}",
+            dst.shapes.keys().collect::<Vec<_>>()
+        );
+        // Exactly one id was handed out and it went to the decoded character:
+        // the hole gave its id back, so a later import starts where this one
+        // did and cannot collide with a dangling placement.
+        assert_eq!(next, 0x8001, "one allocation, not two");
+        assert_eq!(real, 0x8000, "the reclaimed id went to the real shape");
+        assert_eq!(dst.sprites.len(), 1);
+        assert_eq!(dst.shapes.len(), 1);
+    }
+
+    /// Two sprites that place each other must still clone once each: the
+    /// entry has to be reserved before the recursive call, or the renderer
+    /// recurses forever (or, worse, re-clones the sprite it is building and
+    /// loses every frame written so far).
+    #[test]
+    fn mutually_referencing_sprites_clone_once() {
+        let mut src = empty_movie();
+        src.sprites.insert(
+            11,
+            Sprite {
+                id: 11,
+                frame_count: 1,
+                frames: vec![vec![placement(1, 12)]],
+                stop: None,
+            },
+        );
+        src.sprites.insert(
+            12,
+            Sprite {
+                id: 12,
+                frame_count: 1,
+                frames: vec![vec![placement(1, 11)]],
+                stop: None,
+            },
+        );
+
+        let mut dst = empty_movie();
+        let mut map = BTreeMap::new();
+        let mut next = 0x8000u16;
+        // `link_with` reserves the exported id before cloning, which is what
+        // stops the cycle: sprite 12's placement of 11 resolves to the copy
+        // that is already being built.
+        map.insert(11, 1u16);
+        assert!(clone_character(&src, &mut dst, 11, 1, &mut map, &mut next));
+        assert_eq!(dst.sprites.len(), 2, "one copy of each sprite");
+        let other = dst.sprites[&1].frames[0][0].character;
+        assert_eq!(other, dst.sprites.keys().copied().max().unwrap());
+        assert_eq!(dst.sprites[&other].frames[0][0].character, 1);
+        assert_eq!(next, 0x8001, "two sprites, two ids");
+    }
+
+    /// End to end on the shipped pages: after every import is merged, no
+    /// placement anywhere in the dictionary may point at an id the movie does
+    /// not define.  A dangling id is exactly the shape of the black-bar bug,
+    /// and this catches it without knowing which component went missing.
+    #[test]
+    fn the_linked_pages_have_no_dangling_placements() {
+        let fixtures = format!("{}/../prototype-p3d/tests/fixtures", env!("CARGO_MANIFEST_DIR"));
+        let load = |name: &str| Movie::parse(&fixture(name).as_slice()).ok();
+        let resolve = |url: &str| {
+            let base = url.strip_suffix(".swf").unwrap_or(url);
+            std::fs::read(format!("{fixtures}/{base}.gfx"))
+                .ok()
+                .and_then(|d| Movie::parse(&d).ok())
+        };
+        for name in [
+            "protovideooption.gfx",
+            "protoaudiooption.gfx",
+            "protocontrolleroption.gfx",
+            "protooptions.gfx",
+        ] {
+            let mut m = load(name).expect(name);
+            let linked = m.link_imports(resolve);
+            assert!(linked > 0, "{name}: no imports linked");
+            let mut dangling = Vec::new();
+            let mut check = |sprite_id: u16, objects: &[PlacedObject]| {
+                for o in objects {
+                    if o.character != 0
+                        && !m.shapes.contains_key(&o.character)
+                        && !m.sprites.contains_key(&o.character)
+                        && !m.texts.contains_key(&o.character)
+                        && !m.images.contains_key(&o.character)
+                    {
+                        dangling.push((sprite_id, o.depth, o.character));
+                    }
+                }
+            };
+            for (id, sprite) in &m.sprites {
+                for frame in &sprite.frames {
+                    check(*id, frame);
+                }
+            }
+            for frame in &m.frames {
+                check(0, frame);
+            }
+            // The page's own art can place the `DefineShape4` the parser
+            // skipped (`protovideooption.gfx` sprite 4 -> id 3); that is a
+            // known hole, an id that came from an import is not.
+            let skipped: Vec<u16> = m.skipped_shapes.iter().map(|s| s.id).collect();
+            let unexpected: Vec<_> = dangling
+                .iter()
+                .filter(|(_, _, c)| !skipped.contains(c))
+                .collect();
+            assert!(
+                unexpected.is_empty(),
+                "{name}: dangling {unexpected:?} (skipped {skipped:?})"
             );
         }
     }

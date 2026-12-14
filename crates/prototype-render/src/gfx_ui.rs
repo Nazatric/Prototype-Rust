@@ -86,6 +86,20 @@ pub struct GfxScreen {
     /// component and stops on the last frame; the sweep has no instance
     /// name, so the end state is keyed by its character id.
     character_frames: HashMap<u16, u16>,
+    /// Forced sprite frame addressed by dotted path
+    /// (`sldMusic.mcMeterContainer.mcMeter4`).  The option pages reuse the
+    /// same slider component for every row, so the meter names collide and
+    /// a bare-name override would light every slider at once.
+    path_sprite_frames: HashMap<String, u16>,
+    /// Text override addressed by dotted path (`tglResolution.mcLabel`).
+    /// Same collision problem as the frames.
+    path_labels: HashMap<String, String>,
+    /// Placements this screen does not draw, addressed by dotted path
+    /// (`sldGamma.mcMeterContainer.mcMeter10`).  The video page's gamma row
+    /// is a `UnitSlider` whose shipped component carries 11 meters; its own
+    /// `Initialize` hides the last one, and a bare-name hide would take the
+    /// 11th tick off the audio sliders too.
+    hidden_paths: HashMap<String, ()>,
     /// Extra placements ActionScript would create at runtime (`attachMovie`
     /// rows, the expanded list's arrows).  They are drawn after the movie's
     /// own display list and resolve labels/frames exactly like real
@@ -103,6 +117,38 @@ pub struct GfxButton {
     pub placement: String,
     /// `[x0, y0, x1, y1]`, top-left origin.
     pub rect: [f32; 4],
+}
+
+/// Look a placement up by dotted path, trying the most specific suffix
+/// first: for `name` under `chain`, `a.b.c.name`, then `b.c.name`, then
+/// `c.name`, then `name`.
+///
+/// The option pages place the *same* component several times, so the child
+/// names collide (`mcLabel`, `mcOption`, `mcMeter0`).  The retail
+/// `SetLabel`/`SetValue` calls address the instance, not the shared child
+/// name; the suffix walk keeps that distinction without renaming the
+/// movie's objects.  Bare names still resolve, so one map serves both.
+fn dotted_lookup<'a, V>(
+    map: &'a HashMap<String, V>,
+    chain: &[&str],
+    name: &str,
+) -> Option<&'a V> {
+    if map.is_empty() {
+        return None;
+    }
+    let mut key = String::new();
+    for skip in 0..=chain.len() {
+        key.clear();
+        for seg in &chain[skip..] {
+            key.push_str(seg);
+            key.push('.');
+        }
+        key.push_str(name);
+        if let Some(v) = map.get(&key) {
+            return Some(v);
+        }
+    }
+    None
 }
 
 /// One movie frame converted for the GPU.
@@ -158,6 +204,9 @@ impl GfxScreen {
             alpha: HashMap::new(),
             sprite_frames: HashMap::new(),
             character_frames: HashMap::new(),
+            path_sprite_frames: HashMap::new(),
+            path_labels: HashMap::new(),
+            hidden_paths: HashMap::new(),
             overlay: Vec::new(),
         })
     }
@@ -320,6 +369,196 @@ impl GfxScreen {
         self.character_frames.insert(character, frame);
     }
 
+    /// Force a sprite frame by dotted placement path
+    /// (`sldMusic.mcMeterContainer.mcMeter4`).  Returns false when no such
+    /// path exists in the movie, so a caller logs the miss instead of the
+    /// override silently doing nothing.
+    pub fn set_path_sprite_frame(&mut self, path: &str, frame: u16) -> bool {
+        if !self.placement_path_exists(path) {
+            return false;
+        }
+        self.path_sprite_frames.insert(path.to_string(), frame);
+        true
+    }
+
+    /// Replace the text drawn under a dotted placement path
+    /// (`tglResolution.mcLabel`).  The value is inherited by every text
+    /// field inside that placement, exactly like `SetLabel` writing
+    /// `mcLabel.txtLabel`.
+    pub fn set_path_label(&mut self, path: &str, html: impl Into<String>) -> bool {
+        if !self.placement_path_exists(path) {
+            return false;
+        }
+        self.path_labels.insert(path.to_string(), html.into());
+        true
+    }
+
+    /// True when a dotted placement path exists (`sldGamma.mcLabel`).
+    pub fn has_placement_path(&self, path: &str) -> bool {
+        self.placement_path_exists(path)
+    }
+
+    /// The text override stored for a dotted path, if any.  Tests and the
+    /// page log use this to prove a row actually got its `SetLabel`.
+    pub fn path_label(&self, path: &str) -> Option<&str> {
+        self.path_labels.get(path).map(String::as_str)
+    }
+
+    /// Do not draw one placement addressed by dotted path.  Returns false
+    /// when the path is not in the movie, so a caller can log the miss.
+    pub fn hide_path(&mut self, path: &str) -> bool {
+        if !self.placement_path_exists(path) {
+            return false;
+        }
+        self.hidden_paths.insert(path.to_string(), ());
+        true
+    }
+
+    /// Number of `mcMeterN` children of a slider's meter container, or 0
+    /// when `slider` is not a `protoslider` instance.
+    pub fn slider_ticks(&self, slider: &str) -> usize {
+        let Some(meter) = self
+            .placement_character(slider)
+            .and_then(|c| self.movie.sprite_frame_raw(c, 0))
+            .and_then(|f| f.iter().find(|o| o.name.as_deref() == Some("mcMeterContainer")))
+            .map(|o| o.character)
+        else {
+            return 0;
+        };
+        self.movie
+            .sprite_frame_raw(meter, 0)
+            .map(|f| {
+                f.iter()
+                    .filter(|o| {
+                        o.name
+                            .as_deref()
+                            .is_some_and(|n| n.starts_with("mcMeter") && n != "mcMeterContainer")
+                    })
+                    .count()
+            })
+            .unwrap_or(0)
+    }
+
+    /// The retail `protoslider.SetValue`: `value - base_offset` (clamped to
+    /// the meter's own tick count) selects one tick.  Every tick below it
+    /// plays `on`, the selected tick `highlight`, the rest `off`.
+    ///
+    /// [EVIDENCE: `protolist.gfx` `protoslider.SetValueInternal`:
+    /// `mCurSelected = num - 1`; ticks `< mCurSelected` play `on`, the
+    /// selected one `highlight`, the rest `off`.  Meter frames: 0 `off`
+    /// (add 25), 1 `on` (add 175), 2 `highlight` (add 255,204,153)]
+    pub fn set_slider_value(&mut self, slider: &str, value: i32, base_offset: i32) -> bool {
+        let ticks = self.slider_ticks(slider);
+        self.set_slider_value_ticks(slider, value, base_offset, ticks)
+    }
+
+    /// [`set_slider_value`](Self::set_slider_value) with an explicit tick
+    /// count.  The video page's gamma row is the same `protoslider`
+    /// component with `SetType("UnitSlider")`, whose `GetNumTicks` is 10
+    /// (the 11th meter is hidden), so the count cannot come from the art.
+    ///
+    /// [EVIDENCE: `protolist.gfx` `protoslider.GetNumTicks` returns 10 for
+    /// `UnitSlider` and 11 otherwise; `Initialize` hides `mcMeter10`;
+    /// `protovideooption.gfx` `CustomInitialize02` calls
+    /// `sldGamma.SetType("UnitSlider")`, `SetAllowOff(false)` and
+    /// `SetBaseOffset(-1)`]
+    pub fn set_slider_value_ticks(
+        &mut self,
+        slider: &str,
+        value: i32,
+        base_offset: i32,
+        ticks: usize,
+    ) -> bool {
+        self.set_slider_value_in(None, slider, value, base_offset, ticks)
+    }
+
+    /// [`set_slider_value_ticks`](Self::set_slider_value_ticks) for a slider
+    /// placed inside another sprite (`mcVideoOverlay.sldGamma`).  The tick
+    /// paths are then rooted at that parent; the component is still found by
+    /// its own instance name.
+    pub fn set_slider_value_in(
+        &mut self,
+        parent: Option<&str>,
+        slider: &str,
+        value: i32,
+        base_offset: i32,
+        ticks: usize,
+    ) -> bool {
+        if ticks == 0 {
+            return false;
+        }
+        let prefix = match parent {
+            Some(p) => format!("{p}."),
+            None => String::new(),
+        };
+        // `SetValueInternal` clamps to `1..=maxValue` when `mAllowOff` is
+        // false (every shipped option slider calls `SetAllowOff(false)`).
+        let num = (value - base_offset).clamp(1, ticks as i32);
+        let selected = (num - 1) as usize;
+        let mut ok = true;
+        for i in 0..ticks {
+            let frame = match i.cmp(&selected) {
+                std::cmp::Ordering::Less => 1,
+                std::cmp::Ordering::Equal => 2,
+                std::cmp::Ordering::Greater => 0,
+            };
+            let path = format!("{prefix}{slider}.mcMeterContainer.mcMeter{i}");
+            ok &= self.set_path_sprite_frame(&path, frame);
+        }
+        ok
+    }
+
+    /// Character id of a named placement, at the root or inside any sprite.
+    fn placement_character(&self, name: &str) -> Option<u16> {
+        self.movie
+            .frames
+            .iter()
+            .flat_map(|f| f.iter())
+            .find(|o| o.name.as_deref() == Some(name))
+            .map(|o| o.character)
+            .or_else(|| {
+                self.movie
+                    .sprites
+                    .values()
+                    .flat_map(|s| s.frames.iter().flat_map(|f| f.iter()))
+                    .find(|o| o.name.as_deref() == Some(name))
+                    .map(|o| o.character)
+            })
+    }
+
+    /// Walk a dotted path through the movie's display lists.
+    fn placement_path_exists(&self, path: &str) -> bool {
+        fn walk(movie: &prototype_gfx::Movie, objects: &[PlacedObject], parts: &[&str]) -> bool {
+            let Some((head, rest)) = parts.split_first() else {
+                return true;
+            };
+            for obj in objects {
+                let key = obj
+                    .name
+                    .clone()
+                    .unwrap_or_else(|| format!("#{}", obj.depth));
+                if key != *head {
+                    continue;
+                }
+                if rest.is_empty() {
+                    return true;
+                }
+                let Some(sprite) = movie.sprites.get(&obj.character) else {
+                    continue;
+                };
+                if sprite.frames.iter().any(|f| walk(movie, f, rest)) {
+                    return true;
+                }
+            }
+            false
+        }
+        let parts: Vec<&str> = path.split('.').collect();
+        self.movie
+            .frames
+            .iter()
+            .any(|f| walk(&self.movie, f, &parts))
+    }
+
     /// Number of synthetic placements currently queued.
     pub fn overlay_len(&self) -> usize {
         self.overlay.len()
@@ -430,6 +669,10 @@ impl GfxScreen {
             &self.alpha,
             &self.sprite_frames,
             &self.character_frames,
+            &self.path_sprite_frames,
+            &self.path_labels,
+            &self.hidden_paths,
+            &[],
         );
         // Synthetic placements (`attachMovie` rows) draw after the movie's
         // own display list, like ActionScript attaching them on top.
@@ -454,6 +697,10 @@ impl GfxScreen {
                 &self.alpha,
                 &self.sprite_frames,
                 &self.character_frames,
+                &self.path_sprite_frames,
+                &self.path_labels,
+                &self.hidden_paths,
+                &[],
             );
         }
         // Virtual viewport (vw×vh at the stage origin) → real surface.
@@ -527,6 +774,10 @@ fn draw_list(
     alpha: &HashMap<String, u8>,
     sprite_frames: &HashMap<String, u16>,
     character_frames: &HashMap<u16, u16>,
+    path_sprite_frames: &HashMap<String, u16>,
+    path_labels: &HashMap<String, String>,
+    hidden_paths: &HashMap<String, ()>,
+    chain: &[&str],
 ) {
     if depth > 8 {
         return;
@@ -559,6 +810,19 @@ fn draw_list(
         {
             continue;
         }
+        // Unnamed placements have no instance name, but a page still has to
+        // be able to address them; `#<depth>` is the only stable handle the
+        // shipped files give (`protovideooption.gfx` root depth 30 is the
+        // gradient band).  Named placements keep their name.
+        let key = obj
+            .name
+            .clone()
+            .unwrap_or_else(|| format!("#{}", obj.depth));
+        // The same rule for a placement addressed by path, so hiding the
+        // gamma slider's 11th meter leaves the audio sliders' own intact.
+        if dotted_lookup(hidden_paths, chain, &key).is_some() {
+            continue;
+        }
         let world = obj.matrix.concat(parent);
         // A parent sprite's CXFORM applies to everything it draws, so an
         // alpha-0 state sprite hides its children (HUD ability wheel,
@@ -584,11 +848,17 @@ fn draw_list(
         }
         let clip_rect = clip.map(|(r, _)| r);
         // A named placement carries its own label; a row's label is
-        // inherited by everything the button sprite draws.
+        // inherited by everything the button sprite draws.  Path labels win
+        // over bare names, because the option pages place the same component
+        // (`mcLabel`) once per row.
         let label = obj
             .name
             .as_deref()
-            .and_then(|n| labels.get(n).copied())
+            .and_then(|n| {
+                dotted_lookup(path_labels, chain, &key)
+                    .map(String::as_str)
+                    .or_else(|| labels.get(n).copied())
+            })
             .or(inherited);
         // Named placement → rectangle in stage pixels (the `frame()` tail
         // scales every rect by the stage fit).  Only placements that are
@@ -607,18 +877,27 @@ fn draw_list(
                     labels,
                     label,
                 ) {
+                    if debug {
+                        eprintln!(
+                            "  rect d{depth} {name} {:?} clip={clip_rect:?} label={:?}",
+                            [b[0].round(), b[1].round(), b[2].round(), b[3].round()],
+                            label.map(|l| &l[..l.len().min(40)])
+                        );
+                    }
                     out.rects.entry(name.to_string()).or_insert(b);
                 }
             }
         }
         if let Some(shape) = movie.shapes.get(&obj.character) {
             if debug {
+                let b = prototype_gfx::character_bounds(movie, obj.character, &world, time, depth + 1);
                 eprintln!(
-                    "  shape d{} {} char#{} parts={}",
+                    "  shape d{} {} char#{} parts={} bounds={:?}",
                     obj.depth,
                     obj.name.as_deref().unwrap_or("-"),
                     obj.character,
-                    tess::shape_mesh(shape).len()
+                    tess::shape_mesh(shape).len(),
+                    b.map(|b| [b[0].round(), b[1].round(), b[2].round(), b[3].round()])
                 );
             }
             for part in tess::shape_mesh(shape) {
@@ -634,7 +913,17 @@ fn draw_list(
                     if let (Some(_), Some(entry), Some(inv)) = (file, entry, inv) {
                         let tint = world_color.apply([255, 255, 255, 255]);
                         if debug {
-                            eprintln!("  bitmap d{} char#{} {} tint={:?}", obj.depth, obj.character, file.unwrap_or("?"), tint);
+                            let mut bb = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                            for tri in &part.triangles {
+                                for p in tri {
+                                    let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
+                                    bb[0] = bb[0].min(tx as f32 / 20.0);
+                                    bb[1] = bb[1].min(ty as f32 / 20.0);
+                                    bb[2] = bb[2].max(tx as f32 / 20.0);
+                                    bb[3] = bb[3].max(ty as f32 / 20.0);
+                                }
+                            }
+                            eprintln!("  bitmap d{} char#{} {} tint={:?} bounds={:?}", obj.depth, obj.character, file.unwrap_or("?"), tint, [bb[0].round(), bb[1].round(), bb[2].round(), bb[3].round()]);
                         }
                         if tint[3] == 0 {
                             continue;
@@ -678,8 +967,11 @@ fn draw_list(
             let forced = obj
                 .name
                 .as_deref()
-                .and_then(|n| sprite_frames.get(n))
-                .copied()
+                .and_then(|n| {
+                    dotted_lookup(path_sprite_frames, chain, &key)
+                        .copied()
+                        .or_else(|| sprite_frames.get(n).copied())
+                })
                 .or_else(|| character_frames.get(&obj.character).copied());
             let t = if obj.name.as_deref() == Some("mcOverlay") {
                 overlay_time
@@ -706,19 +998,44 @@ fn draw_list(
                 );
             }
             if let Some(frame) = frame {
+                let mut child_chain: Vec<&str> = chain.to_vec();
+                child_chain.push(key.as_str());
                 draw_list(
-                    movie, frame, &world, sx, sy, w, h, depth + 1, time, overlay_time, labels,
-                    label, out, atlas, &world_color, hidden, alpha, sprite_frames,
+                    movie,
+                    frame,
+                    &world,
+                    sx,
+                    sy,
+                    w,
+                    h,
+                    depth + 1,
+                    time,
+                    overlay_time,
+                    labels,
+                    label,
+                    out,
+                    atlas,
+                    &world_color,
+                    hidden,
+                    alpha,
+                    sprite_frames,
                     character_frames,
+                    path_sprite_frames,
+                    path_labels,
+                    hidden_paths,
+                    &child_chain,
                 );
             }
         } else if let Some(field) = movie.texts.get(&obj.character) {
             if debug {
                 eprintln!(
-                    "  text d{} {} char#{} label={:?}",
+                    "  text d{} {} char#{} at=({:.1},{:.1}) clip={:?} label={:?}",
                     obj.depth,
                     obj.name.as_deref().unwrap_or("-"),
                     obj.character,
+                    world.tx as f32 / 20.0,
+                    world.ty as f32 / 20.0,
+                    clip_rect,
                     label
                 );
             }
@@ -735,6 +1052,19 @@ fn draw_list(
                 None => field,
             };
             for (tris, colour) in text::tessellate(field, movie) {
+                if debug {
+                    let mut bb = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                    for tri in &tris {
+                        for p in tri {
+                            let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
+                            bb[0] = bb[0].min(tx as f32 / 20.0);
+                            bb[1] = bb[1].min(ty as f32 / 20.0);
+                            bb[2] = bb[2].max(tx as f32 / 20.0);
+                            bb[3] = bb[3].max(ty as f32 / 20.0);
+                        }
+                    }
+                    eprintln!("    glyphs {:?}", [bb[0].round(), bb[1].round(), bb[2].round(), bb[3].round()]);
+                }
                 let colour = world_color.apply(colour);
                 if colour[3] == 0 {
                     continue;
@@ -1254,5 +1584,26 @@ mod tests {
                 frame.rects.keys().collect::<Vec<_>>()
             );
         }
+    }
+
+    /// Most of the film-strip art the shipped pages place has no instance
+    /// name, so `hide_path` also accepts `#<depth>` — the depth in the
+    /// parent's display list.  `protovideooption.gfx` root depth 13 is the
+    /// preview box (a 6-part sprite); hiding it must drop triangles, and an
+    /// unknown depth must report a miss instead of silently doing nothing.
+    ///
+    /// [EVIDENCE: `protovideooption.gfx` root frame 0 — `d13 - char#12
+    /// sprite`, `d30 - char#27 shape`]
+    #[test]
+    fn an_unnamed_placement_is_addressable_by_its_depth() {
+        let mut screen = load("protovideooption");
+        let before = screen.frame(2, 1280.0, 720.0).triangles;
+        assert!(screen.hide_path("#13"), "depth 13 must resolve");
+        assert!(!screen.hide_path("#99"), "depth 99 is not in the page");
+        let after = screen.frame(2, 1280.0, 720.0).triangles;
+        assert!(
+            after < before,
+            "hiding the preview box changed nothing ({before} -> {after})"
+        );
     }
 }
