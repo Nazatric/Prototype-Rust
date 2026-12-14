@@ -327,6 +327,65 @@ MUSIC and DIALOGUE each show ten red ticks with the selected tick in the
 `1 slider meter bar fill(s) baked to white for the add tint` on entry to both
 the VIDEO and AUDIO pages.
 
+### 6.6 Interactive option rows, DEFAULTS / APPLY (P1-25)
+
+The three bottom hint bars exist on every sub-page and are named
+placements, so they are hit targets in the converted frame:
+`mcHint1` `$HINT_BACK`, `mcHint2` `$RESTORE_DEFAULTS`, `mcHint3`
+`$HINT_APPLY` (all three were already carrying the bible text; p125 gives them
+behaviour).  Value rows are named too (`sldGamma`, `sldMusic`, `tglSubs`, …),
+so a tap resolves to a row without an AVM1 hit-test.
+
+[EVIDENCE: `subpage_preview`/`GFX_VISIT` frame dumps: `rect d1 sldGamma
+[400,333,1019,370]`, `rect d2 mcMeterContainer [807,160,957,197]`; the hints
+set by `FrontEnd::setup_subpage` from `HINT_BACK`/`RESTORE_DEFAULTS`/
+`HINT_APPLY`]
+
+**State model.** `FrontEnd.profile` is the committed table.  Opening a page
+copies it into `LoadedPage.settings` (working copy) and remembers
+`LoadedPage.committed`.  A tap edits only the working copy and repaints that
+page; the AUDIO rows also write the live gains so the bed/UI SFX audition
+immediately (`SetSound` in `protoaudiooption`'s `CustomInitialize02`).
+
+* **BACK** (`mcHint1` on a sub-page) discards the working copy
+  (`page_revert`), restoring the committed gains, and pops back to the
+  Options overview.
+* **RESTORE DEFAULTS** (`mcHint2`) rewrites the working copy with
+  `PageSettings::SHIPPED`; it does not commit.
+  [UNVERIFIED_HYPOTHESIS: the engine's `db_ResetDefaults` table equals the
+  shipped profile values until the defaults are decoded from the DLL]
+* **APPLY** (`mcHint3`) commits (`profile = working`), writes the port's
+  sidecar, and pops back to Options.  Retail commits straight into
+  `Saves/profile.bin` through the GameDB; the port never rewrites the shipped
+  save, so overrides live in `<data>/.proto_rust_cache/ui_options.cfg` and are
+  layered over `profile.bin` at boot (`PageSettings::load_overrides`).
+  [UNVERIFIED_HYPOTHESIS: the sidecar file; only `db_SetInt` is certain]
+
+**Row edits.**
+
+* Toggle rows cycle their own shipped element list
+  (`SetSelectedByValue` walks the same array), wrapping at the end; the
+  latency toggle therefore maps 0 → 6 because its list is descending.
+* Slider rows map the tap's position across the meter strip onto a tick:
+  `tick = 1 + floor(fraction × count)`, `value = base + tick`, matching the
+  `SetValueInternal` clamp `1..=maxValue` every option slider enables
+  (`SetAllowOff(false)`).  The gamma row is the unit slider (`count` 10,
+  `base` -1 → values 0..=9); the audio sliders keep the component's 11
+  meters (`count` 11, `base` 0).
+  [UNVERIFIED_HYPOTHESIS: `protoslider.HandleOnPress`/`FillSlider` are not
+  interpreted; press-x → tick is the port's equivalent]
+* `tglResolution`, the controller-name row and the key-map button report
+  `PageEdit::NotEditable` and log the gap — the resolution list is
+  `rm_GetNumAvailableResolutions` and the key-map screen is a separate movie,
+  neither wired yet.
+
+[EVIDENCE: `protolist.gfx` constant pool: `HandleOnPress`, `FillSlider`,
+`SetValueInternal`, `SetAllowOff`, `SetSelectedByValue`, `GetNumTicks`;
+tests `option_slider_taps_edit_the_working_copy_and_back_discards`,
+`the_gamma_slider_maps_the_press_position_to_its_tick`,
+`option_toggles_cycle_their_shipped_value_list`,
+`restore_defaults_then_apply_persists_the_working_copy`]
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are

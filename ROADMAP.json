@@ -837,6 +837,20 @@
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
       "notes": "bake_slider_meter_fills turns the flat black protolist__I1D.dds meter bar fill to white so the placement colour transform's add (off/on/highlight) is the pixel. Asserted bar fill white and no remaining reference."
+    },
+    {
+      "id": "P1-25",
+      "phase": 1,
+      "title": "Option sub-pages: interactive sliders/toggles, RESTORE DEFAULTS, APPLY with persisted overrides",
+      "status": "needs_device_test",
+      "evidence_refs": [
+        "SPECS/boot_and_menus.md \u00a76.6",
+        "art\\hud\\protolist.gfx constant pool HandleOnPress/FillSlider/SetValueInternal/SetAllowOff",
+        "art\\hud\\protoaudiooption.gfx sldMusic/sldSFX/sldDialog/tglSubs/tglLatency; protovideooption.gfx sldGamma/tglResolution",
+        "tests option_slider_taps_edit_the_working_copy_and_back_discards, the_gamma_slider_maps_the_press_position_to_its_tick, option_toggles_cycle_their_shipped_value_list, restore_defaults_then_apply_persists_the_working_copy"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Working copy per page (LoadedPage.settings/committed); BACK discards + reverts live audio gains; RESTORE DEFAULTS paints PageSettings::SHIPPED; APPLY commits to FrontEnd.profile and writes <data>/.proto_rust_cache/ui_options.cfg, which boot layers over Saves/profile.bin (the shipped save is never rewritten). Resolution/controller-name/key-map rows report NotEditable."
     }
   ]
 }

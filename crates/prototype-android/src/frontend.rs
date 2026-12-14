@@ -171,10 +171,27 @@ const SUBPAGE_NAV: [(&str, &str, PageId); 3] = [
 pub(crate) struct Row {
     /// Instance name inside the page's option overlay
     /// (`mcVideoOverlay.sldGamma`).
-    placement: &'static str,
+    pub(crate) placement: &'static str,
     /// Text-bible key (`$GAMMA_OPTIONS`, …) the movie passes to `SetLabel`.
     label: &'static str,
-    value: RowValue,
+    pub(crate) value: RowValue,
+}
+
+/// Result of tapping one option row (P1-25).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageEdit {
+    /// The tap did not land on an editable row.
+    None,
+    /// The working value changed to `value`.
+    Changed {
+        /// The row's instance name (`sldMusic`, `tglSubs`, …).
+        placement: &'static str,
+        /// The new stored value.
+        value: i32,
+    },
+    /// The row is drawn but has no edit path in this port yet
+    /// (`tglResolution`, the controller key-map button, …).
+    NotEditable(&'static str),
 }
 
 /// How a row renders its value; every variant cites the ActionScript that
@@ -616,6 +633,138 @@ impl PageSettings {
             _ => 0,
         }
     }
+
+    /// P1-25: write one row's stored value, the mirror of [`Self::value`].
+    pub(crate) fn set_value(&mut self, placement: &str, v: i32) {
+        match placement {
+            "sldGamma" => self.gamma = v,
+            "tglResolution" => self.resolution = v,
+            "tglAntiAlias" => self.anti_alias = v,
+            "tglVsync" => self.vsync = v,
+            "tglShadows" => self.shadows = v,
+            "tglGraphicQuality" => self.quality = v,
+            "sldMusic" => self.music = v,
+            "sldSFX" => self.sfx = v,
+            "sldDialog" => self.dialogue = v,
+            "tglSubs" => self.subtitles = v,
+            "tglLatency" => self.latency = v,
+            "tglInvertX" => self.invert_x = v,
+            "tglInvertY" => self.invert_y = v,
+            "tglInvertYTank" => self.invert_y_tank = v,
+            "tglInvertYHeli" => self.invert_y_heli = v,
+            "tglInvertWheelHeli" => self.invert_wheel_heli = v,
+            "tglTargetToggle" => self.target_toggle = v,
+            "mcMouseSenSlider" => self.mouse_sensitivity = v,
+            _ => {}
+        }
+    }
+
+    /// The `(GameDB key, value)` pairs the APPLY sidecar stores, in the same
+    /// order and with the same keys [`Self::load`] reads from
+    /// `Saves/profile.bin`.
+    ///
+    /// [EVIDENCE: the `read(&mut out.<field>, "<name>")` table in
+    /// [`Self::load`]; `prototype_save::keys::uid_hash` keys]
+    fn setting_pairs(&self) -> [(&'static str, i32); 18] {
+        [
+            ("SettingVideoGammaCorrection", self.gamma),
+            ("SettingVideoResolution", self.resolution),
+            ("SettingVideoAALevel", self.anti_alias),
+            ("SettingVideoVSyncEnabled", self.vsync),
+            ("SettingVideoShadowDetail", self.shadows),
+            ("SettingVideoGraphicQuality", self.quality),
+            ("SettingAudioMusicVolume", self.music),
+            ("SettingAudioSFXVolume", self.sfx),
+            ("SettingAudioDialogVolume", self.dialogue),
+            ("SettingAudioSubtitlesEnabled", self.subtitles),
+            ("SettingAudioLatency", self.latency),
+            ("Proto_Profile_CameraHorizontalInv", self.invert_x),
+            ("Proto_Profile_CameraVerticalInv", self.invert_y),
+            ("Proto_Profile_CameraVerticalInv_Tank", self.invert_y_tank),
+            ("Proto_Profile_CameraVerticalInv_Heli", self.invert_y_heli),
+            ("Proto_Profile_MouseWheelInv_Heli", self.invert_wheel_heli),
+            ("Proto_Profile_TargetToggleEnabled", self.target_toggle),
+            ("SettingsMouseSensitivity", self.mouse_sensitivity),
+        ]
+    }
+
+    /// P1-25: overlay the port's own APPLY sidecar onto the values read from
+    /// `Saves/profile.bin`.  Retail commits through the GameDB straight into
+    /// `profile.bin`; that file is a shipped save the port must not rewrite,
+    /// so committed overrides live in `<data>/.proto_rust_cache/ui_options.cfg`
+    /// (`key=value` lines, the same GameDB keys) and are re-applied here.
+    ///
+    /// [UNVERIFIED_HYPOTHESIS: the exact persistence file; only the in-memory
+    /// `db_SetInt` behaviour is certain from the action script]
+    pub fn load_overrides(&mut self, path: &Path) -> usize {
+        let Ok(text) = std::fs::read_to_string(path) else {
+            return 0;
+        };
+        let mut applied = 0usize;
+        for line in text.lines() {
+            let line = line.trim();
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            let Some((key, raw)) = line.split_once('=') else {
+                continue;
+            };
+            let Ok(value) = raw.trim().parse::<i32>() else {
+                continue;
+            };
+            let key = key.trim();
+            if let Some(slot) = self
+                .setting_pairs()
+                .iter()
+                .position(|(name, _)| *name == key)
+            {
+                match slot {
+                    0 => self.gamma = value,
+                    1 => self.resolution = value,
+                    2 => self.anti_alias = value,
+                    3 => self.vsync = value,
+                    4 => self.shadows = value,
+                    5 => self.quality = value,
+                    6 => self.music = value,
+                    7 => self.sfx = value,
+                    8 => self.dialogue = value,
+                    9 => self.subtitles = value,
+                    10 => self.latency = value,
+                    11 => self.invert_x = value,
+                    12 => self.invert_y = value,
+                    13 => self.invert_y_tank = value,
+                    14 => self.invert_y_heli = value,
+                    15 => self.invert_wheel_heli = value,
+                    16 => self.target_toggle = value,
+                    17 => self.mouse_sensitivity = value,
+                    _ => continue,
+                }
+                applied += 1;
+            }
+        }
+        applied
+    }
+
+    /// Write the APPLY sidecar (see [`Self::load_overrides`]).
+    pub fn save_overrides(&self, path: &Path) -> std::io::Result<()> {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let mut out = String::from(
+            "# Prototype (2009) Rust rewrite — options APPLY overrides (P1-25).\n             # Retail commits these keys into Saves/profile.bin; the port never\n             # rewrites the shipped save, it layers this sidecar on top of it.\n",
+        );
+        for (key, value) in self.setting_pairs() {
+            out.push_str(&format!("{key}={value}\n"));
+        }
+        std::fs::write(path, out)
+    }
+}
+
+/// The APPLY sidecar path beside `art.rcf`.
+fn overrides_file(art_archive: &std::path::Path) -> Option<PathBuf> {
+    art_archive
+        .parent()
+        .map(|d| d.join(".proto_rust_cache").join("ui_options.cfg"))
 }
 
 /// `StdOverlay` frame `STATIC_INTRO` — where the page starts its frame
@@ -819,8 +968,12 @@ pub struct LoadedPage {
     pub selection: usize,
     /// Frames in the row container's `INTRO` reveal.
     pub reveal_frames: u16,
-    /// The profile values this page was painted with.
+    /// The working profile values this page was painted with.  Slider and
+    /// toggle taps edit this copy; BACK discards it, APPLY commits it.
     pub settings: PageSettings,
+    /// The committed profile when the page opened (what BACK restores and
+    /// APPLY compares against).
+    pub committed: PageSettings,
     /// Hold the row container at the END of its `INTRO` from the first
     /// rendered frame instead of playing the authored stagger.
     ///
@@ -1654,6 +1807,16 @@ impl FrontEnd {
             page_strings,
             profile: PageSettings::load(&path),
         };
+        if let Some(sidecar) = overrides_file(&path) {
+            let n = front_end.profile.load_overrides(&sidecar);
+            if n > 0 {
+                log::info!(
+                    "option pages: {} APPLY override(s) from {}",
+                    n,
+                    sidecar.display()
+                );
+            }
+        }
         // Block 105: the retail at-rest HUD.  Everything the file draws but
         // gameplay does not show until an event fires is hidden here.
         front_end.hud_preset(HudPreset::Idle);
@@ -1819,7 +1982,7 @@ impl FrontEnd {
         }
 
         let selection = 0usize;
-        let settings = PageSettings::load(&self.art_archive);
+        let settings = self.profile;
         match id {
             PageId::Options => {
                 let hid = screen.hide_placement("mcOptionBtn3");
@@ -1884,6 +2047,7 @@ impl FrontEnd {
             selection,
             reveal_frames,
             settings,
+            committed: settings,
             skip_reveal: false,
         });
         Ok(())
@@ -2030,6 +2194,189 @@ impl FrontEnd {
     /// Reset focus to the first row (used when the page is reopened).
     pub fn page_reset(&mut self) {
         self.page_select(0);
+    }
+
+    /// P1-25: repaint the open sub-page's rows with `settings`.
+    fn repaint_subpage(&mut self, settings: PageSettings) {
+        let Some(id) = self.page.as_ref().map(|p| p.id) else {
+            return;
+        };
+        let selection = self.page.as_ref().map(|p| p.selection).unwrap_or(0);
+        let paint = paint_rows(id, &self.page_strings, &settings, selection);
+        if let Some(page) = self.page.as_mut() {
+            page.settings = settings;
+            apply_row_paint(&mut page.screen, &paint);
+        }
+        // Live audition (`SetSound`): the AUDIO rows change the menu bed and
+        // UI sound gains while the page is open; BACK restores the committed
+        // values, APPLY keeps them.
+        self.profile.music = settings.music;
+        self.profile.sfx = settings.sfx;
+        self.profile.dialogue = settings.dialogue;
+    }
+
+    /// P1-25: tap one row of the open sub-page.
+    ///
+    /// * Toggle rows cycle to the next element of their shipped value list
+    ///   (`SetSelectedByValue` walks the same list).
+    /// * Slider rows take the tick under the finger: `fraction` is the tap's
+    ///   position across the slider's `mcMeterContainer` (0.0 left .. 1.0
+    ///   right); `None` steps one tick right (wrapping).  The value is
+    ///   `base + ticks` with `ticks` clamped to `1..=count` because every
+    ///   option slider calls `SetAllowOff(false)`
+    ///   ([`GfxScreen::set_slider_value_in`] documents the clamp).
+    /// * The 20-entry mouse-sensitivity toggle steps 1..=20.
+    /// * Rows with no edit path (`tglResolution`, the key-map button, the
+    ///   disconnected-pad controller name) report [`PageEdit::NotEditable`].
+    ///
+    /// [UNVERIFIED_HYPOTHESIS: `protoslider`'s own `HandleOnPress` /
+    /// `FillSlider` bytecode is not interpreted; mapping the press x onto the
+    /// meter tick is the port's equivalent]
+    pub fn page_edit_row(&mut self, index: usize, fraction: Option<f32>) -> PageEdit {
+        let Some(id) = self.page.as_ref().map(|p| p.id) else {
+            return PageEdit::None;
+        };
+        if id == PageId::Options {
+            return PageEdit::None;
+        }
+        let rows = id.rows();
+        let Some(row) = rows.get(index) else {
+            return PageEdit::None;
+        };
+        let mut settings = match self.page.as_ref() {
+            Some(p) => p.settings,
+            None => return PageEdit::None,
+        };
+        let current = settings.value(row);
+        let new_value = match &row.value {
+            RowValue::Toggle(elements) if !elements.is_empty() => {
+                let at = elements
+                    .iter()
+                    .position(|(_, v)| *v == current)
+                    .map(|i| (i + 1) % elements.len())
+                    .unwrap_or(0);
+                elements[at].1
+            }
+            RowValue::MouseSensitivity => {
+                let v = current.clamp(1, 20);
+                if v >= 20 {
+                    1
+                } else {
+                    v + 1
+                }
+            }
+            RowValue::Slider { base, ticks } => {
+                let count = match ticks {
+                    Some(n) => *n,
+                    None => self
+                        .page
+                        .as_ref()
+                        .map(|p| p.screen.slider_ticks(row.placement))
+                        .unwrap_or(0),
+                };
+                if count == 0 {
+                    return PageEdit::None;
+                }
+                let cur = (current - base).clamp(1, count as i32);
+                let tick = match fraction {
+                    Some(f) => 1 + (f.clamp(0.0, 0.999_9) * count as f32).floor() as i32,
+                    None => {
+                        if cur >= count as i32 {
+                            1
+                        } else {
+                            cur + 1
+                        }
+                    }
+                };
+                base + tick
+            }
+            RowValue::Resolution | RowValue::DefaultController | RowValue::Button => {
+                return PageEdit::NotEditable(row.placement);
+            }
+            RowValue::Toggle(_) => return PageEdit::NotEditable(row.placement),
+        };
+        if new_value != current {
+            settings.set_value(row.placement, new_value);
+            self.repaint_subpage(settings);
+        }
+        PageEdit::Changed {
+            placement: row.placement,
+            value: new_value,
+        }
+    }
+
+    /// P1-25: `mcHint2` RESTORE DEFAULTS — reset the open sub-page's working
+    /// copy to the shipped default table (`PageSettings::SHIPPED`; the
+    /// engine's `db_ResetDefaults` equivalent) without committing.
+    ///
+    /// [UNVERIFIED_HYPOTHESIS: the GameDB default table equals the shipped
+    /// profile values until the engine's defaults are decoded]
+    pub fn page_restore_defaults(&mut self) -> bool {
+        let Some(id) = self.page.as_ref().map(|p| p.id) else {
+            return false;
+        };
+        if id == PageId::Options {
+            return false;
+        }
+        self.repaint_subpage(PageSettings::SHIPPED);
+        true
+    }
+
+    /// P1-25: `mcHint3` APPLY — commit the open sub-page's working copy to
+    /// the active profile (audio gains follow immediately) and persist it to
+    /// the sidecar.  Returns whether the sidecar was written.
+    pub fn page_apply(&mut self) -> bool {
+        let Some(path) = overrides_file(&self.art_archive) else {
+            log::warn!("option pages: art.rcf has no parent; APPLY not persisted");
+            return false;
+        };
+        self.page_apply_to(&path)
+    }
+
+    /// [`page_apply`](Self::page_apply) with an explicit sidecar path (tests
+    /// write to a scratch file instead of the game's data directory).
+    pub fn page_apply_to(&mut self, path: &std::path::Path) -> bool {
+        let Some(page) = self.page.as_ref() else {
+            return false;
+        };
+        if page.id == PageId::Options {
+            return false;
+        }
+        let settings = page.settings;
+        self.profile = settings;
+        if let Some(page) = self.page.as_mut() {
+            page.committed = settings;
+        }
+        match settings.save_overrides(path) {
+            Ok(()) => {
+                log::info!("option pages: APPLY committed to {}", path.display());
+                true
+            }
+            Err(e) => {
+                log::warn!(
+                    "option pages: APPLY could not write {} ({e})",
+                    path.display()
+                );
+                false
+            }
+        }
+    }
+
+    /// P1-25: leave a sub-page without APPLY — restore the committed
+    /// profile (discards slider/toggle edits and any live audio audition).
+    pub fn page_revert(&mut self) -> bool {
+        let Some(page) = self.page.as_ref() else {
+            return false;
+        };
+        if page.id == PageId::Options {
+            return false;
+        }
+        let committed = page.committed;
+        self.profile = committed;
+        if let Some(page) = self.page.as_mut() {
+            page.settings = committed;
+        }
+        true
     }
 
     /// Hold the row container at the end of its authored `INTRO` (see
@@ -2515,6 +2862,159 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// P1-25: a slider tap maps the press position onto the meter tick,
+    /// edits only the page's working copy, auditions the audio rows live,
+    /// and BACK restores the committed values.
+    #[test]
+    fn option_slider_taps_edit_the_working_copy_and_back_discards() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Audio).expect("audio");
+        assert_eq!(fe.profile.music, 10);
+        // `sldMusic` is row 0; the audio sliders keep the component's own
+        // eleven meters (`GetNumTicks()` 11, not the gamma row's unit
+        // slider), so 0.7 lands on the 8th tick (0.7 * 11 = 7.7 -> 7 + 1).
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.7)),
+            PageEdit::Changed {
+                placement: "sldMusic",
+                value: 8
+            }
+        );
+        assert_eq!(fe.page.as_ref().expect("page").settings.music, 8);
+        assert!(
+            (fe.profile.music_gain() - 0.8).abs() < 1e-6,
+            "the menu bed auditions the working value (gain {})",
+            fe.profile.music_gain()
+        );
+        // BACK discards: the committed profile comes back.
+        assert!(fe.page_revert());
+        assert_eq!(fe.profile.music, 10);
+        assert_eq!(fe.page.as_ref().expect("page").settings.music, 10);
+        assert!((fe.profile.music_gain() - 1.0).abs() < 1e-6);
+    }
+
+    /// P1-25: the gamma row is the same component with `SetBaseOffset(-1)`
+    /// and ten unit ticks, so the press maps onto values 0..=9.
+    #[test]
+    fn the_gamma_slider_maps_the_press_position_to_its_tick() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.0)),
+            PageEdit::Changed {
+                placement: "sldGamma",
+                value: 0
+            }
+        );
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.5)),
+            PageEdit::Changed {
+                placement: "sldGamma",
+                value: 5
+            }
+        );
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.999)),
+            PageEdit::Changed {
+                placement: "sldGamma",
+                value: 9
+            }
+        );
+        // The resolution row is drawn but has no edit path yet.
+        assert_eq!(
+            fe.page_edit_row(1, None),
+            PageEdit::NotEditable("tglResolution")
+        );
+    }
+
+    /// P1-25: toggle rows cycle the shipped element list and wrap at the end.
+    #[test]
+    fn option_toggles_cycle_their_shipped_value_list() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Audio).expect("audio");
+        // Row 3 is `tglSubs`: ON (1) -> OFF (0) -> ON.
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 0
+            }
+        );
+        assert_eq!(fe.page.as_ref().expect("page").settings.subtitles, 0);
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 1
+            }
+        );
+        // Row 4 `tglLatency` stores the 96 ms entry as 6; 0 is the last
+        // element of the descending list, so cycling wraps to 6.
+        assert_eq!(
+            fe.page_edit_row(4, None),
+            PageEdit::Changed {
+                placement: "tglLatency",
+                value: 6
+            }
+        );
+    }
+
+    /// P1-25: RESTORE DEFAULTS rewrites the working copy, APPLY commits it to
+    /// the active profile and writes the sidecar the next boot layers on top
+    /// of `Saves/profile.bin`.
+    #[test]
+    fn restore_defaults_then_apply_persists_the_working_copy() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.0)),
+            PageEdit::Changed {
+                placement: "sldGamma",
+                value: 0
+            }
+        );
+        assert!(fe.page_restore_defaults());
+        assert_eq!(
+            fe.page.as_ref().expect("page").settings,
+            PageSettings::SHIPPED,
+            "RESTORE DEFAULTS paints the shipped default table"
+        );
+        // Edit again and APPLY to a scratch sidecar (never the game's data
+        // directory from a unit test).
+        assert_eq!(
+            fe.page_edit_row(0, Some(0.8)),
+            PageEdit::Changed {
+                placement: "sldGamma",
+                value: 8
+            }
+        );
+        let dir = std::env::temp_dir().join(format!("proto_rs_p125_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let file = dir.join("ui_options.cfg");
+        assert!(fe.page_apply_to(&file), "APPLY writes the sidecar");
+        let mut reread = PageSettings::SHIPPED;
+        assert_eq!(reread.load_overrides(&file), 18, "every key round-trips");
+        assert_eq!(reread, fe.profile, "the sidecar matches the committed profile");
+        assert_eq!(reread.gamma, 8);
+        std::fs::remove_file(&file).ok();
     }
 
     /// P1-23: `mcOptionButtons` frames 1..30 are an intro that blinks the

@@ -1,37 +1,29 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 111 — P1-23/P1-24 device-verified on p124 (2026-12-14)
-**Active task:** make option rows interactive (sliders/toggles/DEFAULTS/APPLY) with our own persisted sidecar
+**Block:** 112 — P1-25 interactive option rows + APPLY sidecar (2026-12-14)
+**Active task:** device-verify `P1-25` on `apk107/prototype-rs-p125.apk` (tap a slider/toggle, DEFAULTS, APPLY)
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
 
-1. `P1-21`: tag 83's `LINESTYLE2` flag word was being read as colour bytes; all
-   six shipped `DefineShape4` tags now decode (`skipped_shapes` empty on all 27
-   movies) and `tess::stroke_mesh` draws their outlines. Device p123 shows the
-   VIDEO page's left/right rails and corner brackets.
-2. `P1-22`: `Movie::load_into_placement` emulates
-   `mcGammaImageAnchor.Load("protogammaimage.gfx")`; the missing texture turned
-   out to live in `art\hud\protogammaimage.p3d.rz` (4th `UI_BANK_MEMBERS`).
-   Device p123 shows the shipped Manhattan street preview photo.
-3. `P1-15` device-verified by ADB: `audio focus -> 1`, AudioTrack open 48 kHz
-   stereo, `Main Nav/Select/Back` + `HighTech Select/Back` named clips logged;
-   118-120 fps.
-4. `P1-23`: `mcOptionButtons` frames 1..30 blink the nav rows; frames 0 and 31
-   are identical. `page_skip_intro` holds the settled frame from the first
-   converted frame (`enter_page` calls it). Device p124: no flash.
-5. `P1-24`: the `protoslider` meter bar is a flat **black** `protolist__I1D.dds`
+1. `P1-23`: `mcOptionButtons` frames 1..30 blink the nav rows; frames 0 and 31
+   are identical, so `page_skip_intro` holds the settled frame from the first
+   converted frame. Device p124: VIDEO opens with no CONTROLS/AUDIO flash.
+2. `P1-24`: the `protoslider` meter bar is a flat **black** `protolist__I1D.dds`
    fill whose lit colours come from `mul=0 + add`; baked white so the add is the
    pixel. Device p124: AUDIO meters red with the amber highlight tick.
-6. Gates at this commit: **52** gfx, **171** render, **181 / 1 ignored**
-   android `winit-app`.
+3. `P1-25`: rows are interactive — slider taps map onto meter ticks, toggles
+   cycle their shipped list, BACK discards, RESTORE DEFAULTS repaints
+   `SHIPPED`, APPLY commits and writes
+   `<data>/.proto_rust_cache/ui_options.cfg` (the retail save is never
+   rewritten). Gates: **52** gfx, **171** render, **185 / 1 ignored** android.
 
 ## Honest crate audit (19)
 
 | crates | status | note |
 |---|---|---|
-| prototype-android, -render, -rcf, -engine, -video, -input, -refl, -common, -math, -pe, -bin, -demo | working | device-verified menu/HUD/dev menu/gamepad; Options + 3 sub-pages wired, no row navigation; scene lacks sky/fog/shadows |
+| prototype-android, -render, -rcf, -engine, -video, -input, -refl, -common, -math, -pe, -bin, -demo | working | device-verified menu/HUD/dev menu/gamepad; Options + 3 sub-pages wired and interactive (P1-25); scene lacks sky/fog/shadows |
 | prototype-gfx | partial | real GFX/SWF parse + fill/stroke tessellation + label-aware bounds; **no AVM1 interpreter** |
 | prototype-p3d, -stream | partial | geometry/anim/skin + cell scan proven; BC detect/ASTC cache and full Manhattan pending |
 | prototype-audio | partial | banks + mission music cue + menu SFX vocabulary; Android edge implemented, **device test now possible via ADB** |
@@ -41,7 +33,8 @@
 ## Active gaps / blockers
 
 * No AVM1: page reveals/labels/values are Rust equivalents (`P1-08`).
-* Option rows are display-only: sliders/toggles/DEFAULTS/APPLY do nothing yet (next task).
+* `tglResolution` / controller-name / key-map rows have no edit path (`P1-25` gap).
+* Video settings are stored but not applied to rendering (gamma/vsync/AA).
 * Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`); HUD health bar (`P1-14`).
 * Ghidra native decompiler is x86-only here → use `re/tools/x86dis.py`.
 * `cargo fmt --check` 6394 hunks, clippy 20 errors (pre-existing; `P0-05`/`P0-06`).

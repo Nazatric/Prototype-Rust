@@ -5012,21 +5012,60 @@ impl ApplicationHandler for App {
                             // shipped sub-pages (video/audio/controller).
                             // Rows are the shipped `mcOptionBtn0..2`, the
                             // bottom `mcHint1` bar is `$HINT_BACK`.
-                            let (back, hit) = match self.page_cache.as_ref() {
-                                Some((_, f)) => {
-                                    let back = f.rects.get("mcHint1").is_some_and(|r| {
-                                        x >= r[0] - 12.0
-                                            && x <= r[2] + 12.0
-                                            && y >= r[1] - 12.0
-                                            && y <= r[3] + 12.0
-                                    });
-                                    (
-                                        back,
-                                        prototype_render::gfx_ui::hit_button(f, x, y).cloned(),
-                                    )
-                                }
-                                None => (false, None),
-                            };
+                            let (back, defaults, apply, hit, row_hit) =
+                                match self.page_cache.as_ref() {
+                                    Some((_, f)) => {
+                                        let inside = |r: &[f32; 4]| {
+                                            x >= r[0] - 12.0
+                                                && x <= r[2] + 12.0
+                                                && y >= r[1] - 12.0
+                                                && y <= r[3] + 12.0
+                                        };
+                                        let back =
+                                            f.rects.get("mcHint1").is_some_and(|r| inside(r));
+                                        let defaults =
+                                            f.rects.get("mcHint2").is_some_and(|r| inside(r));
+                                        let apply =
+                                            f.rects.get("mcHint3").is_some_and(|r| inside(r));
+                                        // P1-25: the first value row under the
+                                        // finger, with the tap's position across
+                                        // the slider's meter strip (the shipped
+                                        // `protoslider HandleOnPress` equivalent).
+                                        let mut row_hit: Option<(usize, Option<f32>)> = None;
+                                        if page != crate::frontend::PageId::Options {
+                                            let meter = f
+                                                .rects
+                                                .get("mcMeterContainer")
+                                                .copied()
+                                                .filter(|m| m[2] > m[0]);
+                                            for (i, row) in
+                                                crate::frontend::PageId::rows(page)
+                                                    .iter()
+                                                    .enumerate()
+                                            {
+                                                let Some(r) = f.rects.get(row.placement) else {
+                                                    continue;
+                                                };
+                                                if inside(r) {
+                                                    let frac = meter.map(|m| {
+                                                        ((x - m[0]) / (m[2] - m[0]))
+                                                            .clamp(0.0, 1.0)
+                                                    });
+                                                    row_hit = Some((i, frac));
+                                                    break;
+                                                }
+                                            }
+                                        }
+                                        (
+                                            back,
+                                            defaults,
+                                            apply,
+                                            prototype_render::gfx_ui::hit_button(f, x, y).cloned(),
+                                            row_hit,
+                                        )
+                                    }
+                                    None => (false, false, false, None, None),
+                                };
                             if back {
                                 if page == crate::frontend::PageId::Options {
                                     log::info!("front-end: options BACK hint -> main menu");
@@ -5037,9 +5076,15 @@ impl ApplicationHandler for App {
                                     self.open_menu();
                                 } else {
                                     log::info!(
-                                        "front-end: '{}' BACK hint -> options",
+                                        "front-end: '{}' BACK hint -> options (working values discarded)",
                                         page.name()
                                     );
+                                    // P1-25: BACK leaves without committing:
+                                    // the working copy and any live audio
+                                    // audition go back to the APPLY values.
+                                    if let Some(fe) = self.frontend.as_mut() {
+                                        fe.page_revert();
+                                    }
                                     self.play_menu_sound(
                                         MenuSoundFamily::HighTech,
                                         MenuSound::Back,
@@ -5048,6 +5093,47 @@ impl ApplicationHandler for App {
                                 }
                                 self.touch_stick = None;
                                 self.look_stick = None;
+                                return;
+                            }
+                            // P1-25: `mcHint2` RESTORE DEFAULTS / `mcHint3`
+                            // APPLY on the shipped sub-pages.
+                            if page != crate::frontend::PageId::Options && defaults {
+                                if let Some(fe) = self.frontend.as_mut() {
+                                    fe.page_restore_defaults();
+                                }
+                                self.page_cache = None;
+                                self.play_menu_sound(
+                                    MenuSoundFamily::Main,
+                                    MenuSound::Select,
+                                );
+                                log::info!(
+                                    "front-end: '{}' RESTORE DEFAULTS -> shipped defaults (not committed; APPLY writes them)",
+                                    page.name()
+                                );
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
+                            if page != crate::frontend::PageId::Options && apply {
+                                let saved = self
+                                    .frontend
+                                    .as_mut()
+                                    .map(|fe| fe.page_apply())
+                                    .unwrap_or(false);
+                                self.play_menu_sound(
+                                    MenuSoundFamily::Main,
+                                    MenuSound::Select,
+                                );
+                                log::info!(
+                                    "front-end: '{}' APPLY -> {} (back to options)",
+                                    page.name(),
+                                    if saved {
+                                        "committed + persisted"
+                                    } else {
+                                        "committed in memory, sidecar write FAILED"
+                                    }
+                                );
+                                self.enter_page(crate::frontend::PageId::Options);
                                 return;
                             }
                             if let Some(btn) = hit {
@@ -5107,6 +5193,37 @@ impl ApplicationHandler for App {
                                         return;
                                     }
                                 }
+                            } else if let Some((index, fraction)) = row_hit {
+                                // P1-25: a value row (slider/toggle) under
+                                // the finger.  The tap edits the working copy
+                                // immediately; BACK discards, APPLY commits.
+                                let edit = match self.frontend.as_mut() {
+                                    Some(fe) => fe.page_edit_row(index, fraction),
+                                    None => crate::frontend::PageEdit::None,
+                                };
+                                match edit {
+                                    crate::frontend::PageEdit::Changed { placement, value } => {
+                                        self.page_cache = None;
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::HighTech,
+                                            MenuSound::Nav,
+                                        );
+                                        log::info!(
+                                            "front-end: '{}' row '{placement}' -> {value}",
+                                            page.name()
+                                        );
+                                    }
+                                    crate::frontend::PageEdit::NotEditable(placement) => {
+                                        log::info!(
+                                            "front-end: '{}' row '{placement}' has no edit path yet (gap)",
+                                            page.name()
+                                        );
+                                    }
+                                    crate::frontend::PageEdit::None => {}
+                                }
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
                             } else {
                                 log::debug!(
                                     "front-end: tap outside the {} rows ({x:.0},{y:.0})",
