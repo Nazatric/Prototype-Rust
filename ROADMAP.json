@@ -208,7 +208,7 @@
       "id": "P1-20",
       "phase": 1,
       "title": "Options subpages: Video, Audio and Controller rows open their shipped pages",
-      "status": "needs_device_test",
+      "status": "verified",
       "evidence_refs": [
         "game_data/art.rcf protovideooption.gfx @ 36777984",
         "game_data/art.rcf protoaudiooption.gfx @ 34222080",
@@ -221,8 +221,8 @@
         "examples/subpage_preview.rs per-page PNG"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && cargo test -q -p prototype-render --lib && offline PNG of each subpage",
-      "notes": "Three shipped sub-pages decode and paint: nav VIDEO/AUDIO/CONTROLS (retail top-to-bottom order, bracket+amber on the active one), rows from PageSettings = Saves/profile.bin, path-addressed overrides so identical child names do not collide, per-page hidden widgets (engine-only rows), Back returns to the Options page, Escape pops it. Added regression tests for the import-id aliasing that drew a 954 px black bar (link_with now drops undecodable placements and returns their id). Not implemented by design: row-to-row navigation, value changes, ProtoList row layout, gamma image anchor. Gates: 170 render, 49 gfx, 179 android/1 ignored. Awaiting device pass.",
-      "verified_at": null
+      "notes": "Three shipped sub-pages decode and paint: nav VIDEO/AUDIO/CONTROLS (retail top-to-bottom order, bracket+amber on the active one), rows from PageSettings = Saves/profile.bin, path-addressed overrides so identical child names do not collide, per-page hidden widgets (engine-only rows), Back returns to the Options page, Escape pops it. Added regression tests for the import-id aliasing that drew a 954 px black bar (link_with now drops undecodable placements and returns their id). Not implemented by design: row-to-row navigation, value changes, ProtoList row layout, gamma image anchor. Gates: 170 render, 49 gfx, 179 android/1 ignored. Awaiting device pass. Device-verified 2026-12-14 on apk107/prototype-rs-p120.apk (3.1 MB, signed v2/v3, arm64-v8a): OPTIONS -> VIDEO shows GAMMA LEVEL / RESOLUTION 2560x1600 / ANTI-ALIAS LEVEL NONE / Vsync ENABLED ON / SHADOW DETAIL HIGH / GRAPHIC QUALITY HIGH with [VIDEO] bracketed; nav to [AUDIO] (MUSIC/SOUND FX/DIALOGUE, SUBTITLES ON, LATENCY 32ms) and [CONTROLS] (invert rows, TARGET TOGGLE, DEFAULT CONTROLLER empty, MOUSE SENSITIVITY SLOW - 8, KEYBOARD MAPPING red, no VIBRATION row); BACK returns to OPTIONS, BACK again to MAIN MENU; DEV MENU -> SELECT MISSION -> Infected_Test still loads the 3D Manhattan world with HUD and touch gamepad.",
+      "verified_at": "2026-12-14"
     },
     {
       "id": "P1-10",
