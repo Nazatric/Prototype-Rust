@@ -386,6 +386,27 @@ tests `option_slider_taps_edit_the_working_copy_and_back_discards`,
 `option_toggles_cycle_their_shipped_value_list`,
 `restore_defaults_then_apply_persists_the_working_copy`]
 
+**Device-verified** on `apk107/prototype-rs-p125.apk` (POCO X7 Pro, 108–120 fps):
+
+* tapping the `VSYNC ENABLED` row flipped its value `ON` → `OFF` in the
+  painted column (log `row 'sldGamma'` lines follow the same path);
+* tapping the left end of the gamma meter (`mcMeterContainer` stage x 807..957)
+  moved the highlight to the first tick (`row 'sldGamma' -> 0`);
+* `APPLY` popped back to the Options overview and created
+  `/storage/emulated/0/Antigem/.proto_rust_cache/ui_options.cfg`
+  (`APPLY committed to …`, 18 keys, gamma 2 / vsync 0 at that moment).
+
+[EVIDENCE: device log 1797268364–1797268371 `front-end: 'protovideooption'
+row 'sldGamma' -> …`, `option pages: APPLY committed to
+/storage/emulated/0/Antigem/.proto_rust_cache/ui_options.cfg`;
+`.proto_rust_cache/ui_options.cfg` listing with `SettingVideoVSyncEnabled=0`,
+`SettingVideoGammaCorrection=2`]
+
+**Not yet observed on device:** the sidecar being layered back over
+`Saves/profile.bin` at the next boot (`load_overrides` is unit-tested and logs
+`APPLY override(s) from …`).  The phone was taken over by the user mid-run, so
+the relaunch check is left for the next session.
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are

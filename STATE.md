@@ -1,8 +1,8 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 112 — P1-25 interactive option rows + APPLY sidecar (2026-12-14)
-**Active task:** device-verify `P1-25` on `apk107/prototype-rs-p125.apk` (tap a slider/toggle, DEFAULTS, APPLY)
+**Block:** 112 — P1-25 device-verified: option rows edit + APPLY sidecar (2026-12-14)
+**Active task:** `P1-10` Difficulty page (`protoselectdifficulty.gfx`, `mcButton0..5`)
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
@@ -17,7 +17,9 @@
    cycle their shipped list, BACK discards, RESTORE DEFAULTS repaints
    `SHIPPED`, APPLY commits and writes
    `<data>/.proto_rust_cache/ui_options.cfg` (the retail save is never
-   rewritten). Gates: **52** gfx, **171** render, **185 / 1 ignored** android.
+   rewritten). Device p125: VSYNC ON->OFF, gamma tick moved, APPLY wrote the
+   sidecar and popped back. Gates: **52** gfx, **171** render, **185 / 1
+   ignored** android.
 
 ## Honest crate audit (19)
 
@@ -50,4 +52,4 @@ adb exec-out screencap -p > /storage/emulated/0/Antigem/rust/catalogs/device-aud
 grep -E "slider meter bar|page '" /storage/emulated/0/Antigem/prototype-rs.log | tail
 ```
 
-Next: interactive option rows + persistence, then `P1-10`…`P1-14`, `P1-08`.
+Next: `P1-10` Difficulty, then `P1-11` Extras/Credits, `P1-12` SaveLoad, `P1-13`, `P1-14`, `P1-08`.
