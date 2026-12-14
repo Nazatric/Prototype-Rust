@@ -209,6 +209,10 @@ subpage_preview -- <page> <outdir>` — video 15456 tris/19 texts, audio
   applied by Rust equivalents of the movie's own functions. The highlight
   alpha is baked 90/256; the retail sweep is ActionScript. The Options
   overlay/reveal are likewise frame stepping, not bytecode.
+* **Option sub-page polish (device observations, 2026-12-14):** opening
+  VIDEO briefly paints CONTROLS/AUDIO in the left nav before the reveal
+  settles on `[VIDEO]` (`P1-23`), and the AUDIO page's ten-step meter bars
+  next to MUSIC / SOUND FX / DIALOGUE are still invisible (`P1-24`).
 * **Option sub-pages open but cannot be navigated.** First row is focused;
   moving between rows (`CustomOnSelectItem`) and changing a value
   (`OnApplySetting`) need real AVM1, as does `ProtoList.Initialize`'s row
@@ -227,7 +231,10 @@ subpage_preview -- <page> <outdir>` — video 15456 tris/19 texts, audio
 * **Continue / Quit / SaveLoad are unimplemented behaviours.**
 * `mcHint1..4` share one `DefineEditText` (id 32772), so per-slot hint text
   needs a synthetic field.
-* Menu music and UI SFX are not wired.
+* Menu music and UI SFX: the frontend bed (`fe_music`) and the shipped
+  Main/HighTech nav families now play through the Android `AudioTrack`
+  edge (`SPECS/audio.md`, P1-15); patch-object bindings and audio-focus
+  loss handling remain open.
 * HUD health-bar scale (design-time ≈1230 px vs retail ≈220 px at 1024) is
   not recovered.
 * The frame border with corner dots in the reference screenshots is in none of

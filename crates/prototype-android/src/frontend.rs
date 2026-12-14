@@ -571,6 +571,27 @@ impl PageSettings {
         out
     }
 
+    /// The MUSIC slider as a 0..=1 mix gain.
+    ///
+    /// The retail profile stores the slider position and the AUDIO page's
+    /// meter strip tops out at `mcMeter10` (ten steps); the shipped
+    /// `profile.bin` carries 10.
+    ///
+    /// [EVIDENCE: `Saves/profile.bin` `SettingAudioMusicVolume` = 10 via
+    /// [`Self::load`]; `art\hud\protoaudiooption.gfx` meter placements
+    /// `mcMeter1`..`mcMeter10`]
+    pub fn music_gain(&self) -> f32 {
+        self.music.clamp(0, 10) as f32 / 10.0
+    }
+
+    /// The SOUND FX slider as a 0..=1 mix gain (same ten-step scale).
+    ///
+    /// [EVIDENCE: `Saves/profile.bin` `SettingAudioSFXVolume` = 10;
+    /// `protoaudiooption.gfx` `mcMeter1`..`mcMeter10`]
+    pub fn sfx_gain(&self) -> f32 {
+        self.sfx.clamp(0, 10) as f32 / 10.0
+    }
+
     /// Stored value for one row, by the instance name ActionScript uses.
     pub(crate) fn value(&self, row: &Row) -> i32 {
         match row.placement {
@@ -921,6 +942,11 @@ pub struct FrontEnd {
     /// Text-bible strings the pages fill from (`VIDEO`, `AUDIO`,
     /// `PAUSE_CONTROLLER`, `OPTIONS`, `HINT_BACK`, `HINT_CONFIRM`).
     page_strings: Vec<(&'static str, String)>,
+    /// P1-15: the profile values the front-end's audio gains come from —
+    /// the same `Saves/profile.bin` table the option pages paint, read
+    /// once at boot so the attract bed and the UI sounds honour the
+    /// player's MUSIC / SOUND FX sliders without re-reading the file.
+    pub profile: PageSettings,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -1564,6 +1590,7 @@ impl FrontEnd {
             library,
             page: None,
             page_strings,
+            profile: PageSettings::load(&path),
         };
         // Block 105: the retail at-rest HUD.  Everything the file draws but
         // gameplay does not show until an event fires is hidden here.

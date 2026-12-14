@@ -285,13 +285,18 @@
       "id": "P1-15",
       "phase": 1,
       "title": "Menu music + UI navigation SFX",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
-        "crates/prototype-audio",
-        "PROGRESS.md block 105 music cue path"
+        "SPECS/audio.md",
+        "crates/prototype-engine/src/gameplay_sounds.rs (MenuSoundFamily/MenuSound)",
+        "crates/prototype-android/src/audio_track.rs",
+        "art\\hud\\protooptions.gfx InstallMainMenuNavSounds",
+        "art\\hud\\protovideooption.gfx InstallHighTechNavSounds + fe_move/fe_select",
+        "audio\\boot_strap.p3d ui_fe_main_* / ui_fe_ht_* clips",
+        "audio\\boot_strap.p3d fe_music -> e02m02_ambient (block 66)"
       ],
-      "exit_gate_cmd": "cargo test -q -p prototype-audio --lib",
-      "notes": "Menu ambience and hover/confirm sounds from the shipped audio banks."
+      "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && cargo test -q -p prototype-android --features winit-app --lib && (device) grep 'ui audio:' prototype-rs.log",
+      "notes": "Frontend bed gain now follows the profile MUSIC slider; the shipped Main/HighTech nav families (ui_fe_main_* / ui_fe_ht_*) are wired to cursor/confirm/back in the main menu, Options, the three option sub-pages and the dev menu (events from the movies' own AVM1). Android output: new framework AudioTrack edge draining the same AudioOut ring (CPAL/Oboe is not buildable in this toolchain), audio focus requested/abandoned, opened on resume and released on suspend. Gates: 175 engine / 170 render / 49 gfx / 179+1 android. Device log must show 'ui audio: AudioTrack open', focus granted and per-event 'ui audio: <family> <event> -> <clip>' lines."
     },
     {
       "id": "P1-16",
@@ -790,6 +795,31 @@
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
       "notes": "Shipped member is a 214 B stub (sprite char#3 -> protogammaimage__I1.dds) and Movie has no cross-movie merge API, so the anchor stays empty and the page's authored band is hidden. Needs a merge/load-at-depth path plus a decision on the stub art."
+    },
+    {
+      "id": "P1-23",
+      "phase": 1,
+      "title": "Option sub-pages: stop the nav flash before the page settles",
+      "status": "todo",
+      "evidence_refs": [
+        "device observation 2026-12-14 (P1-20 pass)",
+        "crates/prototype-android/src/frontend.rs open_page/subpage_setup"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Opening VIDEO briefly paints CONTROLS/AUDIO in the left nav before the reveal settles on [VIDEO]. Likely the imported sub-page's initial labels are shown for a frame before the Rust nav override applies; apply the nav selection before the first presented frame."
+    },
+    {
+      "id": "P1-24",
+      "phase": 1,
+      "title": "AUDIO page: paint the MUSIC / SOUND FX / DIALOGUE meter bars",
+      "status": "todo",
+      "evidence_refs": [
+        "device observation 2026-12-14 (P1-20 pass)",
+        "art\\hud\\protoaudiooption.gfx mcMeter1..mcMeter10",
+        "art\\hud\\protolist.gfx protoslider.mSound/SM_SLIDER_MOVE"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+      "notes": "The value labels paint but the ten-step meter strips next to each slider are missing (hidden overlay widgets or an unrevealed protoslider child). Reuse the hidden-row/hide_path plumbing to reveal mcMeterN and light N segments from Saves/profile.bin (music/sfx/dialog)."
     }
   ]
 }

@@ -83,7 +83,9 @@ static PROBE_RENDER_OK: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 static PROBE_UPLOAD: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static PROBE_UPLOAD_OK: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 use prototype_engine::audio_out::AudioOut;
-use prototype_engine::gameplay_sounds::{GameplayAudioEvent, GameplaySounds, SESSION_RATE_HZ};
+use prototype_engine::gameplay_sounds::{
+    GameplayAudioEvent, GameplaySounds, MenuSound, MenuSoundFamily, SESSION_RATE_HZ,
+};
 use prototype_engine::look::LookControl;
 use prototype_engine::player::{CameraFollow, Player};
 use prototype_engine::world_objects::{SpawnReport, WorldObjectSystem};
@@ -1034,6 +1036,13 @@ pub struct App {
     /// teardown with the rest of the device state.
     #[cfg(feature = "audio-cpal")]
     gameplay_audio: Option<GameplayAudioEdge>,
+    /// P1-15: the ANDROID audio device edge — a framework
+    /// `AudioTrack` draining the SAME [`AudioOut`] ring the CPAL edge
+    /// would (the Oboe/CMake build is unavailable in this toolchain).
+    /// Opened once per boot from `android_main`, paused/resumed with
+    /// the activity, released at teardown.
+    #[cfg(all(target_os = "android", feature = "android-activity"))]
+    android_audio: Option<crate::audio_track::AudioTrackEdge>,
 }
 
 impl App {
@@ -1149,6 +1158,8 @@ impl App {
             movie_audio: None,
             #[cfg(feature = "audio-cpal")]
             gameplay_audio: None,
+            #[cfg(all(target_os = "android", feature = "android-activity"))]
+            android_audio: None,
         }
     }
 
@@ -1268,6 +1279,32 @@ impl App {
         if self.gameplay_audio.take().is_some() {
             log::info!("gameplay audio: device stream cut (teardown)");
         }
+        #[cfg(all(target_os = "android", feature = "android-activity"))]
+        if self.android_audio.take().is_some() {
+            log::info!("ui audio: Android device stream cut (teardown)");
+        }
+    }
+
+    /// P1-15: open the ANDROID audio device edge over the [`AudioOut`]
+    /// ring (the framework `AudioTrack` route — the CPAL/Oboe build is
+    /// not available in this toolchain).  Called once from
+    /// `android_main` after the app is constructed; non-fatal by
+    /// contract (any refusal logs and the game stays silent).
+    #[cfg(all(target_os = "android", feature = "android-activity"))]
+    pub fn open_android_audio(&mut self, app: &android_activity::AndroidApp) {
+        if self.android_audio.is_some() {
+            return;
+        }
+        match crate::audio_track::AudioTrackEdge::open(app, self.audio.ring_handle()) {
+            Ok(edge) => {
+                let (rate, ch) = edge.config();
+                log::info!(
+                    "ui audio: Android device edge open — {rate} Hz × {ch} ch (menu music + UI SFX + gameplay one-shots drain through AudioTrack)"
+                );
+                self.android_audio = Some(edge);
+            }
+            Err(e) => log::warn!("ui audio: Android device edge refused ({e}) — playing silent"),
+        }
     }
 
     /// Block 55: close the device edge once its tail has drained —
@@ -1329,6 +1366,60 @@ impl App {
                  {frames} frame(s) spawned"
             ),
             Err(e) => log::warn!("gameplay audio: {event:?} → {clip:?} not played ({e})"),
+        }
+    }
+
+    /// P1-15: the profile's MUSIC slider as a 0..=1 gain (1.0 when the
+    /// front-end is absent — the desktop demo and the tests).
+    fn music_gain(&self) -> f32 {
+        self.frontend
+            .as_ref()
+            .map(|fe| fe.profile.music_gain())
+            .unwrap_or(1.0)
+    }
+
+    /// P1-15: the profile's SOUND FX slider as a 0..=1 gain.
+    fn sfx_gain(&self) -> f32 {
+        self.frontend
+            .as_ref()
+            .map(|fe| fe.profile.sfx_gain())
+            .unwrap_or(1.0)
+    }
+
+    /// P1-15: play one front-end UI sound (cursor move, confirm, back,
+    /// slider step) through the shipped clip vocabulary
+    /// ([`MenuSoundFamily::clip`]).  The eager `boot_strap.p3d`
+    /// registry serves every family entry; the block-63 shard index is
+    /// the fallback for a partial install.  A missing clip logs and the
+    /// menu keeps working (silence never breaks input).
+    fn play_menu_sound(&mut self, family: MenuSoundFamily, sound: MenuSound) {
+        let clip = match family.clip(sound) {
+            Some(clip) => clip,
+            None => {
+                log::debug!("ui audio: {family:?} ships no {sound:?} clip");
+                return;
+            }
+        };
+        let gain = self.sfx_gain();
+        if let Some(sounds) = self.sounds.as_ref() {
+            match sounds.play_menu_event(&mut self.audio, family, sound, gain) {
+                Ok(frames) => {
+                    log::info!(
+                        "ui audio: {family:?} {sound:?} → {clip:?} ({frames} frame(s), gain {gain:.2})"
+                    );
+                    return;
+                }
+                Err(e) => {
+                    log::debug!("ui audio: {clip:?} not in the eager registry ({e})");
+                }
+            }
+        }
+        match self.play_shard_clip(clip, gain) {
+            Ok(frames) => log::info!(
+                "ui audio: {family:?} {sound:?} → {clip:?} from the SHARD index \
+                 ({frames} frame(s), gain {gain:.2})"
+            ),
+            Err(e) => log::warn!("ui audio: {family:?} {sound:?} → {clip:?} not played ({e})"),
         }
     }
 
@@ -3335,7 +3426,8 @@ impl App {
         //    Idempotent: a re-boot re-runs this, but the mission
         //    system's no-bump contract restarts nothing.
         if self.movie.is_none() {
-            if let Err(e) = self.enter_frontend(1.0) {
+            let bed_gain = self.music_gain();
+            if let Err(e) = self.enter_frontend(bed_gain) {
                 log::debug!("frontend music: {e}");
             }
         }
@@ -3438,6 +3530,9 @@ impl ApplicationHandler for App {
         {
             use winit::platform::android::ActiveEventLoopExtAndroid;
             crate::activity::apply_immersive(event_loop.android_app());
+            // P1-15: the device stream was released by the suspend
+            // teardown — re-open it over the same (persistent) ring.
+            self.open_android_audio(event_loop.android_app());
         }
         self.state = scan_or_setup(&self.folder);
         if matches!(self.state, AppState::Setup { .. }) {
@@ -4660,7 +4755,8 @@ impl ApplicationHandler for App {
                 // unit; a serve failure logs and degrades to silence.
                 if self.pending_frontend_music_start {
                     self.pending_frontend_music_start = false;
-                    if let Err(e) = self.enter_frontend(1.0) {
+                    let bed_gain = self.music_gain();
+                    if let Err(e) = self.enter_frontend(bed_gain) {
                         log::debug!("frontend music: {e}");
                     }
                 }
@@ -4730,23 +4826,39 @@ impl ApplicationHandler for App {
                                     if let Some(fe) = self.frontend.as_mut() {
                                         fe.dev_toggle_list(DevList::Mission);
                                     }
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Select,
+                                    );
                                     log::info!("front-end: dev SELECT MISSION");
                                 }
                                 Some("mcBtnLocation") => {
                                     if let Some(fe) = self.frontend.as_mut() {
                                         fe.dev_toggle_list(DevList::Location);
                                     }
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Select,
+                                    );
                                     log::info!("front-end: dev SELECT LOCATION");
                                 }
                                 Some("devUpArrow") => {
                                     if let Some(fe) = self.frontend.as_mut() {
                                         fe.dev_move(-1);
                                     }
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Nav,
+                                    );
                                 }
                                 Some("devDownArrow") => {
                                     if let Some(fe) = self.frontend.as_mut() {
                                         fe.dev_move(1);
                                     }
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Nav,
+                                    );
                                 }
                                 Some(name) if name.starts_with("devRow") => {
                                     let window = name["devRow".len()..].parse::<usize>().ok();
@@ -4755,6 +4867,10 @@ impl ApplicationHandler for App {
                                     {
                                         start = fe.dev_tap_row(row);
                                     }
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Select,
+                                    );
                                 }
                                 _ => {
                                     // Tap outside: close the list first, then
@@ -4768,6 +4884,10 @@ impl ApplicationHandler for App {
                                     if !closed {
                                         log::info!(
                                             "front-end: dev menu -> back to main menu"
+                                        );
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::HighTech,
+                                            MenuSound::Back,
                                         );
                                         self.open_menu();
                                         self.touch_stick = None;
@@ -4829,9 +4949,17 @@ impl ApplicationHandler for App {
                                         if let Some(fe) = self.frontend.as_mut() {
                                             fe.set_menu_selection(i);
                                         }
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Nav,
+                                        );
                                         self.menu_cache = None;
                                         log::info!("front-end: cursor -> '{}'", btn.name);
                                     } else if btn.name == "New" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
                                         // Block 102: the world arrives from a
                                         // worker; entering before it lands
                                         // would show the HUD over nothing for
@@ -4844,12 +4972,20 @@ impl ApplicationHandler for App {
                                             self.enter_game();
                                         }
                                     } else if btn.name == "Dev" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
                                         // Block 106: the retail `DEV MENU`
                                         // row opens the SHIPPED dev screen
                                         // (`protodevmenu.gfx`), not a
                                         // port-authored panel.
                                         self.enter_dev();
                                     } else if btn.name == "Options" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
                                         // P1-09: the shipped Options page,
                                         // decoded from `art.rcf` on demand
                                         // with its `ImportAssets2` siblings.
@@ -4891,11 +5027,19 @@ impl ApplicationHandler for App {
                             if back {
                                 if page == crate::frontend::PageId::Options {
                                     log::info!("front-end: options BACK hint -> main menu");
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
                                     self.open_menu();
                                 } else {
                                     log::info!(
                                         "front-end: '{}' BACK hint -> options",
                                         page.name()
+                                    );
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::HighTech,
+                                        MenuSound::Back,
                                     );
                                     self.enter_page(crate::frontend::PageId::Options);
                                 }
@@ -4919,6 +5063,10 @@ impl ApplicationHandler for App {
                                             if let Some(fe) = self.frontend.as_mut() {
                                                 fe.page_select(row);
                                             }
+                                            self.play_menu_sound(
+                                                MenuSoundFamily::Main,
+                                                MenuSound::Nav,
+                                            );
                                             self.page_cache = None;
                                             log::info!(
                                                 "front-end: options cursor -> '{}'",
@@ -4932,6 +5080,10 @@ impl ApplicationHandler for App {
                                                 btn.placement,
                                                 target.name()
                                             );
+                                            self.play_menu_sound(
+                                                MenuSoundFamily::Main,
+                                                MenuSound::Select,
+                                            );
                                             self.enter_page(target);
                                             return;
                                         }
@@ -4943,6 +5095,10 @@ impl ApplicationHandler for App {
                                             page.name(),
                                             btn.placement,
                                             target.name()
+                                        );
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::HighTech,
+                                            MenuSound::Select,
                                         );
                                         self.enter_page(target);
                                         return;
@@ -5059,10 +5215,20 @@ impl ApplicationHandler for App {
                                 if page != crate::frontend::PageId::Options =>
                             {
                                 log::info!("front-end: ESC '{}' -> options", page.name());
+                                self.play_menu_sound(
+                                    MenuSoundFamily::HighTech,
+                                    MenuSound::Back,
+                                );
                                 self.enter_page(crate::frontend::PageId::Options);
                             }
                             _ => {
                                 log::info!("front-end: ESC -> main menu");
+                                let family = match self.screen {
+                                    crate::frontend::Screen::Page(_)
+                                    | crate::frontend::Screen::Menu => MenuSoundFamily::Main,
+                                    _ => MenuSoundFamily::HighTech,
+                                };
+                                self.play_menu_sound(family, MenuSound::Back);
                                 self.open_menu();
                             }
                         }

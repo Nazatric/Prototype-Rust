@@ -88,6 +88,89 @@ pub fn clip_for_event(event: GameplayAudioEvent) -> &'static str {
     }
 }
 
+/// The two shipped front-end navigation-sound families (P1-15).
+///
+/// The GFx movies name the family they install:
+///
+/// * `protooptions.gfx` calls `InstallMainMenuNavSounds` — the
+///   MAIN-MENU family (`ui_fe_main_nav` / `ui_fe_main_select` /
+///   `ui_fe_main_back`).
+/// * `protovideooption.gfx`, `protoaudiooption.gfx`,
+///   `protocontrolleroption.gfx` and `protodevmenu.gfx` call
+///   `InstallHighTechNavSounds` (or repeat its `fe_move` /
+///   `fe_select` patch names) — the HIGH-TECH family
+///   (`ui_fe_ht_nav` / `ui_fe_ht_select` / `ui_fe_ht_back` /
+///   `ui_fe_ht_slider` / `ui_fe_ht_tab`).
+///
+/// [EVIDENCE: `art\hud\protooptions.gfx` string pool
+/// `InstallMainMenuNavSounds`; `art\hud\protovideooption.gfx` /
+/// `protoaudiooption.gfx` / `protocontrolleroption.gfx`
+/// `InstallHighTechNavSounds`; AVM1 in the same movies pushes
+/// `fe_move` / `fe_select` into `managers.sound.snd_PlayPatch`]
+/// [EVIDENCE: `audio\boot_strap.p3d` — the ten `ui_fe_main_*` /
+/// `ui_fe_ht_*` clips, decoded at 44 100/48 000 Hz]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuSoundFamily {
+    /// `ui_fe_main_*` — the main menu and the Options overview.
+    Main,
+    /// `ui_fe_ht_*` — the option sub-pages and the dev menu.
+    HighTech,
+}
+
+/// One front-end UI event, as the shipped movies emit it (P1-15).
+///
+/// The movies route these through `managers.sound`: the sound
+/// objects `SM_MENU_NAV_SUCCESS`, `SM_MENU_SELECT` and
+/// `SM_MENU_BACK`, plus the slider's `SM_SLIDER_MOVE`.
+///
+/// [EVIDENCE: `art\hud\protovideooption.gfx` AVM1 —
+/// `managers.sound.PlaySound(managers.sound.SM_MENU_BACK)` in
+/// `OnInput`, `SM_MENU_SELECT` on the apply/activate arm; the
+/// `protolist` slider body plays `SM_SLIDER_MOVE` from
+/// `SetValueInternal`]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuSound {
+    /// A cursor/highlight move (`SM_MENU_NAV_SUCCESS`, the movies'
+    /// `fe_move`).
+    Nav,
+    /// A confirmed selection (`SM_MENU_SELECT`, the movies'
+    /// `fe_select`).
+    Select,
+    /// Back / cancel (`SM_MENU_BACK`).
+    Back,
+    /// A slider step (`SM_SLIDER_MOVE`).
+    Slider,
+    /// A tab/page flip (`ui_fe_ht_tab`).
+    Tab,
+}
+
+impl MenuSoundFamily {
+    /// The shipped clip a family plays for `sound`.
+    ///
+    /// PROVEN: the family names and both clip families exist in the
+    /// user's own `boot_strap.p3d` and the movies install them by
+    /// name.  DESIGN (documented): the exact patch-object →
+    /// clip-name binding (`fe_move` → `ui_fe_ht_nav`, …) lives in
+    /// `audio\global.p3d`'s patch bodies, which are not loose on
+    /// this install and not in the block-63 shard index, so the
+    /// per-family clip choice is ours and anchored on the proven
+    /// vocabulary.  `None` = the family ships no clip for that
+    /// event (a main-menu slider does not exist).
+    pub fn clip(self, sound: MenuSound) -> Option<&'static str> {
+        match (self, sound) {
+            (MenuSoundFamily::Main, MenuSound::Nav) => Some("ui_fe_main_nav"),
+            (MenuSoundFamily::Main, MenuSound::Select) => Some("ui_fe_main_select"),
+            (MenuSoundFamily::Main, MenuSound::Back) => Some("ui_fe_main_back"),
+            (MenuSoundFamily::HighTech, MenuSound::Nav) => Some("ui_fe_ht_nav"),
+            (MenuSoundFamily::HighTech, MenuSound::Select) => Some("ui_fe_ht_select"),
+            (MenuSoundFamily::HighTech, MenuSound::Back) => Some("ui_fe_ht_back"),
+            (MenuSoundFamily::HighTech, MenuSound::Slider) => Some("ui_fe_ht_slider"),
+            (MenuSoundFamily::HighTech, MenuSound::Tab) => Some("ui_fe_ht_tab"),
+            _ => None,
+        }
+    }
+}
+
 /// One decoded gameplay clip: interleaved 16-bit PCM at its NATIVE
 /// rate ([`SoundClip::sample_rate`] — 44 100 or 48 000 in the
 /// shipped fixture).  [`GameplaySounds::play`] converts to the
@@ -332,6 +415,24 @@ impl GameplaySounds {
         event: GameplayAudioEvent,
     ) -> Result<usize, String> {
         self.play(audio, clip_for_event(event), 1.0)
+    }
+
+    /// Play one front-end UI sound through the family table
+    /// ([`MenuSoundFamily::clip`]) — the menu music's SFX partner.
+    /// `Err` when the family ships no clip for the event or the
+    /// registry is missing it; the caller logs once and the frame
+    /// continues (a silent tap never breaks the menu).
+    pub fn play_menu_event(
+        &self,
+        audio: &mut AudioOut,
+        family: MenuSoundFamily,
+        sound: MenuSound,
+        gain: f32,
+    ) -> Result<usize, String> {
+        let clip = family
+            .clip(sound)
+            .ok_or_else(|| format!("{family:?} has no clip for {sound:?}"))?;
+        self.play(audio, clip, gain)
     }
 }
 
@@ -879,5 +980,82 @@ mod tests {
         assert!(peak_r > 16_000, "the bed must ride R: peak {peak_r}");
         // And the spawn never exceeded the i16 bus.
         assert!(peak_l <= i16::MAX as i32 && peak_r <= i16::MAX as i32);
+    }
+
+    /// P1-15: every menu-sound family entry names a clip the user's
+    /// own `boot_strap.p3d` really carries, and the two families stay
+    /// distinct (`ui_fe_main_*` vs `ui_fe_ht_*`).
+    #[test]
+    fn menu_sound_families_resolve_to_the_shipped_clips() {
+        let sounds = real_sounds();
+        for family in [MenuSoundFamily::Main, MenuSoundFamily::HighTech] {
+            for sound in [
+                MenuSound::Nav,
+                MenuSound::Select,
+                MenuSound::Back,
+                MenuSound::Slider,
+                MenuSound::Tab,
+            ] {
+                if let Some(clip) = family.clip(sound) {
+                    assert!(
+                        sounds.has(clip),
+                        "{family:?}/{sound:?} -> {clip} missing from boot_strap"
+                    );
+                    assert!(!sounds.get(clip).unwrap().samples.is_empty());
+                }
+            }
+        }
+        // The main-menu family does not ship slider/tab sounds; the
+        // high-tech family ships all five.
+        assert_eq!(MenuSoundFamily::Main.clip(MenuSound::Slider), None);
+        assert_eq!(MenuSoundFamily::Main.clip(MenuSound::Tab), None);
+        for (sound, clip) in [
+            (MenuSound::Nav, "ui_fe_ht_nav"),
+            (MenuSound::Select, "ui_fe_ht_select"),
+            (MenuSound::Back, "ui_fe_ht_back"),
+            (MenuSound::Slider, "ui_fe_ht_slider"),
+            (MenuSound::Tab, "ui_fe_ht_tab"),
+        ] {
+            assert_eq!(MenuSoundFamily::HighTech.clip(sound), Some(clip));
+        }
+        assert_eq!(
+            MenuSoundFamily::Main.clip(MenuSound::Nav),
+            Some("ui_fe_main_nav")
+        );
+    }
+
+    /// The spawned UI sound is a rate-clean voice (44 100 Hz clips
+    /// are resampled to the 48 kHz session rate, block 59) and the
+    /// event really reaches the mix ring.
+    #[test]
+    fn a_menu_nav_sound_spawns_rate_clean_into_the_ring() {
+        let sounds = real_sounds();
+        let mut audio = AudioOut::new(1 << 16, 2);
+        // `ui_fe_ht_nav` is 44 100 Hz — the conversion leg.
+        let frames = sounds
+            .play_menu_event(
+                &mut audio,
+                MenuSoundFamily::HighTech,
+                MenuSound::Nav,
+                1.0,
+            )
+            .expect("the high-tech nav clip plays");
+        assert!(frames > 0);
+        let clip = sounds.get("ui_fe_ht_nav").unwrap();
+        assert_eq!(clip.sample_rate, 44_100);
+        let voice = audio.mixer_ref().voice(0).expect("one voice");
+        assert_eq!(voice.channels, 1, "the clip is mono (RADP v1)");
+        let want = (clip.samples.len() as f64 * 48_000.0 / 44_100.0).round() as usize;
+        assert!(
+            (voice.frame_count() as isize - want as isize).abs() <= 2,
+            "resampled frame count {} vs {want}",
+            voice.frame_count()
+        );
+        audio.tick(128);
+        assert!(audio.buffered() > 0, "the sound reaches the mix ring");
+        // A family/event pair with no clip is a clean Err, not a panic.
+        assert!(sounds
+            .play_menu_event(&mut audio, MenuSoundFamily::Main, MenuSound::Slider, 1.0)
+            .is_err());
     }
 }
