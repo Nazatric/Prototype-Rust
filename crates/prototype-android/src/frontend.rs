@@ -653,10 +653,15 @@ const MENU_MEMBERS: [&str; 9] = [
 /// The shipped UI artwork banks, in deterministic merge order.  The image
 /// chunks are `0x19000` records inside these `.p3d.rz` members; the table
 /// maps the `__I*` names a movie uses onto the chunk that holds the pixels.
-const UI_BANK_MEMBERS: [&str; 3] = [
+const UI_BANK_MEMBERS: [&str; 4] = [
     r"art\hud\fe_ingame.p3d.rz",
     r"art\hud\fe_permanent.p3d.rz",
     r"art\hud\fe_frontend.p3d.rz",
+    // P1-22: `protogammaimage__I1.dds` (512x256), the VIDEO page preview /
+    // gamma image referenced by `protogammaimage.gfx`, is not in the three
+    // fe_* banks or the shared-alias table; it ships in its own 51 KB bank
+    // beside the movie.
+    r"art\hud\protogammaimage.p3d.rz",
 ];
 const UI_IMAGE_TABLE: &str = r"art\hud\fe_resourcetable.p3d.rz";
 
@@ -1718,6 +1723,44 @@ impl FrontEnd {
         .map_err(|e| format!("{}: {e}", id.member()))?;
         screen.set_atlas(self.atlas.clone());
 
+        // `protovideooption.gfx` `CustomInitialize02` calls
+        // `mcGammaImageAnchor.Load("protogammaimage.gfx")`.  The anchor is
+        // placed by the page (root depth 29, `char#25`) but that character is
+        // never defined in the file — the definition only exists once the
+        // ActionScript runs.  There is no AVM1 yet, so the load is performed
+        // here: the shipped 214 B gradient movie is parsed and its root
+        // timeline cloned under the anchor's character id.
+        if id == PageId::Video {
+            // The ActionScript calls `Load("protogammaimage.gfx")`; that
+            // resolves beside the page, i.e. `art\hud\` in the archive, not
+            // at the archive root.
+            match read(&mut file, r"art\hud\protogammaimage.gfx") {
+                Some(bytes) => match prototype_gfx::Movie::parse(&bytes) {
+                    Ok(gamma) => {
+                        let filled = screen
+                            .movie
+                            .load_into_placement("mcGammaImageAnchor", &gamma);
+                        log::info!(
+                            "front-end page: mcGammaImageAnchor.Load(protogammaimage.gfx) {filled} clip(s) from {} B",
+                            bytes.len()
+                        );
+                        if filled == 0 {
+                            log::warn!(
+                                "front-end page: protovideooption places no mcGammaImageAnchor"
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        log::warn!("front-end page: protogammaimage.gfx parse failed: {e:?}")
+                    }
+                },
+                None => log::warn!(
+                    "front-end page: protogammaimage.gfx missing from {}",
+                    self.art_archive.display()
+                ),
+            }
+        }
+
         let selection = 0usize;
         let settings = PageSettings::load(&self.art_archive);
         match id {
@@ -2453,6 +2496,52 @@ mod tests {
             screen.path_label("mcVideoOverlay.tglAntiAlias.mcOption")
         );
         assert_eq!(fe.page.as_ref().expect("page").settings.anti_alias, 0);
+
+        // P1-22: `CustomInitialize02` loads `protogammaimage.gfx` into the
+        // anchor clip.  The page places `mcGammaImageAnchor` with a character
+        // id no tag defines; after the load that id is a sprite holding the
+        // gradient movie's root timeline, and the gradient's bitmap fill came
+        // along with it.
+        let anchor = screen
+            .movie
+            .frames
+            .iter()
+            .flat_map(|f| f.iter())
+            .find(|o| o.name.as_deref() == Some("mcGammaImageAnchor"))
+            .map(|o| o.character)
+            .expect("protovideooption places the gamma anchor");
+        assert!(anchor != 0, "the anchor names a character");
+        let loaded = screen
+            .movie
+            .sprites
+            .get(&anchor)
+            .expect("mcGammaImageAnchor.Load defined its character");
+        assert_eq!(loaded.frames.len(), 1, "the gradient movie is one frame");
+        let child = loaded.frames[0]
+            .iter()
+            .find(|o| o.character != 0)
+            .expect("the loaded root places its sprite");
+        let inner = screen
+            .movie
+            .sprites
+            .get(&child.character)
+            .expect("the gradient's sprite was cloned too");
+        let shape = inner.frames[0]
+            .iter()
+            .find_map(|o| screen.movie.shapes.get(&o.character))
+            .expect("the gradient's shape was cloned too");
+        let bitmap = shape
+            .fills
+            .iter()
+            .find_map(|f| match &f.style {
+                prototype_gfx::shape::FillKind::Bitmap { bitmap_id, .. } => Some(*bitmap_id),
+                _ => None,
+            })
+            .expect("the gradient is a bitmap fill");
+        assert!(
+            screen.movie.images.contains_key(&bitmap),
+            "image {bitmap} came with the loaded shape"
+        );
 
         // Audio rows use the push order ActionScript uses, not the visual Y
         // order, so `sldMusic` is row 0 and latency is last.

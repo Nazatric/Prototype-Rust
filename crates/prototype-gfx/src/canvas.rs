@@ -361,7 +361,7 @@ fn draw_list(
             .map(String::as_str)
             .or(inherited);
         if let Some(shape) = movie.shapes.get(&obj.character) {
-            for part in tess::shape_mesh(shape) {
+            for part in tess::shape_mesh_with_strokes(shape) {
                 let mut colour = style_colour(&part.style);
                 colour = world_color.apply(colour);
                 if colour[3] == 0 {

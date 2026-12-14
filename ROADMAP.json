@@ -285,7 +285,7 @@
       "id": "P1-15",
       "phase": 1,
       "title": "Menu music + UI navigation SFX",
-      "status": "needs_device_test",
+      "status": "verified",
       "evidence_refs": [
         "SPECS/audio.md",
         "crates/prototype-engine/src/gameplay_sounds.rs (MenuSoundFamily/MenuSound)",
@@ -293,10 +293,13 @@
         "art\\hud\\protooptions.gfx InstallMainMenuNavSounds",
         "art\\hud\\protovideooption.gfx InstallHighTechNavSounds + fe_move/fe_select",
         "audio\\boot_strap.p3d ui_fe_main_* / ui_fe_ht_* clips",
-        "audio\\boot_strap.p3d fe_music -> e02m02_ambient (block 66)"
+        "audio\\boot_strap.p3d fe_music -> e02m02_ambient (block 66)",
+        "device log 1797267060: ui audio: audio focus -> 1; AudioTrack open 48000 Hz x 2 ch; device edge open",
+        "device log: Main Nav/Select/Back + HighTech Select/Back lines with clip frame counts",
+        "device: apk107/prototype-rs-p123.apk on POCO X7 Pro, 118-120 fps"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && cargo test -q -p prototype-android --features winit-app --lib && (device) grep 'ui audio:' prototype-rs.log",
-      "notes": "Frontend bed gain now follows the profile MUSIC slider; the shipped Main/HighTech nav families (ui_fe_main_* / ui_fe_ht_*) are wired to cursor/confirm/back in the main menu, Options, the three option sub-pages and the dev menu (events from the movies' own AVM1). Android output: new framework AudioTrack edge draining the same AudioOut ring (CPAL/Oboe is not buildable in this toolchain), audio focus requested/abandoned, opened on resume and released on suspend. Gates: 175 engine / 170 render / 49 gfx / 179+1 android. Device log must show 'ui audio: AudioTrack open', focus granted and per-event 'ui audio: <family> <event> -> <clip>' lines."
+      "notes": "Verified on device via ADB (p123). The picker-dialog blocker is gone; audio focus granted, AudioTrack opens, menu music + nav/select/back SFX serve named clips. Remaining audio gaps are the patch-object bindings and focus-loss handling, tracked separately."
     },
     {
       "id": "P1-16",
@@ -774,27 +777,35 @@
       "id": "P1-21",
       "phase": 1,
       "title": "Decode the skipped DefineShape4 tags and the video page preview photo",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
-        "crates/prototype-gfx/src/movie.rs Movie::skipped_shapes",
-        "game_data/art.rcf protovideooption.gfx id 3 (85 B) / protolist.gfx id 32 (40 B)",
-        "SPECS/boot_and_menus.md \u00a77"
+        "SPECS/boot_and_menus.md \u00a76.2",
+        "crates/prototype-gfx/src/shape.rs read_line_styles (LINESTYLE2 flag word)",
+        "crates/prototype-gfx/src/tess.rs stroke_mesh / shape_mesh_with_strokes",
+        "tests: every_extracted_ui_movie_parses (0 skipped), a_stroke_only_shape_draws_its_outline",
+        "catalogs/page-video-reveal31.png (15690 tris; the left/right frame rails now draw)",
+        "device catalogs/device-7.png: left/right rails + corner brackets + preview photo on the VIDEO page"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-gfx && cargo run -q -p prototype-android --features winit-app --example subpage_preview -- video <out>",
-      "notes": "Six shipped menu movies carry one DefineShape4 each; the parser skips them. Decoding them restores the video page's preview box art (protovideooption char#8 sprite draws 0 parts today) and lets the skip list shrink."
+      "notes": "Done: tag 83's LINESTYLE2 flag word (16-bit, after the width) was being read as colour bytes; all six shipped DefineShape4 tags now decode (0 skipped) and stroke_mesh draws their outlines. Remaining question for the device pass: whether the retail preview *photo* itself is separate art (P1-22 loads the gamma gradient band).",
+      "status_note": "Device-verified on p123"
     },
     {
       "id": "P1-22",
       "phase": 1,
       "title": "Load the gamma gradient image anchor",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
-        "protovideooption.gfx CustomInitialize02 mcGammaImageAnchor.Load('protogammaimage.gfx')",
-        "game_data/art.rcf protogammaimage.gfx @ 35723264",
-        "SPECS/boot_and_menus.md \u00a76.1"
+        "SPECS/boot_and_menus.md \u00a76.3",
+        "crates/prototype-gfx/src/movie.rs Movie::load_into_placement",
+        "crates/prototype-android/src/frontend.rs open_page (art\\hud\\protogammaimage.gfx)",
+        "tests: a_loaded_movie_fills_the_anchor_clip, the_gamma_anchor_draws_the_loaded_gradient",
+        "device catalogs/device-7.png: the Manhattan preview photo inside the preview box",
+        "device log: ui atlas 590 images; mcGammaImageAnchor.Load 1 clip from 214 B",
+        "art.rcf art\\hud\\protogammaimage.p3d.rz (0xC2CEB6C5), DDS protogammaimage__I1.dds 512x256"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
-      "notes": "Shipped member is a 214 B stub (sprite char#3 -> protogammaimage__I1.dds) and Movie has no cross-movie merge API, so the anchor stays empty and the page's authored band is hidden. Needs a merge/load-at-depth path plus a decision on the stub art."
+      "notes": "Done and device-verified on p123: load_into_placement clones the loaded movie's root under the anchor; the missing piece for the picture was the texture bank art\\hud\\protogammaimage.p3d.rz (4th UI_BANK_MEMBERS entry). The box now shows the shipped Manhattan street photo."
     },
     {
       "id": "P1-23",

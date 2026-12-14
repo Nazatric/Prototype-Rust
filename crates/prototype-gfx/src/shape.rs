@@ -399,6 +399,21 @@ fn read_gradient(r: &mut BitReader<'_>, with_alpha: bool) -> Result<Vec<Gradient
 }
 
 /// Read one line-style array (`GFx_ReadLineStyles`).
+///
+/// `DefineShape4` (tag 83) swaps `LINESTYLE` for the SWF 8 `LINESTYLE2`:
+/// after the width comes a 16-bit flag word (`StartCapStyle` 2,
+/// `JoinStyle` 2, `HasFillFlag` 1, `NoHScaleFlag` 1, `NoVScaleFlag` 1,
+/// `PixelHintingFlag` 1, `Reserved` 5, `NoClose` 1, `EndCapStyle` 2),
+/// then either a nested `FILLSTYLE` (`HasFillFlag` set) or an RGBA
+/// colour.  Reading those two extra bytes as a colour is what made the
+/// stroke-only `DefineShape4` tags in `protovideooption.gfx` and
+/// `protolist.gfx` fail (`BadShape`): every style after the first
+/// started two bytes early.
+///
+/// [EVIDENCE: SWF 19 `LINESTYLE2`; `protovideooption.gfx` tag 83 id 3
+/// (85 B) decodes with five 8-byte styles `0028 | 0000 | 990000ff`,
+/// `0028 | 0140 | 990000ff`, … and `NumFillBits/NumLineBits` = `0x03`
+/// at byte 61; `protolist.gfx` tag 83 id 32 (40 B) the same way]
 pub(crate) fn read_line_styles(r: &mut BitReader<'_>, tag_code: u16) -> Result<Vec<LineStyle>, GfxError> {
     let with_alpha = tag_code >= super::TAG_DEFINE_SHAPE3;
     let n = read_line_style_count(r)?;
@@ -406,7 +421,31 @@ pub(crate) fn read_line_styles(r: &mut BitReader<'_>, tag_code: u16) -> Result<V
     for _ in 0..n {
         r.align();
         let width = r.u16_tag()?;
-        let color = read_colour(r, with_alpha)?;
+        let color = if tag_code == super::TAG_DEFINE_SHAPE4 {
+            // The flag word is a packed bit field, not a `UI16`: read it
+            // in file order (`StartCapStyle` 2, `JoinStyle` 2,
+            // `HasFillFlag` 1, `NoHScaleFlag` 1, `NoVScaleFlag` 1,
+            // `PixelHintingFlag` 1, then `Reserved` 5, `NoClose` 1,
+            // `EndCapStyle` 2).
+            let hi = r.u8_tag()?;
+            let _lo = r.u8_tag()?;
+            let has_fill = hi & 0x08 != 0;
+            if has_fill {
+                // A styled stroke carries a whole FILLSTYLE instead of a
+                // colour.  Solid fills give us the stroke colour; the
+                // gradient/bitmap kinds keep their geometry (the width)
+                // and paint white, which is honest but visible.
+                let mut style = read_fill_styles(r, super::TAG_DEFINE_SHAPE3)?;
+                match style.pop() {
+                    Some(FillKind::Solid(rgba)) => rgba,
+                    _ => [255, 255, 255, 255],
+                }
+            } else {
+                read_colour(r, true)?
+            }
+        } else {
+            read_colour(r, with_alpha)?
+        };
         out.push(LineStyle {
             width_twips: width,
             color,

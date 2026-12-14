@@ -1,46 +1,40 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 110 — P1-15 menu music + UI SFX through an Android `AudioTrack` edge (2026-12-14)
-**Active task:** `P1-15` — device verification (APK built, install confirm blocked)
+**Block:** 110 — P1-21/P1-22 device-verified preview art; P1-15 audio verified (2026-12-14)
+**Active task:** `P1-23` VIDEO nav flash, then `P1-24` AUDIO meter bars (ADB connected, p123 installed)
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
 
-1. `P1-20`: OPTIONS rows open `protovideooption.gfx`, `protoaudiooption.gfx`,
-   `protocontrolleroption.gfx` on demand; nav, highlight, `profile.bin` values,
-   BACK -> OPTIONS -> MAIN MENU. Device-verified on `apk107/prototype-rs-p120.apk`.
-2. `P1-15` code: front-end bed gain follows the profile MUSIC slider; the shipped
-   `ui_fe_main_*` / `ui_fe_ht_*` nav families play on cursor move / confirm /
-   back in the main menu, Options, the three option sub-pages and the dev menu;
-   new `prototype-android::audio_track` drains the SAME `AudioOut` ring through a
-   framework `AudioTrack` (48 kHz stereo, `STREAM_MUSIC`, audio focus requested /
-   abandoned, opened on resume, released on suspend). CPAL/Oboe is not
-   buildable in this toolchain (no oboe crate, no cmake).
-3. Gates green: **175** prototype-engine (2 new P1-15 tests), **170**
-   prototype-render, **49** prototype-gfx, **179 / 1 ignored** prototype-android
-   `winit-app`; `cargo check --target aarch64-linux-android` clean.
+1. `P1-21`: tag 83's `LINESTYLE2` flag word was being read as colour bytes; all
+   six shipped `DefineShape4` tags now decode (`skipped_shapes` empty on all 27
+   movies) and `tess::stroke_mesh` draws their outlines. Device p123 shows the
+   VIDEO page's left/right rails and corner brackets.
+2. `P1-22`: `Movie::load_into_placement` emulates
+   `mcGammaImageAnchor.Load("protogammaimage.gfx")`; the missing texture turned
+   out to live in `art\hud\protogammaimage.p3d.rz` (4th `UI_BANK_MEMBERS`).
+   Device p123 shows the shipped Manhattan street preview photo.
+3. `P1-15` device-verified by ADB: `audio focus -> 1`, AudioTrack open 48 kHz
+   stereo, `Main Nav/Select/Back` + `HighTech Select/Back` named clips logged;
+   118-120 fps. Gates: **52** gfx, **171** render, **179 / 1 ignored** android.
 
 ## Honest crate audit (19)
 
 | crates | status | note |
 |---|---|---|
 | prototype-android, -render, -rcf, -engine, -video, -input, -refl, -common, -math, -pe, -bin, -demo | working | device-verified menu/HUD/dev menu/gamepad; Options + 3 sub-pages wired, no row navigation; scene lacks sky/fog/shadows |
-| prototype-gfx | partial | real GFX/SWF parse + tessellation + label-aware bounds; **no AVM1 interpreter** |
+| prototype-gfx | partial | real GFX/SWF parse + fill/stroke tessellation + label-aware bounds; **no AVM1 interpreter** |
 | prototype-p3d, -stream | partial | geometry/anim/skin + cell scan proven; BC detect/ASTC cache and full Manhattan pending |
-| prototype-audio | partial | banks + mission music cue + menu SFX vocabulary; **Android device edge needs the device test**; `audio\global.p3d` patch bindings undecoded |
+| prototype-audio | partial | banks + mission music cue + menu SFX vocabulary; Android edge implemented, **device test now possible via ADB** |
 | prototype-lua | partial | compiled Lua 5.1 parse; mission execution limited |
 | prototype-save, -boot | partial | profile.bin decoded, 217 keys unresolved; loose-vs-rcf precedence unproven (`P1-07`) |
 
 ## Active gaps / blockers
 
-* **P1-15 device test blocked:** the Package Installer's confirm dialog
-  ("Do you want to update this app?") exposes only `Cancel` to accessibility and
-  injected touches on the `Update` button are swallowed, so
-  `apk107/prototype-rs-p115.apk` is NOT installed yet; one manual tap is needed.
 * No AVM1: page reveals/labels/values are Rust equivalents (`P1-08`).
-* Video preview photo missing (`P1-21`), gamma anchor (`P1-22`); VIDEO page nav
-  flash (`P1-23`) and AUDIO meter bars (`P1-24`) queued from device notes.
+* VIDEO page nav flash (`P1-23`) and AUDIO meter bars (`P1-24`) queued from
+  device notes; then option rows interactive + persisted (`P1-25` idea).
 * Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`); HUD health bar (`P1-14`).
 * Ghidra native decompiler is x86-only here → use `re/tools/x86dis.py`.
 * `cargo fmt --check` 6394 hunks, clippy 20 errors (pre-existing; `P0-05`/`P0-06`).
@@ -48,10 +42,12 @@
 ## Next command
 
 ```sh
-# phone: ZArchiver -> apk107 -> prototype-rs-p115.apk -> Install -> tap Update
-cd /storage/emulated/0/Antigem/rust && grep 'ui audio' /storage/emulated/0/Antigem/prototype-rs.log
+# reproduce P1-23: from OPTIONS, tap VIDEO once (cursor) then again (open)
+# and capture the first ~0.5 s of the page transition, e.g.
+adb shell screenrecord --time-limit 3 /sdcard/p123-video.mp4
+adb pull /sdcard/p123-video.mp4 /storage/emulated/0/Antigem/rust/catalogs/
+grep -E "front-end: 'protovideooption'|page '" /storage/emulated/0/Antigem/prototype-rs.log | tail
 ```
 
-Then walk `MAIN MENU -> OPTIONS -> AUDIO -> BACK -> DEV MENU` and confirm the
-log shows `ui audio: Android device edge open`, `audio focus -> 1` and one
-`ui audio: <family> <event> -> "ui_fe_*"` line per tap; afterwards pick `P1-21`.
+Then P1-23 (nav flash), P1-24 (AUDIO meters), interactive rows + persistence,
+P1-10…P1-13, P1-14, P1-08.

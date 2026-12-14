@@ -64,11 +64,13 @@ pub use bounds::{character_bounds, character_bounds_labeled};
 pub use canvas::{Canvas, Stats};
 pub use images::{AtlasEntry, AtlasImage, ImageAtlas, WHITE_UV};
 pub use movie::{ColorTransform, EditText, ExternalImage, FontFace, Movie, PlacedObject, Sprite};
-pub use tess::{shape_mesh, FillMesh};
+pub use tess::{shape_mesh, shape_mesh_with_strokes, stroke_mesh, FillMesh};
 pub use text::{layout, Align, Paragraph, Run, TextGlyph};
 
 pub use font::{Contour, Font, FontLayout, GlyphInfo, Point, Segment};
-pub use shape::{decode_define_shape, FillKind, LineStyle, Matrix, Shape, ShapeFill, ShapeStroke};
+pub use shape::{
+    decode_define_shape, is_shape_tag, FillKind, LineStyle, Matrix, Shape, ShapeFill, ShapeStroke,
+};
 pub use raster::Bitmap;
 
 /// GFX magic.

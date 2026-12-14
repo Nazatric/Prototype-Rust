@@ -10,7 +10,7 @@
 //! placement matrix.  Curves are flattened to `STEPS` line segments.
 
 use super::font::{Contour, Segment};
-use super::shape::{FillKind, Shape};
+use super::shape::{FillKind, LineStyle, Shape};
 
 /// Line segments per quadratic curve.
 pub const STEPS: usize = 8;
@@ -276,10 +276,11 @@ pub fn triangulate_contours(contours: &[Vec<[f32; 2]>]) -> Vec<[[f32; 2]; 3]> {
     out
 }
 
-/// One fill style's triangles, still in shape space.
+/// One fill or stroke style's triangles, still in shape space.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FillMesh {
-    /// Index into `shape.fills`.
+    /// Index into `shape.fills`, or `shape.fills.len() + n` for the n-th
+    /// stroke ([`stroke_mesh`]); only the fill meshes index the fill array.
     pub fill: usize,
     pub style: FillKind,
     pub triangles: Vec<[[f32; 2]; 3]>,
@@ -320,6 +321,108 @@ pub fn shape_mesh(shape: &Shape) -> Vec<FillMesh> {
             triangles: tris,
         });
     }
+    out
+}
+
+/// Half-thickness of a stroke in twips, never below half a twip (a
+/// zero-width style still marks its edge).
+fn stroke_half_width(style: &LineStyle) -> f32 {
+    (style.width_twips as f32 / 2.0).max(0.5)
+}
+
+/// Whether a contour returns to its start point (its last edge closes the
+/// loop).  `flatten` drops the duplicated closing point, so closure has to
+/// come from the segment list.
+fn contour_closed(c: &Contour) -> bool {
+    let end = c.segments.last().map(|s| match s {
+        Segment::Line { to } => *to,
+        Segment::Quad { to, .. } => *to,
+    });
+    end.map(|to| to.x == c.start.x && to.y == c.start.y)
+        .unwrap_or(false)
+}
+
+/// Emit the quad of one stroke segment between `a` and `b`.
+fn stroke_segment(tris: &mut Vec<[[f32; 2]; 3]>, a: [f32; 2], b: [f32; 2], half: f32) {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let len = (dx * dx + dy * dy).sqrt();
+    if !(len > 1e-3) {
+        return;
+    }
+    let (nx, ny) = (-dy / len * half, dx / len * half);
+    let (an, am) = ([a[0] + nx, a[1] + ny], [a[0] - nx, a[1] - ny]);
+    let (bn, bm) = ([b[0] + nx, b[1] + ny], [b[0] - nx, b[1] - ny]);
+    tris.push([an, bn, am]);
+    tris.push([am, bn, bm]);
+}
+
+/// A small square at a joint, so consecutive segments never leave a notch
+/// at a corner (the shipped strokes are 1–2 px wide, so a square join is
+/// indistinguishable from Scaleform's round/bevel ones at this size).
+fn stroke_joint(tris: &mut Vec<[[f32; 2]; 3]>, v: [f32; 2], half: f32) {
+    let (x0, y0) = (v[0] - half, v[1] - half);
+    let (x1, y1) = (v[0] + half, v[1] + half);
+    let a = [x0, y0];
+    let b = [x1, y0];
+    let c = [x1, y1];
+    let d = [x0, y1];
+    tris.push([a, b, c]);
+    tris.push([a, c, d]);
+}
+
+/// Tessellate a shape's outlines (`DefineShape*` line styles) into solid
+/// triangles.
+///
+/// SWF outlines are *stroked paths*, not filled polygons; until P1-21 the
+/// port only ever drew fills, so every stroke-only shape in the shipped
+/// menus — the six `DefineShape4` tags (`protovideooption.gfx` id 3,
+/// `protolist.gfx` id 32, …) — rendered nothing at all even after the
+/// decoder learned to read it.  Each contour is flattened, expanded to a
+/// quad of its style's width, and each joint gets a square cap.
+///
+/// [EVIDENCE: `protovideooption.gfx` tag 83 id 3 — five 40-twip
+/// `990000ff` stroke styles; `protolist.gfx` tag 83 id 32 — one 20-twip
+/// stroke style; both decode with `parts=0` under the fill-only mesh]
+pub fn stroke_mesh(shape: &Shape) -> Vec<FillMesh> {
+    let mut out = Vec::new();
+    for (i, stroke) in shape.strokes.iter().enumerate() {
+        let half = stroke_half_width(&stroke.style);
+        let mut triangles = Vec::new();
+        for contour in &stroke.contours {
+            let pts = flatten(contour);
+            if pts.len() < 2 {
+                continue;
+            }
+            for w in pts.windows(2) {
+                stroke_segment(&mut triangles, w[0], w[1], half);
+            }
+            if contour_closed(contour) {
+                stroke_segment(&mut triangles, pts[pts.len() - 1], pts[0], half);
+            }
+            for p in &pts {
+                stroke_joint(&mut triangles, *p, half);
+            }
+        }
+        if triangles.is_empty() {
+            continue;
+        }
+        out.push(FillMesh {
+            fill: shape.fills.len() + i,
+            style: FillKind::Solid(stroke.style.color),
+            triangles,
+        });
+    }
+    out
+}
+
+/// Every fill and stroke of a shape, in draw order (fills first, then the
+/// outlines on top — SWF paints a shape's fills before its strokes).
+///
+/// The renderers and `character_bounds` use this; [`shape_mesh`] stays the
+/// fill-only form its area test is written against.
+pub fn shape_mesh_with_strokes(shape: &Shape) -> Vec<FillMesh> {
+    let mut out = shape_mesh(shape);
+    out.extend(stroke_mesh(shape));
     out
 }
 
@@ -369,6 +472,60 @@ mod tests {
         for t in &tris {
             assert!(cross(t[0], t[1], t[2]) > 0.0, "triangle not CCW");
         }
+    }
+
+    #[test]
+    fn a_stroke_only_shape_draws_its_outline() {
+        // `protovideooption.gfx` id 3 is stroke-only: five 40-twip
+        // `990000ff` styles.  Before P1-21 its mesh was empty.
+        let shapes = shapes_of("protovideooption.gfx");
+        let shape = shapes
+            .iter()
+            .find(|s| s.shape_id == 3)
+            .expect("DefineShape4 id 3");
+        assert!(shape.fills.is_empty(), "stroke-only");
+        assert!(shape_mesh(shape).is_empty(), "fills still empty");
+        let strokes = stroke_mesh(shape);
+        assert_eq!(strokes.len(), shape.strokes.len());
+        assert!(strokes.iter().all(|m| !m.triangles.is_empty()));
+        assert!(matches!(strokes[0].style, FillKind::Solid([0x99, 0, 0, 0xff])));
+        // A 2 px band 9 200 twips tall is ~18 500 twips² per rail side.
+        let area: f32 = strokes.iter().map(|m| m.area()).sum();
+        assert!(area > 10_000.0, "stroke area {area}");
+        // The combined mesh is fills + strokes.
+        assert_eq!(
+            shape_mesh_with_strokes(shape).len(),
+            shape_mesh(shape).len() + strokes.len()
+        );
+    }
+
+    #[test]
+    fn a_stroke_segment_is_as_wide_as_its_style() {
+        // A single 400-twip line styled 40 twips wide: 400 × 40 = 16 000.
+        let shape = Shape {
+            tag_code: 83,
+            shape_id: 1,
+            bounds: (0, 0, 400, 0),
+            fills: Vec::new(),
+            strokes: vec![crate::shape::ShapeStroke {
+                style: LineStyle {
+                    width_twips: 40,
+                    color: [10, 20, 30, 255],
+                },
+                contours: vec![Contour {
+                    start: crate::font::Point { x: 0, y: 0 },
+                    segments: vec![Segment::Line {
+                        to: crate::font::Point { x: 400, y: 0 },
+                    }],
+                }],
+            }],
+        };
+        let mesh = stroke_mesh(&shape);
+        assert_eq!(mesh.len(), 1);
+        // Segment quad (400×40) plus the two square joints (40×40 each).
+        let area = mesh[0].area();
+        assert!((area - (16_000.0 + 2.0 * 1_600.0)).abs() < 1.0, "{area}");
+        assert_eq!(mesh[0].fill, 0, "no fills, first stroke index 0");
     }
 
     #[test]

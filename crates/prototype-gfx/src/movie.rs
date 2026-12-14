@@ -267,11 +267,10 @@ pub struct Movie {
     /// are the transition overlay and are never shown.  Measured from the
     /// movie's own `DoAction` tag, not guessed.
     pub stop_frame: Option<usize>,
-    /// Shape tags skipped because their format is newer than the shipped
-    /// Scaleform 2.1 loader understands.  Exactly six of the 27 UI movies
-    /// carry one `DefineShape4` (a stroke-only shape), e.g. `protolist.gfx`
-    /// id 32 / 40 B; `protohud.gfx` and `protomainmenu.gfx` have none.  The
-    /// rest of each movie still parses and draws.
+    /// Shape tags that failed to decode.  Empty on the shipped corpus since
+    /// P1-21 (`DefineShape4`'s `LINESTYLE2` flag word is understood), but the
+    /// mechanism stays: a shape tag from a newer format must drop its
+    /// placements instead of corrupting the display list.
     pub skipped_shapes: Vec<SkippedShape>,
 }
 
@@ -1086,6 +1085,94 @@ impl Movie {
     }
 }
 
+impl Movie {
+    /// Emulate a movie clip's runtime `Load`: put the ROOT display list of
+    /// `loaded` inside the clip the root timeline places under `name`.
+    ///
+    /// `protovideooption.gfx`'s `CustomInitialize02` calls
+    /// `mcGammaImageAnchor.Load("protogammaimage.gfx")`; the anchor is
+    /// placed (root depth 29) but its character is never defined, because
+    /// the definition only exists once the ActionScript runs.  The loader
+    /// replaces the clip's content with the loaded movie's root timeline, so
+    /// this builds a sprite under the anchor's own character id whose frames
+    /// are the loaded movie's root frames, cloning every referenced
+    /// character (and its bitmap fills) into this movie.
+    ///
+    /// Returns how many anchor clips were filled; `0` when no placement has
+    /// that name, which the caller logs (the page then keeps its empty
+    /// anchor rather than inventing art).
+    ///
+    /// [EVIDENCE: `protovideooption.gfx` root frame 0 `d29
+    /// mcGammaImageAnchor char#25` with no `char#25` definition;
+    /// `protogammaimage.gfx` is 214 B: root `d1 - char#3` sprite -> `d1 -
+    /// char#2` shape (bitmap fill `protogammaimage__I1.dds`)]
+    pub fn load_into_placement(&mut self, name: &str, loaded: &Movie) -> usize {
+        let mut ids: Vec<u16> = Vec::new();
+        for frame in &self.frames {
+            for obj in frame {
+                if obj.name.as_deref() == Some(name) && obj.character != 0 {
+                    ids.push(obj.character);
+                }
+            }
+        }
+        ids.sort_unstable();
+        ids.dedup();
+        let mut filled = 0;
+        for id in ids {
+            let mut map = BTreeMap::new();
+            let mut next = 0x8000u16;
+            let mut frames = Vec::with_capacity(loaded.frames.len());
+            for frame in &loaded.frames {
+                let mut out = Vec::with_capacity(frame.len());
+                for obj in frame {
+                    let mut o = obj.clone();
+                    if o.character != 0 {
+                        let child = match map.get(&o.character) {
+                            Some(id) => Some(*id),
+                            None => {
+                                while self.shapes.contains_key(&next)
+                                    || self.sprites.contains_key(&next)
+                                    || self.texts.contains_key(&next)
+                                    || self.images.contains_key(&next)
+                                {
+                                    next = next.wrapping_add(1);
+                                }
+                                let fresh = next;
+                                next = next.wrapping_add(1);
+                                map.insert(o.character, fresh);
+                                if clone_character(loaded, self, o.character, fresh, &mut map, &mut next) {
+                                    Some(fresh)
+                                } else {
+                                    map.remove(&o.character);
+                                    next = fresh;
+                                    None
+                                }
+                            }
+                        };
+                        o.character = child.unwrap_or(0);
+                    }
+                    out.push(o);
+                }
+                frames.push(out);
+            }
+            if frames.is_empty() {
+                continue;
+            }
+            self.sprites.insert(
+                id,
+                Sprite {
+                    id,
+                    frame_count: frames.len() as u16,
+                    frames,
+                    stop: None,
+                },
+            );
+            filled += 1;
+        }
+        filled
+    }
+}
+
 /// Deep-copy one character from `src` into `dst` under `dst_id`.
 ///
 /// Returns false when the source character is not in `src`'s dictionaries at
@@ -1240,6 +1327,58 @@ mod tests {
             env!("CARGO_MANIFEST_DIR")
         );
         std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+    }
+
+    /// P1-22: `mcGammaImageAnchor.Load("protogammaimage.gfx")` — the anchor
+    /// placement exists with an undefined character; loading the 214 B
+    /// gradient movie must define it (sprite -> shape -> bitmap image).
+    #[test]
+    fn a_loaded_movie_fills_the_anchor_clip() {
+        let mut page = Movie::parse(&fixture("protovideooption.gfx")).expect("page");
+        let anchor = page
+            .frames
+            .iter()
+            .flat_map(|f| f.iter())
+            .find(|o| o.name.as_deref() == Some("mcGammaImageAnchor"))
+            .expect("the page places the anchor")
+            .character;
+        assert!(anchor != 0, "the anchor names a character id");
+        assert!(!page.sprites.contains_key(&anchor), "undefined until Load()");
+
+        let loaded = Movie::parse(&fixture("protogammaimage.gfx")).expect("gamma movie");
+        assert_eq!(page.load_into_placement("mcGammaImageAnchor", &loaded), 1);
+
+        let sprite = page.sprites.get(&anchor).expect("anchor defined");
+        assert_eq!(sprite.frames.len(), 1, "the gradient movie has one frame");
+        let child = sprite.frames[0]
+            .iter()
+            .find(|o| o.character != 0)
+            .expect("the loaded root places its sprite");
+        assert!(page.sprites.contains_key(&child.character), "child cloned");
+        // The bitmap fill's image came along (the gradient band's pixels).
+        let shape = page
+            .shapes
+            .values()
+            .find(|s| {
+                s.fills
+                    .iter()
+                    .any(|f| matches!(f.style, FillKind::Bitmap { .. }))
+            })
+            .expect("a bitmap-filled shape was cloned");
+        let bitmap = shape
+            .fills
+            .iter()
+            .find_map(|f| match &f.style {
+                FillKind::Bitmap { bitmap_id, .. } => Some(*bitmap_id),
+                _ => None,
+            })
+            .unwrap();
+        assert!(
+            page.images.contains_key(&bitmap),
+            "image {bitmap} cloned with the shape"
+        );
+        // A second anchor name that does not exist is a clean no-op.
+        assert_eq!(page.load_into_placement("nope", &loaded), 0);
     }
 
     #[test]
@@ -1644,39 +1783,53 @@ mod tests {
                 "{} show-frame count",
                 path.display()
             );
-            skipped += m.skipped_shapes.len();
-            if path.ends_with("protolist.gfx") {
-                assert_eq!(
-                    m.skipped_shapes,
-                    vec![SkippedShape {
-                        tag_code: 83,
-                        id: 32,
-                        len: 40
-                    }]
-                );
-            } else {
-                let file = path.file_name().unwrap().to_string_lossy().into_owned();
-                let want: &[(u16, u16, usize)] = match file.as_str() {
-                    "protolist.gfx" => &[(83, 32, 40)],
-                    "protocontrolleroptionkeyboard.gfx" => &[(83, 3, 39)],
-                    "protocontrolleroptiongamepad.gfx" => &[(83, 3, 85)],
-                    "protosaveload.gfx" => &[(83, 7, 39)],
-                    "protoselectdifficulty.gfx" => &[(83, 7, 39)],
-                    "protovideooption.gfx" => &[(83, 3, 85)],
-                    _ => &[],
-                };
-                let got: Vec<(u16, u16, usize)> = m
-                    .skipped_shapes
+            let file = path.file_name().unwrap().to_string_lossy().into_owned();
+            // P1-21: the six stroke-only `DefineShape4` tags (tag 83) that
+            // used to be skipped decode now, with real stroke geometry.
+            // `LINESTYLE2`'s flag word was being read as colour bytes.
+            let want_shape4: &[u16] = match file.as_str() {
+                "protolist.gfx" => &[32],
+                "protocontrolleroptionkeyboard.gfx" => &[3],
+                "protocontrolleroptiongamepad.gfx" => &[3],
+                "protosaveload.gfx" => &[7],
+                "protoselectdifficulty.gfx" => &[7],
+                "protovideooption.gfx" => &[3],
+                _ => &[],
+            };
+            for id in want_shape4 {
+                let shape = m
+                    .shapes
+                    .get(id)
+                    .unwrap_or_else(|| panic!("{}: DefineShape4 id {id} missing", path.display()));
+                assert_eq!(shape.tag_code, 83, "{}", path.display());
+                assert!(!shape.strokes.is_empty(), "{}: hollow shape", path.display());
+                let contours: usize = shape
+                    .strokes
                     .iter()
-                    .map(|s| (s.tag_code, s.id, s.len))
-                    .collect();
-                assert_eq!(got, want, "{}", path.display());
+                    .map(|s| s.contours.len())
+                    .sum();
+                assert!(contours >= 1, "{}: no stroke contours", path.display());
+                // The video page's frame is five 2 px dark-red stroke
+                // styles (`0028` width, `990000ff`) — the preview art that
+                // was missing while tag 83 failed.
+                if file == "protovideooption.gfx" {
+                    assert_eq!(shape.fills.len(), 0, "stroke-only shape");
+                    assert_eq!(shape.strokes[0].style.color, [0x99, 0x00, 0x00, 0xff]);
+                    assert_eq!(shape.strokes[0].style.width_twips, 40);
+                    // A tall, thin vertical band (56 × 9 252 twips): the
+                    // page's left rail, not a full-bleed backdrop.
+                    let (w, h) = (
+                        shape.bounds.2 - shape.bounds.0,
+                        shape.bounds.3 - shape.bounds.1,
+                    );
+                    assert!(w > 0 && h > 5000 && h > w * 50, "band {w}×{h}");
+                }
             }
+            skipped += m.skipped_shapes.len();
             n += 1;
         }
         assert!(n >= 26, "only {n} movies in the fixtures dir");
-        // Exactly six unsupported `DefineShape4` tags across the 27 movies
-        // (one each in six menus, none in the HUD or main menu).
-        assert_eq!(skipped, 6);
+        // P1-21: every shipped movie now decodes every shape tag it owns.
+        assert_eq!(skipped, 0, "no shipped UI shape tag is skipped any more");
     }
 }

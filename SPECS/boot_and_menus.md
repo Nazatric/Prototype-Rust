@@ -175,12 +175,12 @@ empty, AS-exact), mouse sensitivity (`SLOW - 8`), keyboard-mapping button.
 PS3/Xenon-only rows (`tglTHX`, `tglSpeaker`, `tglBuffer`, `tglMixType`,
 `tglRumble`, `btnControllerMap`) and the engine-built `mcList` stay hidden.
 
-`mcGammaImageAnchor.Load("protogammaimage.gfx")` is not evaluated (the member
-is a 214 B stub and `Movie` has no cross-movie merge), so the page root's own
-gradient band (depth 13 → `protovideooption__IA.dds`) is hidden: it is authored
-for the ActionScript row layout (`ProtoList.Initialize`, 32 px pitch,
-`mVCenterAlign`) that the port does not emulate, and lands on the ANTI-ALIAS
-row.
+`mcGammaImageAnchor.Load("protogammaimage.gfx")` is emulated by
+`Movie::load_into_placement` (§6.3), so the anchor clip now holds the shipped
+gradient.  The page root's *other* authored band (depth 13 →
+`protovideooption__IA.dds`) stays hidden: it is authored for the ActionScript
+row layout (`ProtoList.Initialize`, 32 px pitch, `mVCenterAlign`) that the port
+does not emulate, and lands on the ANTI-ALIAS row.
 
 `Movie::link_with` clones imported characters; a placement whose character the
 parser skipped (`DefineShape4`, see `Movie::skipped_shapes`) is now dropped
@@ -203,6 +203,71 @@ brackets, focused-row red bar]
 subpage_preview -- <page> <outdir>` — video 15456 tris/19 texts, audio
 12792/15, controller 21588/25 at 1280×720]
 
+### 6.2 `DefineShape4` and stroked art (P1-21)
+
+Six of the shipped menu movies carry one `DefineShape4` (tag 83) each:
+`protovideooption` id 3 (85 B), `protocontrolleroptiongamepad` id 3 (85 B),
+`protocontrolleroptionkeyboard` id 3 (39 B), `protosaveload` id 7 (39 B),
+`protoselectdifficulty` id 7 (39 B), `protolist` id 32 (40 B).  All six failed
+`decode_define_shape` (`BadShape`), so `Movie::skipped_shapes` held them and
+their placements drew nothing; e.g. the video page's left/right frame rails
+(the tall thin band in the preview box) were absent.
+
+Root cause: tag 83 replaces `LINESTYLE` with SWF 8's `LINESTYLE2`.  After the
+16-bit width comes a **16-bit flag word** (`StartCapStyle` 2, `JoinStyle` 2,
+`HasFillFlag` 1, `NoHScaleFlag` 1, `NoVScaleFlag` 1, `PixelHintingFlag` 1,
+`Reserved` 5, `NoClose` 1, `EndCapStyle` 2), then either a nested `FILLSTYLE`
+(if `HasFillFlag`) or an RGBA colour.  The port read those two flag bytes as
+the colour, so every following style started two bytes early.
+
+Second half of the fix: SWF outlines are *stroked paths*.  `tess::stroke_mesh`
+flattens each contour, expands it to a quad as wide as the style, and caps each
+joint, and `shape_mesh_with_strokes` concatenates fills + strokes for the
+renderer and `character_bounds`.  The six decoded tags produce five 40-twip
+`990000ff` rail styles on the video page and one 20-twip style in `protolist`,
+all visible in the frame census (`char#3 parts=3` on both video-page rails).
+
+[EVIDENCE: `protovideooption.gfx` @0x379c tag 83 id 3, 85 B — payload
+`01 00 05` (scaling strokes, 0 fills, 5 lines) then five
+`0028 | 0000 | 990000ff` styles; `protolist.gfx` @0x2d4 tag 83 id 32, 40 B —
+`01 00 01` then `0014 | 0000 | 990000ff`]
+[EVIDENCE: tests `every_extracted_ui_movie_parses` (all 27 movies, 0 skipped
+shapes), `a_stroke_only_shape_draws_its_outline`,
+`a_stroke_segment_is_as_wide_as_its_style`,
+`the_gamma_anchor_draws_the_loaded_gradient`]
+
+### 6.3 Gamma image anchor (P1-22)
+
+`CustomInitialize02` calls
+`mcGammaImageAnchor.Load("protogammaimage.gfx")`.  The placement exists (root
+depth 29, character 25) but no tag defines character 25 — the clip is empty
+until the ActionScript runs.  `Movie::load_into_placement(name, loaded)` clones
+the loaded movie's root timeline under the anchor's own character id, deep
+copying every referenced character (sprites, shapes, bitmap images) and
+remapping bitmap ids so the clone cannot alias a `link_imports` copy.
+
+The archive path is `art\hud\protogammaimage.gfx` (214 B): root `d1 - char#3`
+sprite → `d1 - char#2` shape with a bitmap fill
+(`protogammaimage__I1.dds`, 512×256), one 1280×720 band.  `Load("x.gfx")`
+resolves beside the page, not at the archive root.  The texture is **not** in
+the three `fe_*` banks or the 317-entry shared-image table; it ships in
+`art\hud\protogammaimage.p3d.rz` (hash 0xC2CEB6C5, 51,800 B compressed /
+65,947 B decompressed, DDS `protogammaimage__I1.dds` 65,664 B), now the 4th
+`UI_BANK_MEMBERS` entry so the UI atlas carries it.  Without that bank the
+anchor drew the atlas's flat grey placeholder.
+
+[EVIDENCE: `protovideooption.gfx` root frame 0 `d29 mcGammaImageAnchor
+char#25`, no `char#25` definition; `art.rcf` hash for
+`art\hud\protogammaimage.gfx` 0x2F4D9349, offset 35723264, 214 B;
+`art\hud\protogammaimage.p3d.rz` 0xC2CEB6C5, offset 35725312, 51800 B]
+[EVIDENCE: device log `mcGammaImageAnchor.Load(protogammaimage.gfx) 1
+clip(s) from 214 B`, `19 of 19 external images resolved from the UI atlas`;
+first device run showed the flat grey placeholder (texture bank missing),
+fixed by the 4th `UI_BANK_MEMBERS` entry]
+[EVIDENCE: tests `a_loaded_movie_fills_the_anchor_clip` (prototype-gfx),
+`the_option_sub_pages_load_with_the_profile_values` (real art.rcf) and
+`the_gamma_anchor_draws_the_loaded_gradient` (triangles grow, +214)]
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
@@ -220,12 +285,10 @@ subpage_preview -- <page> <outdir>` — video 15456 tris/19 texts, audio
   (§6.1). Extras/SaveLoad/Credits/Difficulty movies exist but are not opened
   yet (`P1-10`…`P1-12`), and `mcHint2`/`mcHint3` (DEFAULTS/APPLY) are painted
   but inert.
-* **Retail VIDEO page preview photo is missing:** the page-root sprite's
-  shape (`protovideooption.gfx` char#8) decodes with `parts=0`, and the
-  `DefineShape4` tags (`protovideooption` id 3, 85 B; `protolist` id 32,
-  40 B) still fail `decode_define_shape`. Tracked as `P1-21`.
-* **Gamma image anchor not loaded** (`protogammaimage.gfx` is a 214 B stub);
-  the gamma value is shown only by the slider's lit meters. Tracked as `P1-22`.
+* **VIDEO preview photo + frame rails are device-verified** (p123): the box
+  shows the shipped Manhattan street photo and the left/right rails (§6.2,
+  §6.3).  Device screenshots `catalogs/device-7.png`, log
+  `mcGammaImageAnchor.Load(protogammaimage.gfx) 1 clip(s)`.
 * `%0:BUTTON02` / `%0:BUTTON01` symbol substitution in hint strings is not
   implemented; hints show plain `BACK` / `CONFIRM` text.
 * **Continue / Quit / SaveLoad are unimplemented behaviours.**

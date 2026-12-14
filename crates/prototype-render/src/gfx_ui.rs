@@ -896,11 +896,11 @@ fn draw_list(
                     obj.depth,
                     obj.name.as_deref().unwrap_or("-"),
                     obj.character,
-                    tess::shape_mesh(shape).len(),
+                    tess::shape_mesh_with_strokes(shape).len(),
                     b.map(|b| [b[0].round(), b[1].round(), b[2].round(), b[3].round()])
                 );
             }
-            for part in tess::shape_mesh(shape) {
+            for part in tess::shape_mesh_with_strokes(shape) {
                 // Bitmap fills sample the shipped artwork; the fill matrix
                 // maps bitmap pixels -> shape twips and its inverse gives
                 // each vertex's texel.  The fill is modulated by the
@@ -1604,6 +1604,32 @@ mod tests {
         assert!(
             after < before,
             "hiding the preview box changed nothing ({before} -> {after})"
+        );
+    }
+
+    /// P1-22: `protovideooption.gfx`'s `CustomInitialize02` loads
+    /// `protogammaimage.gfx` into the placed-but-undefined
+    /// `mcGammaImageAnchor`.  The 214 B movie is one bitmap-filled 1280x720
+    /// band; once the loader puts it in the anchor clip the page must draw it.
+    #[test]
+    fn the_gamma_anchor_draws_the_loaded_gradient() {
+        let mut screen = load("protovideooption");
+        let before = screen.frame(2, 1280.0, 720.0);
+        let data = std::fs::read(fixtures().join("protogammaimage.gfx")).unwrap();
+        let gamma = prototype_gfx::Movie::parse(&data).expect("gamma movie");
+        assert_eq!(
+            screen
+                .movie
+                .load_into_placement("mcGammaImageAnchor", &gamma),
+            1,
+            "the page places one named anchor"
+        );
+        let after = screen.frame(2, 1280.0, 720.0);
+        assert!(
+            after.triangles > before.triangles,
+            "loading the gradient changed nothing ({} -> {})",
+            before.triangles,
+            after.triangles
         );
     }
 }

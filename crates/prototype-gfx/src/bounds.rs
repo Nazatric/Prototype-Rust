@@ -58,7 +58,7 @@ fn character_bounds_with(
     };
     let px = |tx: i32, ty: i32| (tx as f32 / 20.0, ty as f32 / 20.0);
     if let Some(shape) = movie.shapes.get(&character) {
-        for part in tess::shape_mesh(shape) {
+        for part in tess::shape_mesh_with_strokes(shape) {
             for tri in &part.triangles {
                 for p in tri {
                     let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
