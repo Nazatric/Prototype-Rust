@@ -291,6 +291,11 @@ frame already shows the settled nav.  `app::enter_page` calls it right after
 inspected (`REVEAL=n`).  Covered by
 `entering_a_page_holds_the_settled_nav_instead_of_the_intro_blink` (asserts the
 intro really differs first, then that frame 0 == frame 31 once entered).
+**Device-verified** on `apk107/prototype-rs-p124.apk`: the screenshot taken
+inside the first second after the double tap shows VIDEO/AUDIO/CONTROLS already
+settled, with `[VIDEO]` bracketed and the preview photo drawn
+(`catalogs/device-video-page-p124` capture); the log shows one page conversion
+per entry (`page 'protovideooption' -> screen=Page`).
 
 ### 6.5 Slider meter bars (P1-24)
 
@@ -315,6 +320,12 @@ pixel, which is how the dev-menu red bar is already drawn.  No other shape
 references that bitmap (`refs_probe`: shape 30 ← sprite 31 ← sprite 34 only),
 so nothing else is recoloured.  Covered by
 `the_audio_slider_meters_are_baked_so_their_add_tint_shows`.
+
+**Device-verified** on p124 (`catalogs/device-audio-page.png`): SOUND FX,
+MUSIC and DIALOGUE each show ten red ticks with the selected tick in the
+`(255,204,153)` highlight, and the log reports
+`1 slider meter bar fill(s) baked to white for the add tint` on entry to both
+the VIDEO and AUDIO pages.
 
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 

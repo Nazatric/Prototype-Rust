@@ -1,8 +1,8 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 111 — P1-23 nav INTRO skipped; P1-24 slider meter bars baked (2026-12-14)
-**Active task:** device-verify `P1-23`/`P1-24` on `apk107/prototype-rs-p124.apk`, then interactive option rows + persistence
+**Block:** 111 — P1-23/P1-24 device-verified on p124 (2026-12-14)
+**Active task:** make option rows interactive (sliders/toggles/DEFAULTS/APPLY) with our own persisted sidecar
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 
 ## Last 3 verified wins
@@ -20,10 +20,10 @@
    118-120 fps.
 4. `P1-23`: `mcOptionButtons` frames 1..30 blink the nav rows; frames 0 and 31
    are identical. `page_skip_intro` holds the settled frame from the first
-   converted frame (`enter_page` calls it).
+   converted frame (`enter_page` calls it). Device p124: no flash.
 5. `P1-24`: the `protoslider` meter bar is a flat **black** `protolist__I1D.dds`
-   fill whose lit colours come from the placement's `mul=0 + add`; the fill is
-   now baked white in the page movie so the add is the pixel (off/on/highlight).
+   fill whose lit colours come from `mul=0 + add`; baked white so the add is the
+   pixel. Device p124: AUDIO meters red with the amber highlight tick.
 6. Gates at this commit: **52** gfx, **171** render, **181 / 1 ignored**
    android `winit-app`.
 
@@ -41,7 +41,7 @@
 ## Active gaps / blockers
 
 * No AVM1: page reveals/labels/values are Rust equivalents (`P1-08`).
-* Option must be **interactive**: rows navigate, sliders change, DEFAULTS/APPLY persist to `Saves/profile.bin`.
+* Option rows are display-only: sliders/toggles/DEFAULTS/APPLY do nothing yet (next task).
 * Extras/Difficulty/Credits/SaveLoad pending (`P1-10`…`P1-12`); HUD health bar (`P1-14`).
 * Ghidra native decompiler is x86-only here → use `re/tools/x86dis.py`.
 * `cargo fmt --check` 6394 hunks, clippy 20 errors (pre-existing; `P0-05`/`P0-06`).
