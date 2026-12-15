@@ -12,8 +12,8 @@
   "baselines": {
     "android_lib": "188 passed / 1 ignored",
     "gfx_lib": "52 passed",
-    "render_lib": "173 passed",
-    "apk": "apk107/prototype-rs-p125.apk (P1-25, device-verified)"
+    "render_lib": "173 passed (default); 192 passed with --features render-wgpu",
+    "apk": "apk107/prototype-rs-p126.apk (P1-26, device-verified)"
   },
   "tasks": [
     {
@@ -860,16 +860,18 @@
       "id": "P1-26",
       "phase": 1,
       "title": "Option sub-page visuals: upright DDS bitmaps, full CXFORM (mul+bias) shader, retail row layout (pitch 32, 5-slot window), VIDEO opens on RESOLUTION",
-      "status": "needs_device_test",
+      "status": "verified",
       "evidence_refs": [
         "SPECS/boot_and_menus.md \u00a76.7",
         "art.rcf art\\hud\\protogammaimage.p3d.rz 512x256 DDS decodes bottom-up",
         "art\\hud\\protolist__I17.dds 16x8 DXT5: alpha channel is the chevron mask",
         "protovideooption.gfx root sprite #9 mcVideoOverlay children sldGamma/tglResolution..tglGraphicQuality",
-        "retail video option menu.jpg / audio menu.jpg: band r=80, row pitch 32 stage, VIDEO selection 1 (RESOLUTION)"
+        "retail video option menu.jpg / audio menu.jpg: band r=80, row pitch 32 stage, VIDEO selection 1 (RESOLUTION)",
+        "device log: surface format: Rgba8Unorm (offered [Rgba8UnormSrgb, Rgba8Unorm, Rgba16Float])",
+        "device screenshots catalogs/device-p126-video.png and device-p126-audio.png (upright photo, dark red band r~72-79, red chevrons, meters, rows RESOLUTION..GRAPHIC QUALITY / MUSIC..LATENCY)"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Decode-time vertical flip of UI bank DDS rows; HudVertex 48 B with bias, HUD_WGSL texel*color+bias; flat-tint dedupe drops the duplicate focus-band pass; OPTION_ROW_PITCH=32 with 5-row window scroll=min(focus,n-5); PageId::initial_selection -> VIDEO 1. Previews catalogs/p126/*.png match retail (band r=79 vs 80). Device verification pending on apk107/prototype-rs-p126.apk."
+      "notes": "Decode-time vertical flip of UI bank DDS rows; HudVertex 48 B with bias, HUD_WGSL texel*color+bias; flat-tint dedupe drops the duplicate focus-band pass; OPTION_ROW_PITCH=32 with 5-row window scroll=min(focus,n-5); PageId::initial_selection -> VIDEO 1. Previews catalogs/p126/*.png match retail (band r=79 vs 80). Device verification pending on apk107/prototype-rs-p126.apk. Device-verified on apk107/prototype-rs-p126.apk: choose_surface_format prefers non-sRGB Rgba8Unorm, fixing double-gamma (photo 134->61 vs retail 58; band 139->72-79 vs retail 80-90)."
     }
   ]
 }

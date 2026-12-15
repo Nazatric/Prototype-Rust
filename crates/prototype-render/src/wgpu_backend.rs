@@ -635,6 +635,28 @@ pub fn create_render_pipeline_from_modules(
     })
 }
 
+/// Pick the swapchain format the same way the PC D3D9 game rendered:
+/// **gamma-space (non-sRGB) UNORM**.  Every shipped texture and UI bitmap
+/// holds sRGB-encoded bytes and the shaders (HUD, video quad, world) pass
+/// them through unchanged; on an `*Srgb` target the hardware would treat
+/// those bytes as linear, double-encode them (the gamma preview photo reads
+/// ~134 where retail reads ~58) and blend the translucent Flash bands in
+/// linear space (band ≈139 where retail is ≈90).  Prefer `Bgra8Unorm`
+/// (matching the Windows/Android swapchain layout), then `Rgba8Unorm`, then
+/// any other non-sRGB offer, falling back to the first format.
+pub fn choose_surface_format(formats: &[wgpu::TextureFormat]) -> Option<wgpu::TextureFormat> {
+    for want in [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm] {
+        if formats.contains(&want) {
+            return Some(want);
+        }
+    }
+    formats
+        .iter()
+        .copied()
+        .find(|f| !f.is_srgb())
+        .or_else(|| formats.first().copied())
+}
+
 /// A minimal real renderer: device + queue + configured surface, ready to
 /// create pipelines and present frames.
 ///
@@ -696,11 +718,9 @@ impl Renderer {
             .await?;
 
         let caps = surface.get_capabilities(&adapter);
-        let format = caps
-            .formats
-            .first()
-            .copied()
+        let format = choose_surface_format(&caps.formats)
             .ok_or_else(|| WgpuError::SurfaceCreation("no surface formats".into()))?;
+        log::info!("surface format: {:?} (offered {:?})", format, caps.formats);
         let config = wgpu::SurfaceConfiguration {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
             format,
@@ -2763,6 +2783,25 @@ pub fn debug_sampler_descriptor() -> wgpu::SamplerDescriptor<'static> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn surface_format_prefers_gamma_space_unorm_over_srgb() {
+        use wgpu::TextureFormat as F;
+        assert_eq!(
+            super::choose_surface_format(&[F::Bgra8UnormSrgb, F::Bgra8Unorm, F::Rgba8Unorm]),
+            Some(F::Bgra8Unorm)
+        );
+        assert_eq!(
+            super::choose_surface_format(&[F::Rgba8UnormSrgb, F::Rgba8Unorm]),
+            Some(F::Rgba8Unorm)
+        );
+        assert_eq!(
+            super::choose_surface_format(&[F::Bgra8UnormSrgb, F::Rgba8UnormSrgb, F::Rgba16Float]),
+            Some(F::Rgba16Float)
+        );
+        assert_eq!(super::choose_surface_format(&[F::Bgra8UnormSrgb]), Some(F::Bgra8UnormSrgb));
+        assert_eq!(super::choose_surface_format(&[]), None);
+    }
+
 
     // -- REAL mesh packing (block 16, device-free) ------------------------
 

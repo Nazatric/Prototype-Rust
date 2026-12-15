@@ -505,3 +505,21 @@ upright, VIDEO rows RESOLUTION…GRAPHIC QUALITY on slots 0…4 at 420.8 + 32·i
 * The frame border with corner dots in the reference screenshots is in none of
   the inspected movies (`protomainmenu`, `stdframe.gfx`, ambient) and was
   deliberately not invented.
+
+**4. Device swapchain must be gamma-space (`Rgba8Unorm`), not sRGB.**
+Mali offered `[Rgba8UnormSrgb, Rgba8Unorm, Rgba16Float]`; taking
+`formats.first()` selected the sRGB target, so every shipped sRGB-encoded
+byte was treated as linear and encoded a second time (gamma preview photo
+read r=134 where retail reads r=58; the red band read r=139 where retail
+reads r=90) and Flash alpha blends ran in linear space.  `choose_surface_format`
+now prefers `Bgra8Unorm` / `Rgba8Unorm` (the D3D9 gamma-space model the
+shaders and CPU canvas already assume), logging `surface format: Rgba8Unorm`.
+[EVIDENCE: device log `surface format: Rgba8Unorm (offered [Rgba8UnormSrgb,
+Rgba8Unorm, Rgba16Float])`; device screenshots
+`catalogs/device-p126-video.png` / `device-p126-audio.png`: photo r=61 vs
+retail 58, gamma strip 73 vs 70, band r≈72–79 vs preview 79 / retail 80–90,
+rows RESOLUTION…GRAPHIC QUALITY / MUSIC…LATENCY at the retail slots, upright
+photo, red chevrons and meters; test
+`surface_format_prefers_gamma_space_unorm_over_srgb` (also observed on
+device: boot log `18 APPLY override(s)` from `ui_options.cfg`, confirming the
+P1-25 sidecar reload path)]
