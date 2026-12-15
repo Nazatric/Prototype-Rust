@@ -383,7 +383,11 @@ fn draw_list(
                     _ => None,
                 };
                 if let Some((name, inv)) = texture {
-                    let tint = world_color.apply([255, 255, 255, 255]);
+                    // The full CXFORM, not just the multiplier: GFx is
+                    // `texel * mul / 256 + add`, and Flash's "Tint 100%"
+                    // (mul 0, colour in add) is everywhere in the shipped
+                    // menus.  Folding the transform into one tint byte would
+                    // turn those bands black.
                     stats.textured += 1;
                     for tri in &part.triangles {
                         let mut t = [[0.0f32; 2]; 3];
@@ -405,7 +409,7 @@ fn draw_list(
                                 let v = l0 * uv[0][1] + l1 * uv[1][1] + l2 * uv[2][1];
                                 let texel =
                                     atlas.sample(&name, u, v).unwrap_or(BITMAP_PLACEHOLDER);
-                                modulate(texel, tint)
+                                modulate_bias(texel, &world_color)
                             });
                             stats.triangles += 1;
                         }
@@ -509,15 +513,24 @@ fn barycentric(t: [[f32; 2]; 3], x: f32, y: f32) -> (f32, f32, f32) {
     (l0, l1, 1.0 - l0 - l1)
 }
 
-/// Straight-alpha modulate: `out = texel * tint / 255`.
-fn modulate(texel: [u8; 4], tint: [u8; 4]) -> [u8; 4] {
-    [
-        (texel[0] as u32 * tint[0] as u32 / 255) as u8,
-        (texel[1] as u32 * tint[1] as u32 / 255) as u8,
-        (texel[2] as u32 * tint[2] as u32 / 255) as u8,
-        (texel[3] as u32 * tint[3] as u32 / 255) as u8,
-    ]
+/// The GFx colour transform applied per texel:
+/// `out = texel * mul / 256 + add`.
+///
+/// Dropping the `add` term is not harmless: Flash's "Tint 100%" is
+/// `mul = 0` with the colour in `add`, so a modulate-only path draws the
+/// shipped red highlight bands (4x4 black bitmaps + a red bias) black.
+///
+/// [EVIDENCE: `protolist.gfx` `protoslider` frame 1, depth 1 on
+/// `protolist__I11.dds` → `storage__I6.dds` (4x4 black), `mul=[0,0,0]
+/// add=[200,0,0]`; retail `audio menu.jpg` MUSIC row is a red band]
+fn modulate_bias(texel: [u8; 4], bias: &ColorTransform) -> [u8; 4] {
+    let f = |i: usize| -> u8 {
+        let v = (texel[i] as i32 * bias.mul[i] as i32) / 256 + bias.add[i] as i32;
+        v.clamp(0, 255) as u8
+    };
+    [f(0), f(1), f(2), f(3)]
 }
+
 
 /// Number of coloured pixels, for proofs.
 pub fn covered_pixels(canvas: &Canvas, background: [u8; 3]) -> usize {

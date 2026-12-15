@@ -190,12 +190,42 @@ fn push_quad(
     let b = to_ndc(x1, y0, w, h);
     let c = to_ndc(x1, y1, w, h);
     let d = to_ndc(x0, y1, w, h);
-    out.push(HudVertex { pos: a, color, uv: prototype_gfx::WHITE_UV });
-    out.push(HudVertex { pos: b, color, uv: prototype_gfx::WHITE_UV });
-    out.push(HudVertex { pos: c, color, uv: prototype_gfx::WHITE_UV });
-    out.push(HudVertex { pos: a, color, uv: prototype_gfx::WHITE_UV });
-    out.push(HudVertex { pos: c, color, uv: prototype_gfx::WHITE_UV });
-    out.push(HudVertex { pos: d, color, uv: prototype_gfx::WHITE_UV });
+    out.push(HudVertex {
+        pos: a,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
+    out.push(HudVertex {
+        pos: b,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
+    out.push(HudVertex {
+        pos: c,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
+    out.push(HudVertex {
+        pos: a,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
+    out.push(HudVertex {
+        pos: c,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
+    out.push(HudVertex {
+        pos: d,
+        color,
+        bias: [0.0; 4],
+        uv: prototype_gfx::WHITE_UV,
+    });
 }
 
 fn push_frame(

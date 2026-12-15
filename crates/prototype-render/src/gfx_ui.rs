@@ -100,6 +100,16 @@ pub struct GfxScreen {
     /// `Initialize` hides the last one, and a bare-name hide would take the
     /// 11th tick off the audio sliders too.
     hidden_paths: HashMap<String, ()>,
+    /// Whole-placement translation addressed by dotted path, in stage
+    /// pixels.  The option pages build their row list at runtime
+    /// (`protolist.Initialize` lays the rows out at its own 32 px pitch in
+    /// `mOptions` order), so the shipped movies' authored row stack is only
+    /// a template; this is how the port puts a row where the list would.
+    path_offsets: HashMap<String, (f32, f32)>,
+    /// Forced alpha addressed by dotted path.  The option list shows a
+    /// five-row window of its six options, so the row that scrolled out is
+    /// faded out rather than removed.
+    path_alpha: HashMap<String, u8>,
     /// Extra placements ActionScript would create at runtime (`attachMovie`
     /// rows, the expanded list's arrows).  They are drawn after the movie's
     /// own display list and resolve labels/frames exactly like real
@@ -117,6 +127,15 @@ pub struct GfxButton {
     pub placement: String,
     /// `[x0, y0, x1, y1]`, top-left origin.
     pub rect: [f32; 4],
+}
+
+/// 8-bit alpha → the `mul` fixed-point scale (256 = opaque).
+///
+/// The intermediate must be i32: `255 * 256` does not fit in an `i16` and
+/// used to wrap to `-1`, which made every `alpha = 255` override draw
+/// nothing.
+fn alpha_scale(alpha: u8) -> i16 {
+    ((alpha as i32) * 256 / 255).clamp(0, 256) as i16
 }
 
 /// Look a placement up by dotted path, trying the most specific suffix
@@ -207,6 +226,8 @@ impl GfxScreen {
             path_sprite_frames: HashMap::new(),
             path_labels: HashMap::new(),
             hidden_paths: HashMap::new(),
+            path_offsets: HashMap::new(),
+            path_alpha: HashMap::new(),
             overlay: Vec::new(),
         })
     }
@@ -287,6 +308,12 @@ impl GfxScreen {
             self.sprite_frames.insert(placement.to_string(), frame);
         }
         found
+    }
+
+    /// True when a placement is in the hidden set (tests and the page log
+    /// use it to prove a `#<depth>` band is drawn).
+    pub fn is_hidden(&self, placement: &str) -> bool {
+        self.hidden.contains(placement)
     }
 
     /// Draw a previously hidden placement again.
@@ -412,6 +439,40 @@ impl GfxScreen {
         }
         self.hidden_paths.insert(path.to_string(), ());
         true
+    }
+
+    /// Move one placement (and everything it draws) by `dx`/`dy` stage
+    /// pixels, addressed by dotted path.  The move composes with the
+    /// placement's authored matrix, so a row keeps its own art while the
+    /// option list decides where the row sits.
+    ///
+    /// Returns false when the path is not in the movie.
+    pub fn set_path_offset(&mut self, path: &str, dx: f32, dy: f32) -> bool {
+        if !self.placement_path_exists(path) {
+            return false;
+        }
+        self.path_offsets.insert(path.to_string(), (dx, dy));
+        true
+    }
+
+    /// Force the alpha of one placement addressed by dotted path (`0` hides
+    /// it and its hit target, `255` restores the authored alpha).
+    pub fn set_path_alpha(&mut self, path: &str, alpha: u8) -> bool {
+        if !self.placement_path_exists(path) {
+            return false;
+        }
+        self.path_alpha.insert(path.to_string(), alpha);
+        true
+    }
+
+    /// The offset stored for a dotted path, if any.
+    pub fn path_offset(&self, path: &str) -> Option<(f32, f32)> {
+        self.path_offsets.get(path).copied()
+    }
+
+    /// The forced alpha stored for a dotted path, if any.
+    pub fn path_alpha(&self, path: &str) -> Option<u8> {
+        self.path_alpha.get(path).copied()
     }
 
     /// Number of `mcMeterN` children of a slider's meter container, or 0
@@ -672,7 +733,10 @@ impl GfxScreen {
             &self.path_sprite_frames,
             &self.path_labels,
             &self.hidden_paths,
+            &self.path_offsets,
+            &self.path_alpha,
             &[],
+            &mut Vec::new(),
         );
         // Synthetic placements (`attachMovie` rows) draw after the movie's
         // own display list, like ActionScript attaching them on top.
@@ -700,7 +764,10 @@ impl GfxScreen {
                 &self.path_sprite_frames,
                 &self.path_labels,
                 &self.hidden_paths,
+                &self.path_offsets,
+                &self.path_alpha,
                 &[],
+                &mut Vec::new(),
             );
         }
         // Virtual viewport (vw×vh at the stage origin) → real surface.
@@ -777,7 +844,10 @@ fn draw_list(
     path_sprite_frames: &HashMap<String, u16>,
     path_labels: &HashMap<String, String>,
     hidden_paths: &HashMap<String, ()>,
+    path_offsets: &HashMap<String, (f32, f32)>,
+    path_alpha: &HashMap<String, u8>,
     chain: &[&str],
+    flat_drawn: &mut Vec<([i16; 3], [f32; 4])>,
 ) {
     if depth > 8 {
         return;
@@ -787,6 +857,10 @@ fn draw_list(
     // object itself is never drawn.
     let mut clip: Option<([f32; 4], u16)> = None;
     let debug = std::env::var_os("GFX_VISIT").is_some();
+    // The flat-tint duplicate rule below is per display list, not per movie.
+    if depth == 0 {
+        flat_drawn.clear();
+    }
     for obj in objects {
         if debug {
             eprintln!(
@@ -823,16 +897,28 @@ fn draw_list(
         if dotted_lookup(hidden_paths, chain, &key).is_some() {
             continue;
         }
-        let world = obj.matrix.concat(parent);
+        let mut world = obj.matrix.concat(parent);
+        // The runtime list's own row placement: a whole-placement shift, so
+        // the row's art, its label and its hit target move together.
+        if let Some((dx, dy)) = dotted_lookup(path_offsets, chain, &key) {
+            world.tx += (dx * 20.0).round() as i32;
+            world.ty += (dy * 20.0).round() as i32;
+        }
         // A parent sprite's CXFORM applies to everything it draws, so an
         // alpha-0 state sprite hides its children (HUD ability wheel,
         // bracket art).  See `ColorTransform::compose`.
         let mut world_color = obj.color.compose(color);
         if let Some(name) = obj.name.as_deref() {
             if let Some(a) = alpha.get(name) {
-                world_color.mul[3] = (*a as i16) * 256 / 255;
+                world_color.mul[3] = alpha_scale(*a);
                 world_color.add[3] = 0;
             }
+        }
+        // A path alpha wins: it is the list window's fade for the row that
+        // scrolled out of the five-row window.
+        if let Some(a) = dotted_lookup(path_alpha, chain, &key) {
+            world_color.mul[3] = alpha_scale(*a);
+            world_color.add[3] = 0;
         }
         if let Some(cd) = obj.clip_depth {
             // Mask shapes are green/white solid stencils in this movie;
@@ -912,6 +998,54 @@ fn draw_list(
                     let inv = matrix.inverse_px();
                     if let (Some(_), Some(entry), Some(inv)) = (file, entry, inv) {
                         let tint = world_color.apply([255, 255, 255, 255]);
+                        // A flat tint (`mul` 0, colour in `add`) does not
+                        // depend on the texture at all: `texel * 0 + add`.
+                        // The overlay pipeline can only modulate, so draw
+                        // that fill as a solid quad off the atlas's white
+                        // texel — exactly the colour retail shows.  Without
+                        // this the focus bands read as black holes, because
+                        // their art is a 4x4 black bitmap.
+                        let flat_tint = world_color.is_flat_tint();
+                        // The shipped slider focus frame paints its red band
+                        // twice: a `4x4` black fill with
+                        // `mul=[0,0,0] add=[200,0,0] alpha=102`, then the
+                        // same kind of fill again at alpha 154 inside a
+                        // nested sprite.  Retail shows exactly one pass:
+                        // every band pixel measures `200 * 102/255 = 80` in
+                        // `audio menu.jpg` and `video option menu.jpg`.  A
+                        // repeat of one tint over the same rectangle in one
+                        // root placement is an authoring duplicate, not
+                        // coverage.
+                        //
+                        // [EVIDENCE: `protoslider` frame 1 in
+                        // `protoaudiooption.gfx`: depth 1 shape
+                        // `protolist__I11` at alpha 102 and depth 2 sprite
+                        // holding `protolist__IB` at alpha 154, both
+                        // `mul=[0,0,0] add=[200,0,0]`; retail band = 80]
+                        if flat_tint {
+                            let mut bb = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+                            for tri in &part.triangles {
+                                for p in tri {
+                                    let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
+                                    bb[0] = bb[0].min(tx as f32 / 20.0);
+                                    bb[1] = bb[1].min(ty as f32 / 20.0);
+                                    bb[2] = bb[2].max(tx as f32 / 20.0);
+                                    bb[3] = bb[3].max(ty as f32 / 20.0);
+                                }
+                            }
+                            let add = [world_color.add[0], world_color.add[1], world_color.add[2]];
+                            let duplicate = flat_drawn.iter().any(|(c, r)| {
+                                *c == add
+                                    && (r[0] - bb[0]).abs() < 1.0
+                                    && (r[1] - bb[1]).abs() < 1.0
+                                    && (r[2] - bb[2]).abs() < 1.0
+                                    && (r[3] - bb[3]).abs() < 1.0
+                            });
+                            if duplicate {
+                                continue;
+                            }
+                            flat_drawn.push((add, bb));
+                        }
                         if debug {
                             let mut bb = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
                             for tri in &part.triangles {
@@ -928,6 +1062,23 @@ fn draw_list(
                         if tint[3] == 0 {
                             continue;
                         }
+                        // Full Flash colour transform, as two vertex terms:
+                        // `texel * mul + add`.  Keeping the multiply separate
+                        // from the bias is what preserves the artwork's alpha
+                        // on a flat tint (the chevrons) while still letting a
+                        // 4x4 black bitmap render as a red band.
+                        let mul = [
+                            world_color.mul[0] as f32 / 256.0,
+                            world_color.mul[1] as f32 / 256.0,
+                            world_color.mul[2] as f32 / 256.0,
+                            world_color.mul[3] as f32 / 256.0,
+                        ];
+                        let add = [
+                            world_color.add[0] as f32 / 256.0,
+                            world_color.add[1] as f32 / 256.0,
+                            world_color.add[2] as f32 / 256.0,
+                            world_color.add[3] as f32 / 256.0,
+                        ];
                         for tri in &part.triangles {
                             let mut pos = [[0.0f32; 2]; 3];
                             let mut uv = [[0.0f32; 2]; 3];
@@ -942,7 +1093,7 @@ fn draw_list(
                                 let by = inv[1] * x as f32 + inv[3] * y as f32 + inv[5];
                                 uv[k] = entry.uv_clamped(bx, by);
                             }
-                            push_triangle_uv(&pos, &uv, tint, w, h, clip_rect, out);
+                            push_triangle_uv(&pos, &uv, mul, add, w, h, clip_rect, out);
                         }
                         continue;
                     }
@@ -1023,7 +1174,10 @@ fn draw_list(
                     path_sprite_frames,
                     path_labels,
                     hidden_paths,
+                    path_offsets,
+                    path_alpha,
                     &child_chain,
+                    flat_drawn,
                 );
             }
         } else if let Some(field) = movie.texts.get(&obj.character) {
@@ -1128,7 +1282,7 @@ fn push_triangle(
         let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
         poly[k] = ([tx as f32 / 20.0 * sx, ty as f32 / 20.0 * sy], [0.0, 0.0]);
     }
-    emit_poly(&poly, c, false, clip, w, h, out);
+    emit_poly(&poly, c, [0.0; 4], false, clip, w, h, out);
 }
 
 /// A textured triangle: stage positions already in surface pixels plus the
@@ -1136,20 +1290,15 @@ fn push_triangle(
 fn push_triangle_uv(
     pos: &[[f32; 2]; 3],
     uv: &[[f32; 2]; 3],
-    colour: [u8; 4],
+    mul: [f32; 4],
+    add: [f32; 4],
     w: f32,
     h: f32,
     clip: Option<[f32; 4]>,
     out: &mut GfxFrame,
 ) {
-    let c = [
-        colour[0] as f32 / 255.0,
-        colour[1] as f32 / 255.0,
-        colour[2] as f32 / 255.0,
-        colour[3] as f32 / 255.0,
-    ];
     let poly = [(pos[0], uv[0]), (pos[1], uv[1]), (pos[2], uv[2])];
-    emit_poly(&poly, c, true, clip, w, h, out);
+    emit_poly(&poly, mul, add, true, clip, w, h, out);
 }
 
 /// Emit one polygon (3+ vertices) as a triangle fan, clipped to `clip` in
@@ -1158,6 +1307,7 @@ fn push_triangle_uv(
 fn emit_poly(
     poly: &[prototype_gfx::clip::ClipVertex],
     colour: [f32; 4],
+    bias: [f32; 4],
     textured: bool,
     clip: Option<[f32; 4]>,
     w: f32,
@@ -1175,6 +1325,7 @@ fn emit_poly(
         out.verts.push(HudVertex {
             pos: [2.0 * p[0] / w - 1.0, 1.0 - 2.0 * p[1] / h],
             color: colour,
+            bias,
             uv: if textured { uv } else { WHITE_UV },
         });
     };

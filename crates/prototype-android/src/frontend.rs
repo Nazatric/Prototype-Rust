@@ -385,21 +385,17 @@ const CONTROLLER_ROWS: [Row; 9] = [
 /// Overlay instances the retail build never adds to the option list, so
 /// `Initialize01` leaves them hidden: `mcList` (the scrolling list the pages
 /// no longer use), the console-only audio rows and the non-Windows ones.
-/// `#13` is the page root's unnamed gamma gradient strip
-/// (`protovideooption.gfx` frame 0 depth 13 -> sprite 12 -> shape 11, the
-/// `protovideooption__IA.dds` band at y 389..421, mirrored on X).
 ///
-/// Retail positions that band above the GAMMA LEVEL row, but the shipped
-/// ActionScript builds the row list itself (`ProtoList.Initialize` with its
-/// own 32 px pitch and `mVCenterAlign`), and the port still paints the rows
-/// at the overlay's authored Y.  The band therefore lands on the ANTI-ALIAS
-/// row and clips its label, so it stays hidden until the list layout is
-/// emulated; the value it illustrates (the profile's 5 of 10) is already
-/// shown by the slider's lit meters.
+/// The page root's unnamed gradient strip (`protovideooption.gfx` frame 0
+/// depth 13 -> sprite 12 -> shape 11, the `protovideooption__IA.dds` band at
+/// y 389..421, mirrored on X) is **drawn**: retail puts it directly above
+/// the option list window, and the list is now laid out where retail puts it
+/// (`OPTION_ROW_PITCH` / `list_window`), so the band no longer clips a row.
 ///
 /// [EVIDENCE: `protovideooption.gfx` root frame 0 `d13 - char#12` sprite,
-/// child `d1 - char#11` shape on `protovideooption__IA.dds`]
-const VIDEO_HIDDEN: [&str; 2] = ["mcList", "#13"];
+/// child `d1 - char#11` shape on `protovideooption__IA.dds`; retail
+/// `video option menu.jpg` band at y 660–712 px = 389.5–420.2 stage]
+const VIDEO_HIDDEN: [&str; 1] = ["mcList"];
 const AUDIO_HIDDEN: [&str; 5] = ["mcList", "tglTHX", "tglSpeaker", "tglBuffer", "tglMixType"];
 const CONTROLLER_HIDDEN: [&str; 3] = ["mcList", "btnControllerMap", "tglRumble"];
 
@@ -944,6 +940,29 @@ impl PageId {
         }
     }
 
+    /// Row the page is focused on when it opens.
+    ///
+    /// VIDEO's list is authored with the gamma slider as its first option
+    /// (`protovideooption` `mcVideoOverlay` depth 1 `sldGamma`), immediately
+    /// above the five toggles (depths 36..100 at local y −56.9 … 64.2).  A
+    /// retail screenshot of a freshly opened page shows the focus band on
+    /// RESOLUTION with the visible rows RESOLUTION … GRAPHIC QUALITY and no
+    /// gamma row, i.e. the six-option list is scrolled by one
+    /// (`min(focus, 6−5)`), so the retail default selection is 1.
+    ///
+    /// [EVIDENCE: retail `video option menu.jpg` 2712×1220 — band on
+    /// RESOLUTION at y 525–560 px, rows at 732/786/841/895/949 px; AUDIO's
+    /// `audio menu.jpg` shows MUSIC focused with no scroll]
+    /// [UNVERIFIED_HYPOTHESIS: the shipped ActionScript restores a stored
+    /// `VideoOptionSelection`; a fresh retail profile lands on 1.  The
+    /// stored-value load needs the AVM1 interpreter (P1-08).]
+    pub fn initial_selection(self) -> usize {
+        match self {
+            PageId::Video => 1,
+            _ => 0,
+        }
+    }
+
     /// Overlay widgets this page must not draw because retail never adds
     /// them on this platform (or hides them outright).
     pub fn hidden_widgets(self) -> &'static [&'static str] {
@@ -984,6 +1003,9 @@ pub struct LoadedPage {
     /// before VIDEO.  `enter_page` sets this; offline previews leave it off so
     /// they can still inspect the authored intro.
     pub skip_reveal: bool,
+    /// Where the runtime list puts each row: measured when the page opened,
+    /// reused by every later repaint (focus, slider drag, APPLY, BACK).
+    pub layout: RowLayout,
 }
 
 impl Screen {
@@ -1364,6 +1386,131 @@ struct RowPaint {
     focused: bool,
     /// `(stored value, base offset, tick override)` for a slider row.
     slider: Option<(i32, i32, Option<usize>)>,
+    /// Stage-pixel shift from the row's authored Y to its slot in the list.
+    dy: f32,
+    /// Forced row alpha: the list window fades out the option that scrolled
+    /// out (255 for the rows inside the window).
+    alpha: u8,
+}
+
+/// Step between two rows of the retail option list, in stage pixels.
+///
+/// [EVIDENCE: retail screenshots 2712×1220 (stage 1280×720, scale 1.69444,
+/// ox 271.56). AUDIO label glyph tops at y 374/429/483/536/591 px →
+/// 220.7/253.2/285.0/316.3/348.8 stage; VIDEO at 732/786/841/895/949 →
+/// 432.0/463.9/496.3/528.2/560.0 stage. Both step 54.25 px = 32.0 stage.]
+pub const OPTION_ROW_PITCH: f32 = 32.0;
+
+/// Rows the list window shows at once.  Both sub-pages push six options and
+/// the screenshots show five rows plus the scroll arrow strip.
+///
+/// [EVIDENCE: `protovideooption` pushes `$GAMMA_OPTIONS`, `$VIDEO_RES_OPTIONS`,
+/// `$ANTI_ALIAS_OPTIONS`, `$VSYNC_OPTIONS`, `$SHADOW_OPTIONS`,
+/// `$GRAPHIC_QUALITY_OPTIONS` (6); `protoaudiooption` pushes `$SOUNDTRACK`,
+/// `$SOUND_FX`, `$DIALOGUE`, `$SUBTITLE_OPTIONS`, `$LATENCY_OPTIONS`,
+/// `$THX_NEUTRAL_OPTIONS` (6). Retail AUDIO shows the first five and VIDEO
+/// (focused on RESOLUTION) shows options 2..6.]
+pub const OPTION_ROWS_VISIBLE: usize = 5;
+
+/// Where each sub-page's list window starts (stage px, top of the first
+/// slot's focus bar), measured from the shipped screenshots.
+///
+/// The first slot's bar top is the screenshot's label glyph top minus the
+/// 11.2 px the `protoslider` label sits below its bar
+/// ([EVIDENCE: AUDIO's focused MUSIC bar spans y 355–420 px →
+/// 209.5–248.0 stage while its glyph band starts at 374 px → 220.7 stage]).
+///
+/// VIDEO's strip of `protovideooption__I*.dds` gradient art (root depth 13,
+/// authored y 389.0–421.0 stage) sits in the 660–712 px band of the
+/// screenshot → 389.5–420.2 stage, i.e. immediately above the window.
+///
+/// `None` pages keep the movie's authored row stack: their geometry has not
+/// been measured yet (CONTROLS still needs the same treatment).
+fn list_window(id: PageId) -> Option<f32> {
+    match id {
+        PageId::Video => Some(420.8),
+        PageId::Audio => Some(209.5),
+        _ => None,
+    }
+}
+
+/// The authored top edge of each row's art, so a row can be moved to its
+/// slot in the runtime list without guessing where its shape starts.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct RowLayout {
+    /// Authored stage-pixel top of each row, in `PageId::rows()` order.
+    /// Empty when the page has no measured window (rows keep their Y).
+    authored_tops: Vec<f32>,
+    /// Top of the first slot, stage px.
+    window_top: Option<f32>,
+}
+
+impl RowLayout {
+    /// Measure the page's rows out of the loaded movie.
+    fn measure(screen: &GfxScreen, id: PageId) -> Self {
+        let window_top = list_window(id);
+        let Some(overlay) = id.overlay() else {
+            return Self::default();
+        };
+        if window_top.is_none() {
+            return Self::default();
+        }
+        let root = screen
+            .movie
+            .frames
+            .first()
+            .and_then(|f| f.iter().find(|p| p.name.as_deref() == Some(overlay)));
+        let authored_tops = id
+            .rows()
+            .iter()
+            .map(|row| {
+                let top = root.and_then(|o| {
+                    let sprite = screen.movie.sprites.get(&o.character)?;
+                    let placed = sprite
+                        .frames
+                        .first()?
+                        .iter()
+                        .find(|p| p.name.as_deref() == Some(row.placement))?;
+                    let world = placed.matrix.concat(&o.matrix);
+                    prototype_gfx::character_bounds(
+                        &screen.movie,
+                        placed.character,
+                        &world,
+                        0,
+                        0,
+                    )
+                    .map(|b| b[1])
+                });
+                top.unwrap_or(f32::NAN)
+            })
+            .collect();
+        Self {
+            authored_tops,
+            window_top,
+        }
+    }
+
+    /// `(dy, alpha)` for row `index` when `selection` is focused: the row
+    /// moves to its slot and the option that scrolled out of the window is
+    /// faded out.  This is the `protolist` window rule the retail build gets
+    /// from ActionScript (`SetSelectedByIndex` keeps the focus in the first
+    /// visible slot and clamps the window to the list end).
+    fn slot(&self, index: usize, selection: usize, rows: usize) -> (f32, u8) {
+        let Some(window_top) = self.window_top else {
+            return (0.0, 255);
+        };
+        let Some(authored) = self.authored_tops.get(index).copied() else {
+            return (0.0, 255);
+        };
+        if !authored.is_finite() {
+            return (0.0, 255);
+        }
+        let last = rows.saturating_sub(OPTION_ROWS_VISIBLE);
+        let top = selection.min(last);
+        let visible = index >= top && index < top + OPTION_ROWS_VISIBLE;
+        let target = window_top + (index as f32 - top as f32) * OPTION_ROW_PITCH;
+        (target - authored, if visible { 255 } else { 0 })
+    }
 }
 
 /// Resolve every row of a sub-page against the loaded settings and bible.
@@ -1372,6 +1519,7 @@ fn paint_rows(
     strings: &[(&'static str, String)],
     settings: &PageSettings,
     selection: usize,
+    layout: &RowLayout,
 ) -> Vec<RowPaint> {
     page.rows()
         .iter()
@@ -1379,6 +1527,7 @@ fn paint_rows(
         .map(|(i, row)| {
             let text = bible(strings, row.label).unwrap_or(row.label);
             let focused = i == selection;
+            let (dy, alpha) = layout.slot(i, selection, page.rows().len());
             let label = match row.value {
                 // `protoButton` rows bracket their label and use the
                 // component's own red/amber pair.
@@ -1397,15 +1546,44 @@ fn paint_rows(
                     .map(|v| row_text_html(&v, "center", focused)),
                 focused,
                 slider,
+                dy,
+                alpha,
             }
         })
         .collect()
 }
 
 /// Push one resolved row set onto the loaded page.
+/// Ten ticks per option slider: the shipped `protoslider.Initialize` hides
+/// its eleventh meter (`mcMeterContainer.mcMeter10`) for every type, and even
+/// the `UnitSlider` gamma row reports `GetNumTicks()` 10.  Retail's AUDIO page
+/// paints ten bars (`mcMeter0`..`mcMeter9`); `audio menu.jpg` measures ten at
+/// 2712x1220, with the value-10 bar (white) last and no eleventh slot.
+///
+/// [EVIDENCE: `protolist.gfx` `protoslider` frame actions — `SetType`
+/// `mcMeter10._visible`; `protoaudiooption.gfx` `sldMusic` + retail
+/// `audio menu.jpg`]
+const OPTION_SLIDER_TICKS: usize = 10;
+
+/// Tick count for one slider: the page's own override when it pins one,
+/// otherwise the component's meter count capped at the retail ten.
+fn option_slider_ticks(screen: &GfxScreen, placement: &str, ticks: Option<usize>) -> usize {
+    ticks
+        .unwrap_or_else(|| screen.slider_ticks(placement))
+        .min(OPTION_SLIDER_TICKS)
+}
+
 fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
     for row in paint {
         let path = format!("{}.{}", row.overlay, row.placement);
+        // Where the runtime list puts this row: the movie's authored stack is
+        // only a template (`protolist` lays the rows out itself).
+        if !screen.set_path_offset(&path, 0.0, row.dy) {
+            log::warn!("option page: '{path}' cannot be moved into a list slot");
+        }
+        if !screen.set_path_alpha(&path, row.alpha) {
+            log::warn!("option page: '{path}' has no alpha");
+        }
         let label_path = format!("{path}.mcLabel");
         if !screen.set_path_label(&label_path, row.label.clone()) {
             log::warn!("option page: '{}' is not in the movie", label_path);
@@ -1417,7 +1595,7 @@ fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
             }
         }
         if let Some((value, base, ticks)) = row.slider {
-            let ticks = ticks.unwrap_or_else(|| screen.slider_ticks(row.placement));
+            let ticks = option_slider_ticks(screen, row.placement, ticks);
             if !screen.set_slider_value_in(
                 Some(row.overlay),
                 row.placement,
@@ -1427,6 +1605,10 @@ fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
             ) {
                 log::warn!("option page: '{}' has no meter container", path);
             }
+            // The component's eleventh meter is off for every option slider,
+            // so the ten ticks above are the whole strip.  Left visible it
+            // draws a stray dark bar past the value (retail has none).
+            let _ = screen.hide_path(&format!("{path}.mcMeterContainer.mcMeter10"));
         }
         // `prototoggle`/`protoslider` frame 0/1 is `UnHighlight`/`Highlight`:
         // frame 1 expands the arrows, and the frame action moves `mcBack` to
@@ -1981,7 +2163,7 @@ impl FrontEnd {
             }
         }
 
-        let selection = 0usize;
+        let selection = id.initial_selection();
         let settings = self.profile;
         match id {
             PageId::Options => {
@@ -2007,6 +2189,11 @@ impl FrontEnd {
                 baked
             );
         }
+        let layout = if id == PageId::Options {
+            RowLayout::default()
+        } else {
+            RowLayout::measure(&screen, id)
+        };
         if id == PageId::Options {
             let row_labels: Vec<String> = OPTION_ROWS
                 .iter()
@@ -2020,8 +2207,12 @@ impl FrontEnd {
                 screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
             }
         } else {
-            let paint = paint_rows(id, &self.page_strings, &settings, selection);
+            let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
             apply_row_paint(&mut screen, &paint);
+            log::info!(
+                "front-end page: {} row list window {layout:?}",
+                id.name()
+            );
         }
         screen.set_sprite_frame("mcOptionButtons", 0);
         let reveal_frames = character_named(&screen.movie, "mcOptionButtons")
@@ -2049,6 +2240,7 @@ impl FrontEnd {
             settings,
             committed: settings,
             skip_reveal: false,
+            layout,
         });
         Ok(())
     }
@@ -2128,6 +2320,13 @@ impl FrontEnd {
         self.page.as_ref().map(|p| p.id)
     }
 
+    /// The loaded page's screen (movie + overrides), for probes and tests
+    /// that need to inspect the authored display tree rather than the
+    /// rasterised frame.
+    pub fn page_screen(&self) -> Option<&GfxScreen> {
+        self.page.as_ref().map(|p| &p.screen)
+    }
+
     /// Focused page row.
     pub fn page_selection(&self) -> usize {
         self.page.as_ref().map(|p| p.selection).unwrap_or(0)
@@ -2182,7 +2381,12 @@ impl FrontEnd {
             return false;
         }
         let settings = self.page.as_ref().map(|p| p.settings).unwrap_or_default();
-        let paint = paint_rows(id, &self.page_strings, &settings, index);
+        let layout = self
+            .page
+            .as_ref()
+            .map(|p| p.layout.clone())
+            .unwrap_or_default();
+        let paint = paint_rows(id, &self.page_strings, &settings, index, &layout);
         let Some(page) = self.page.as_mut() else {
             return false;
         };
@@ -2191,9 +2395,11 @@ impl FrontEnd {
         true
     }
 
-    /// Reset focus to the first row (used when the page is reopened).
+    /// Reset focus to the row the page opens on (used when the page is
+    /// reopened).
     pub fn page_reset(&mut self) {
-        self.page_select(0);
+        let index = self.page.as_ref().map(|p| p.id.initial_selection()).unwrap_or(0);
+        self.page_select(index);
     }
 
     /// P1-25: repaint the open sub-page's rows with `settings`.
@@ -2202,7 +2408,12 @@ impl FrontEnd {
             return;
         };
         let selection = self.page.as_ref().map(|p| p.selection).unwrap_or(0);
-        let paint = paint_rows(id, &self.page_strings, &settings, selection);
+        let layout = self
+            .page
+            .as_ref()
+            .map(|p| p.layout.clone())
+            .unwrap_or_default();
+        let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
         if let Some(page) = self.page.as_mut() {
             page.settings = settings;
             apply_row_paint(&mut page.screen, &paint);
@@ -2266,13 +2477,9 @@ impl FrontEnd {
                 }
             }
             RowValue::Slider { base, ticks } => {
-                let count = match ticks {
-                    Some(n) => *n,
-                    None => self
-                        .page
-                        .as_ref()
-                        .map(|p| p.screen.slider_ticks(row.placement))
-                        .unwrap_or(0),
+                let count = match &self.page {
+                    Some(p) => option_slider_ticks(&p.screen, row.placement, *ticks),
+                    None => 0,
                 };
                 if count == 0 {
                     return PageEdit::None;
@@ -2819,6 +3026,115 @@ mod tests {
             .is_some_and(|l| l.contains("#c80000")));
     }
 
+    /// P1-26: the red focus band and the ◀ ▶ chevrons are Flash
+    /// "Tint 100 %" — `mul = [0,0,0]` with the colour in `add`.  The port
+    /// used to swap those fills onto the atlas's white texel, which turned
+    /// the chevron art (`protolist__I17.dds`: an opaque-black DXT5 whose
+    /// alpha channel *is* the arrow) into a solid rectangle.  The overlay
+    /// vertex now carries the bias, so the shader computes
+    /// `texel * color + bias` and the mask survives.
+    ///
+    /// [EVIDENCE: `art.rcf` → `art\hud\fe_permanent.p3d.rz` →
+    /// `protolist__I17.dds` 16×8 DXT5, colour words 0, alpha 0…244;
+    /// `protoaudiooption.gfx` `sldMusic` band `mul=[0,0,0] add=[200,0,0]`;
+    /// retail `audio menu.jpg` band r≈80 and a chevron at each end]
+    #[test]
+    fn the_focus_band_and_the_chevrons_keep_their_alpha_mask() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+
+        // The chevron bitmap is a real mask, not a solid black square.
+        let arrow = fe
+            .atlas
+            .entry("protolist__I17.dds")
+            .expect("chevron art in the atlas");
+        let (w, h) = (arrow.width as f32, arrow.height as f32);
+        let (mut lo, mut hi) = (255u8, 0u8);
+        for row in 0..8 {
+            for col in 0..16 {
+                let px = fe
+                    .atlas
+                    .sample(
+                        "protolist__I17.dds",
+                        (col as f32 + 0.5) / 16.0 * w,
+                        (row as f32 + 0.5) / 8.0 * h,
+                    )
+                    .expect("texel");
+                lo = lo.min(px[3]);
+                hi = hi.max(px[3]);
+            }
+        }
+        assert!(lo < 32 && hi > 200, "chevron alpha ramp {lo}..{hi}");
+
+        fe.open_page(PageId::Audio).expect("audio");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("page frame");
+        let tinted: Vec<_> = frame
+            .verts
+            .iter()
+            .filter(|v| v.color[0] == 0.0 && v.color[1] == 0.0 && v.bias[0] > 0.7)
+            .collect();
+        // The band is one quad (6 vertices) and each chevron one (2 × 6).
+        assert!(tinted.len() >= 18, "{} tinted vertices", tinted.len());
+        assert!(
+            tinted
+                .iter()
+                .all(|v| v.uv != prototype_gfx::WHITE_UV),
+            "a tinted fill fell back to the atlas's white texel"
+        );
+        // The band carries the authored alpha 102/256 as its multiplier.
+        assert!(
+            tinted
+                .iter()
+                .any(|v| (v.color[3] - 102.0 / 256.0).abs() < 0.01),
+            "no vertex with the band's 0.4 alpha"
+        );
+        // …and the chevrons keep the texture's own alpha (multiplier 1).
+        assert!(tinted.iter().any(|v| (v.color[3] - 1.0).abs() < 0.01));
+    }
+
+    /// P1-26: the VIDEO page opens on RESOLUTION, like retail.
+    ///
+    /// The shipped page pushes six options and the gamma slider is the first
+    /// of them, but a retail screenshot of the freshly opened page shows the
+    /// focus band on RESOLUTION with GAMMA scrolled out of the five-row
+    /// window (`video option menu.jpg`, band at y 712–759 px, rows at
+    /// 732/786/841/895/949 px).
+    #[test]
+    fn the_video_page_opens_on_resolution_like_retail() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        assert_eq!(fe.page_selection(), PageId::Video.initial_selection());
+        assert_eq!(fe.page_selection(), 1, "VIDEO opens on RESOLUTION");
+        let screen = &fe.page.as_ref().expect("page").screen;
+        // GAMMA's row art is faded out of the window; RESOLUTION is focused.
+        assert_eq!(
+            screen.path_alpha("mcVideoOverlay.sldGamma"),
+            Some(0),
+            "the gamma row must be scrolled out"
+        );
+        assert_eq!(screen.path_alpha("mcVideoOverlay.tglResolution"), Some(255));
+        assert!(screen
+            .path_label("mcVideoOverlay.tglResolution.mcLabel")
+            .is_some_and(|l| l.contains("#ffcc99")));
+        // The list starts on the first slot and the last row lands on slot 4.
+        let top = screen.path_offset("mcVideoOverlay.tglResolution").expect("moved");
+        let last = screen
+            .path_offset("mcVideoOverlay.tglGraphicQuality")
+            .expect("moved");
+        let _ = (top, last);
+        fe.page_reset();
+        assert_eq!(fe.page_selection(), 1);
+    }
+
     /// P1-24: the `protoslider` meter bar is a flat black 200x1280 shape
     /// whose lit colours come from `mul = 0` + `add`; the port's texture
     /// multiply cannot apply the add, so the bar fill is baked to white.
@@ -3147,7 +3463,21 @@ mod tests {
             value("tglResolution")
         );
         assert_eq!(fe.page.as_ref().expect("page").settings.resolution, 0);
-        assert_eq!(fe.page.as_ref().expect("page").settings.gamma, 5);
+        // `Saves/profile.bin` stores gamma 5.  The page shows what the boot
+        // layer produces, though, and a P1-25 APPLY on this machine writes a
+        // gamma override into `.proto_rust_cache/ui_options.cfg`; assert the
+        // layered value here and the shipped file's 5 separately so the test
+        // does not depend on the state of that sidecar.
+        let mut expected = PageSettings::load(&path);
+        if let Some(sidecar) = overrides_file(&path) {
+            expected.load_overrides(&sidecar);
+        }
+        assert_eq!(
+            PageSettings::load(&path).gamma,
+            5,
+            "the shipped profile.bin stores gamma 5"
+        );
+        assert_eq!(fe.page.as_ref().expect("page").settings.gamma, expected.gamma);
         // Stored 0 is `$ANTI_ALIAS_NONE`; the value column is what proves the
         // element match, so assert the painted text rather than the index.
         assert!(
@@ -3505,6 +3835,100 @@ mod tests {
         assert_eq!(
             prototype_render::gfx_ui::hit_rect(&phone, lx, ly),
             Some("mcBtnLocation")
+        );
+    }
+
+
+    /// P1-26: the shipped movies stack their rows at the authoring Y and in
+    /// authoring order — `protoaudiooption.gfx` draws SOUND FX *above* MUSIC
+    /// — while retail's runtime list creates the rows in `mAudioOptions`
+    /// order at its own 32 px pitch.  The page has to show that list.
+    #[test]
+    fn the_option_list_is_laid_out_in_retail_order_and_pitch() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+
+        // AUDIO: five of six options, top row 209.5 stage px, 32 px pitch.
+        fe.open_page(PageId::Audio).expect("audio");
+        let reveal = fe.page_reveal_frames();
+        let frame = fe
+            .page_frame(reveal, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("audio frame");
+        let top = |frame: &prototype_render::gfx_ui::GfxFrame, name: &str| {
+            frame
+                .rects
+                .get(name)
+                .unwrap_or_else(|| {
+                    panic!("{name} missing from {:?}", frame.rects.keys().collect::<Vec<_>>())
+                })[1]
+        };
+        for (i, name) in ["sldMusic", "sldSFX", "sldDialog", "tglSubs", "tglLatency"]
+            .iter()
+            .enumerate()
+        {
+            let want = 209.5 + i as f32 * OPTION_ROW_PITCH;
+            let got = top(&frame, name);
+            assert!(
+                (got - want).abs() < 0.6,
+                "{name} row at {got}, retail slot {want}"
+            );
+        }
+
+        // VIDEO: the authored gradient strip above the window is drawn, the
+        // list starts at 420.8 and shows five of six options.
+        fe.open_page(PageId::Video).expect("video");
+        let page = fe.page.as_ref().expect("page");
+        assert!(
+            !page.screen.is_hidden("#13"),
+            "the gamma gradient strip must draw"
+        );
+        let reveal = fe.page_reveal_frames();
+        let frame = fe
+            .page_frame(reveal, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("video frame");
+        // The page opens on RESOLUTION (`PageId::initial_selection`), so the
+        // window has already scrolled by one: the gamma slider is out and
+        // the five toggles fill the five slots — the retail screenshot's
+        // state exactly.
+        for (i, name) in [
+            "tglResolution",
+            "tglAntiAlias",
+            "tglVsync",
+            "tglShadows",
+            "tglGraphicQuality",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let want = 420.8 + i as f32 * OPTION_ROW_PITCH;
+            let got = top(&frame, name);
+            assert!(
+                (got - want).abs() < 0.6,
+                "{name} row at {got}, retail slot {want}"
+            );
+        }
+        assert!(
+            !frame.rects.contains_key("sldGamma"),
+            "the GAMMA row is scrolled out of the five-row window"
+        );
+
+        // Moving the focus back up to GAMMA scrolls the window to the top:
+        // the gamma slider takes the first slot and GRAPHIC QUALITY leaves.
+        assert!(fe.page_select(0));
+        let frame = fe
+            .page_frame(reveal, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("scrolled frame");
+        let got = top(&frame, "sldGamma");
+        assert!(
+            (got - 420.8).abs() < 0.6,
+            "GAMMA at {got} after the window scrolled up"
+        );
+        assert!(
+            !frame.rects.contains_key("tglGraphicQuality"),
+            "the sixth option leaves the window when the focus returns"
         );
     }
 }

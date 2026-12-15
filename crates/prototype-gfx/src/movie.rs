@@ -95,6 +95,24 @@ impl ColorTransform {
         [f(0), f(1), f(2), f(3)]
     }
 
+    /// `true` when this transform is a **flat tint**: the RGB multiplier is
+    /// zero and the bias supplies the whole colour, so
+    /// `texel * mul + add == add` for every texel.
+    ///
+    /// Flash's "Tint 100%" colour effect produces exactly this transform,
+    /// and the shipped UI uses it for every red highlight band (they sit on
+    /// a `4x4` black bitmap and only the bias makes them red).  A renderer
+    /// that can only modulate a texture must draw such a fill as a solid
+    /// quad in `add`, not as `texel * add` (which is black).
+    ///
+    /// [EVIDENCE: `protolist.gfx` `protoslider` frame 1, object depth 1 on
+    /// `protolist__I11.dds` → `storage__I6.dds` (4x4 black) with
+    /// `mul=[0,0,0] add=[200,0,0]`]
+    pub fn is_flat_tint(&self) -> bool {
+        self.mul[0] == 0 && self.mul[1] == 0 && self.mul[2] == 0
+            && (self.add[0] != 0 || self.add[1] != 0 || self.add[2] != 0)
+    }
+
     /// Compose this placement's transform with the one its ancestors carry.
     ///
     /// Flash applies a child's `CXFORM` first, then the parent's:
@@ -710,6 +728,8 @@ fn parse_place_object_flags(
     let flags = p[i];
     i += 1;
     if skip_flags2 {
+        // `PlaceObject3` carries a second flag byte (blend/filter list);
+        // every shipped front-end placement has it zero, so it is skipped.
         i += 1;
     }
     let depth = u16_at(p, &mut i)?;

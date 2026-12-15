@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-14",
+  "updated": "2026-12-15",
   "baseline_block": 107,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -10,9 +10,10 @@
     "ue5": "/storage/emulated/0/Antigem/Always Use this/Prototype UE 5.9"
   },
   "baselines": {
-    "android_lib": "177 passed / 1 ignored",
-    "render_lib": "169 passed (168 floor + options page test)",
-    "apk": "apk106/prototype-rs-block106.apk (3154373 B, md5 bdf9767f3c12334418cc68f2167e1380)"
+    "android_lib": "188 passed / 1 ignored",
+    "gfx_lib": "52 passed",
+    "render_lib": "173 passed",
+    "apk": "apk107/prototype-rs-p125.apk (P1-25, device-verified)"
   },
   "tasks": [
     {
@@ -854,6 +855,21 @@
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Working copy per page (LoadedPage.settings/committed); BACK discards + reverts live audio gains; RESTORE DEFAULTS paints PageSettings::SHIPPED; APPLY commits to FrontEnd.profile and writes <data>/.proto_rust_cache/ui_options.cfg, which boot layers over Saves/profile.bin (the shipped save is never rewritten). Resolution/controller-name/key-map rows report NotEditable. Device-verified on p125 for slider/toggle edits and APPLY persistence; the boot-time reload of the sidecar is unit-tested but not yet observed on device (phone taken over by the user mid-run)."
+    },
+    {
+      "id": "P1-26",
+      "phase": 1,
+      "title": "Option sub-page visuals: upright DDS bitmaps, full CXFORM (mul+bias) shader, retail row layout (pitch 32, 5-slot window), VIDEO opens on RESOLUTION",
+      "status": "needs_device_test",
+      "evidence_refs": [
+        "SPECS/boot_and_menus.md \u00a76.7",
+        "art.rcf art\\hud\\protogammaimage.p3d.rz 512x256 DDS decodes bottom-up",
+        "art\\hud\\protolist__I17.dds 16x8 DXT5: alpha channel is the chevron mask",
+        "protovideooption.gfx root sprite #9 mcVideoOverlay children sldGamma/tglResolution..tglGraphicQuality",
+        "retail video option menu.jpg / audio menu.jpg: band r=80, row pitch 32 stage, VIDEO selection 1 (RESOLUTION)"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Decode-time vertical flip of UI bank DDS rows; HudVertex 48 B with bias, HUD_WGSL texel*color+bias; flat-tint dedupe drops the duplicate focus-band pass; OPTION_ROW_PITCH=32 with 5-row window scroll=min(focus,n-5); PageId::initial_selection -> VIDEO 1. Previews catalogs/p126/*.png match retail (band r=79 vs 80). Device verification pending on apk107/prototype-rs-p126.apk."
     }
   ]
 }

@@ -407,6 +407,69 @@ row 'sldGamma' -> …`, `option pages: APPLY committed to
 `APPLY override(s) from …`).  The phone was taken over by the user mid-run, so
 the relaunch check is left for the next session.
 
+### 6.7 VIDEO / AUDIO page visual parity (P1-26)
+
+Two defects the retail screenshots caught are fixed here; both were in the
+*shipping art*, not the layout.
+
+**1. Every `*__I*.dds` is stored bottom-up.**  `ui_bitmaps::decode` now flips
+the decoded rows (`flip_rows`) before packing the atlas, so
+`protogammaimage__I1.dds` (the VIDEO page's photo/gamma preview) draws the
+right way up.  The DDS header is the NVTT variant (`'NVTT'` where `dwSize`
+usually sits, `fourcc` @84 = `DXT5`), dimensions are the standard
+`height`@12 / `width`@16, and the payload is exactly the declared length.
+Flipping at decode keeps the fill matrix and the UV maths untouched.
+
+[EVIDENCE: `art.rcf` → `art\hud\protogammaimage.p3d.rz` →
+`protogammaimage__I1.dds` 512×256; retail `video option menu.jpg` rows
+1…256 upward, the pre-fix port drew them 256…1; test
+`ui_dds_decode_flips_the_bank_row_order`]
+
+**2. Flash colour transforms are `texel * mul / 256 + add`, and the port
+carried only the multiply.**  `HudVertex` now has a second colour term
+(`bias`) and the overlay shader is `texel * color + bias`, so the CPU canvas
+(`modulate_bias`) and the GPU agree.  The P1-24 mitigation ("draw flat tints off
+the atlas's white texel") was wrong for art whose **alpha** carries the
+shape: the ◀ ▶ chevrons are `protolist__I17.dds`, an opaque-black 16×8 DXT5
+whose alpha channel is the arrow, so a white-texel quad painted a solid red
+rectangle.  With the bias in the shader the chevrons keep their mask while
+the focus band (a 4×4 black bitmap) still renders as pure `add`.
+
+Band alpha: the shipped slider paints the band **twice** — depth 1 shape
+`protolist__I11` at alpha 102 and depth 2 sprite `#32786` → `#32787`
+(alpha 154) → shape `#32788` (`protolist__IB`), both
+`mul=[0,0,0] add=[200,0,0]`.  Retail shows one pass: every band pixel in
+`audio menu.jpg` / `video option menu.jpg` measures r≈80 =
+`200 × 102/256`.  A second flat tint of the same colour over the same
+rectangle inside one display list is therefore dropped
+(`flat_drawn`), which reproduces the retail luminance instead of ≈151.
+[UNVERIFIED_HYPOTHESIS: the retail player composites `#32786`'s
+PlaceObject3 flags2 (0 on every shipped placement) or clip state in a way
+that hides the inner band; the dedupe reproduces its visible result.]
+
+[EVIDENCE: `protoaudiooption.gfx` `sldMusic` frame 1 dump
+(`slider_band_probe`): `#32774 a=102 rgb=[0,0,0]+[200,0,0]` and
+`#32786 (flags 0x16) → #32787 a=154`; retail band r=80 at 2712×1220 x=1884
+and x=1900; tests `the_focus_band_and_the_chevrons_keep_their_alpha_mask`,
+`overlay_vertices_carry_the_cxform_bias`]
+
+**3. VIDEO opens on RESOLUTION.**  The page pushes six options with the gamma
+slider first, and the list window is `scroll = min(focus, 6 − 5)`.  A retail
+screenshot of a freshly opened page shows the band on RESOLUTION with the
+five toggles filling the five slots and no gamma row, i.e. selection 1
+(`PageId::initial_selection`).  AUDIO still opens on MUSIC (selection 0).
+[EVIDENCE: retail `video option menu.jpg` — band y 712…759 px, row glyph
+tops 732/786/841/895/949 px; retail `audio menu.jpg` — MUSIC banded with no
+scroll; `protovideooption` root sprite #9 owners `sldGamma` (depth 1, local
+y −89.3…−48.3) + `tglResolution`(−56.9) `tglAntiAlias`(−25.9) `tglVsync`
+(4.1) `tglShadows`(34.1) `tglGraphicQuality`(64.2)]
+[UNVERIFIED_HYPOTHESIS: the AVM1 `InitializeOptions` restores a stored
+`VideoOptionSelection`; a fresh retail profile lands on 1.]
+
+Measured result on the previews (`catalogs/p126/page-{video,audio}-reveal31.png`,
+stage 1280×720): band r=79 vs retail 80, chevrons and meters red, gamma photo
+upright, VIDEO rows RESOLUTION…GRAPHIC QUALITY on slots 0…4 at 420.8 + 32·i.
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are

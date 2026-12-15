@@ -14,17 +14,32 @@
 
 use prototype_gfx::WHITE_UV;
 
-/// One HUD vertex: NDC position + straight-alpha colour + atlas UV.
+/// One HUD vertex: NDC position + straight-alpha colour + additive bias +
+/// atlas UV.
+///
+/// `bias` is the `add` half of a Flash `CXFORM`: the fragment shader builds
+/// `texel * color + bias`, so a *flat tint* (`mul` 0, colour in `add`) keeps
+/// the artwork's **alpha** while replacing its RGB.  That is what retail
+/// draws for every red focus band and for the ◀ ▶ chevrons: the chevron art
+/// (`protolist__I17.dds`) is an opaque-black DXT5 whose alpha channel is the
+/// arrow, so a modulate-only pipeline painted a solid red rectangle.
+///
+/// [EVIDENCE: `art.rcf` → `art\hud\fe_permanent.p3d.rz` →
+/// `protolist__I17.dds`, DXT5 16×8, colour words 0 and an alpha ramp that
+/// traces the chevron; `protoaudiooption.gfx` `sldMusic.mcArrowLeft` colour
+/// transform `mul=[0,0,0] add=[200,0,0]`]
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HudVertex {
     pub pos: [f32; 2],
     pub color: [f32; 4],
+    /// Additive term of the colour transform (0 for every authored overlay).
+    pub bias: [f32; 4],
     /// UI-atlas UV; [`WHITE_UV`] samples the opaque white texel.
     pub uv: [f32; 2],
 }
 
-const _: () = assert!(std::mem::size_of::<HudVertex>() == 32);
+const _: () = assert!(std::mem::size_of::<HudVertex>() == 48);
 
 /// Pack overlay vertices for the GPU (little-endian `f32` fields, matching
 /// the WGSL `vec2<f32>` + `vec4<f32>` + `vec2<f32>` input).
@@ -34,9 +49,15 @@ const _: () = assert!(std::mem::size_of::<HudVertex>() == 32);
 /// `unsafe`, hence the explicit loop instead of a `bytemuck::cast_slice`;
 /// it never runs per frame for the HUD.
 pub fn hud_bytes(verts: &[HudVertex]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(verts.len() * 32);
+    let mut bytes = Vec::with_capacity(verts.len() * 48);
     for v in verts {
-        for f in v.pos.iter().chain(v.color.iter()).chain(v.uv.iter()) {
+        for f in v
+            .pos
+            .iter()
+            .chain(v.color.iter())
+            .chain(v.bias.iter())
+            .chain(v.uv.iter())
+        {
             bytes.extend_from_slice(&f.to_le_bytes());
         }
     }
@@ -51,12 +72,14 @@ pub const HUD_WGSL: &str = r#"
 struct VIn {
   @location(0) pos: vec2<f32>,
   @location(1) color: vec4<f32>,
-  @location(2) uv: vec2<f32>,
+  @location(2) bias: vec4<f32>,
+  @location(3) uv: vec2<f32>,
 };
 struct VOut {
   @builtin(position) clip: vec4<f32>,
   @location(0) color: vec4<f32>,
-  @location(1) uv: vec2<f32>,
+  @location(1) bias: vec4<f32>,
+  @location(2) uv: vec2<f32>,
 };
 @group(0) @binding(0) var ui_atlas: texture_2d<f32>;
 @group(0) @binding(1) var ui_sampler: sampler;
@@ -65,13 +88,14 @@ fn vs_main(in: VIn) -> VOut {
   var out: VOut;
   out.clip = vec4<f32>(in.pos, 0.0, 1.0);
   out.color = in.color;
+  out.bias = in.bias;
   out.uv = in.uv;
   return out;
 }
 @fragment
 fn fs_main(in: VOut) -> @location(0) vec4<f32> {
   let texel = textureSample(ui_atlas, ui_sampler, in.uv);
-  return texel * in.color;
+  return texel * in.color + in.bias;
 }
 "#;
 
@@ -321,7 +345,12 @@ fn to_ndc(x: f32, y: f32, w: f32, h: f32) -> [f32; 2] {
 }
 
 fn push_vertex(out: &mut Vec<HudVertex>, pos: [f32; 2], color: [f32; 4]) {
-    out.push(HudVertex { pos, color, uv: WHITE_UV });
+    out.push(HudVertex {
+        pos,
+        color,
+        bias: [0.0; 4],
+        uv: WHITE_UV,
+    });
 }
 
 /// An annulus around `centre` (NDC), `r_out`/`r_in` in PIXELS, with the
@@ -445,6 +474,33 @@ pub fn build_touch_hud(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// P1-26: the overlay vertex carries both halves of a Flash `CXFORM`
+    /// and the shader combines them, so a flat tint keeps the artwork's
+    /// alpha (the ◀ ▶ chevrons) while a black 4x4 bitmap still paints as a
+    /// red band.
+    #[test]
+    fn overlay_vertices_carry_the_cxform_bias() {
+        let v = HudVertex {
+            pos: [0.5, -0.25],
+            color: [0.1, 0.2, 0.3, 0.4],
+            bias: [0.5, 0.25, 0.0, 0.1],
+            uv: [0.75, 0.125],
+        };
+        let bytes = hud_bytes(&[v]);
+        assert_eq!(bytes.len(), 48, "one vertex: pos + colour + bias + uv");
+        let f = |at: usize| f32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]);
+        assert_eq!((f(0), f(4)), (0.5, -0.25));
+        assert_eq!((f(8), f(12), f(16), f(20)), (0.1, 0.2, 0.3, 0.4));
+        assert_eq!((f(24), f(28), f(32), f(36)), (0.5, 0.25, 0.0, 0.1));
+        assert_eq!((f(40), f(44)), (0.75, 0.125));
+        // The shader is `texel * colour + bias`, not modulate-only.
+        assert!(HUD_WGSL.contains("@location(2) bias: vec4<f32>"));
+        assert!(HUD_WGSL.contains("texel * in.color + in.bias"));
+        // …and every authored overlay vertex leaves the bias at zero.
+        let hud = build_touch_hud(2582.0, 1220.0, None, false);
+        assert!(hud.iter().all(|v| v.bias == [0.0; 4]));
+    }
 
     #[test]
     fn resting_hud_has_the_home_and_look_rings_only() {

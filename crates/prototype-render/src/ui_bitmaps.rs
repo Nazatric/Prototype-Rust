@@ -118,14 +118,47 @@ fn parse_image(payload: &[u8]) -> Option<BankImage<'_>> {
     None
 }
 
-/// Decode one DDS to RGBA8 at its base mip level.
+/// Decode one DDS to RGBA8 at its base mip level, **top row first**.
+///
+/// The shipped UI banks store their DDS **bottom-up**: the first decoded row
+/// is the bottom of the authored image.  GFx bitmap fills address the image
+/// with V measured from the same edge the fill matrix's `y = 0` lands on, so
+/// every page drawn straight off the decode is mirrored vertically.  The
+/// proof is `art\hud\protogammaimage.p3d.rz`: its 512x256 photo decodes with
+/// the street at the top (buildings hanging down) while the retail VIDEO
+/// page draws the same photo upright, and the mirror clears once the rows
+/// are reversed here.
+///
+/// The flip lives at decode time, not in the fill UVs, because the atlas is
+/// also sampled by the HUD and dev screens through the same V convention;
+/// glyphs are rasterized separately and never pass through this function.
+///
+/// [EVIDENCE: `art\hud\protogammaimage.p3d.rz` → `protogammaimage__I1.dds`
+/// decodes bottom-up; retail `video option menu.jpg` draws it upright]
 pub fn decode(dds: &[u8]) -> Result<(Vec<u8>, u16, u16), String> {
     let levels = dxt::decode_dds_mips(dds).map_err(|e| e.to_string())?;
     let base = levels.first().ok_or("DDS has no levels")?;
     if base.width == 0 || base.height == 0 || base.width > u16::MAX as u32 {
         return Err(format!("unsupported size {}x{}", base.width, base.height));
     }
-    Ok((base.rgba.clone(), base.width as u16, base.height as u16))
+    let (w, h) = (base.width as usize, base.height as usize);
+    let mut rgba = base.rgba.clone();
+    flip_rows(&mut rgba, w, h);
+    Ok((rgba, base.width as u16, base.height as u16))
+}
+
+/// Reverse the row order of an RGBA8 buffer in place.
+fn flip_rows(rgba: &mut [u8], width: usize, height: usize) {
+    let stride = width * 4;
+    if stride == 0 || height < 2 || rgba.len() < stride * height {
+        return;
+    }
+    for y in 0..height / 2 {
+        let (top, bottom) = (y * stride, (height - 1 - y) * stride);
+        for x in 0..stride {
+            rgba.swap(top + x, bottom + x);
+        }
+    }
 }
 
 /// What the bank decode did — the evidence a caller logs.
@@ -337,6 +370,45 @@ mod tests {
         assert_eq!(stats.skipped, 0);
         assert_eq!(atlas.len(), 1);
         assert_eq!(atlas.sample("protohud__I7.dds", 3.0, 3.0), Some([255, 255, 255, 255]));
+    }
+
+    /// A 4x8 DXT1 whose first 4-row block is white and second is black.
+    fn dds_4x8_white_then_black() -> Vec<u8> {
+        let mut d = Vec::with_capacity(128 + 16);
+        d.extend_from_slice(b"DDS ");
+        d.extend_from_slice(&124u32.to_le_bytes());
+        d.extend_from_slice(&0x0008_1007u32.to_le_bytes());
+        d.extend_from_slice(&8u32.to_le_bytes()); // height
+        d.extend_from_slice(&4u32.to_le_bytes()); // width
+        d.extend_from_slice(&16u32.to_le_bytes()); // linear size
+        d.resize(76, 0);
+        d.extend_from_slice(b"NVTT");
+        d.extend_from_slice(&4u32.to_le_bytes());
+        d.extend_from_slice(b"DXT1");
+        d.resize(128, 0);
+        d.extend_from_slice(&[0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]);
+        d.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0, 0, 0, 0]);
+        d
+    }
+
+    /// P1-26: the shipped UI banks are stored bottom-up — the file's first
+    /// 4-row band is the authored image's *bottom*.  `decode` hands the
+    /// atlas top-first so the GFx fill V (which the movie's own matrix
+    /// measures down from the art's top) is upright.
+    #[test]
+    fn ui_dds_decode_flips_the_bank_row_order() {
+        let (rgba, w, h) = decode(&dds_4x8_white_then_black()).expect("decode");
+        assert_eq!((w, h), (4, 8));
+        let px = |row: usize, col: usize| {
+            let at = (row * 4 + col) * 4;
+            [rgba[at], rgba[at + 1], rgba[at + 2], rgba[at + 3]]
+        };
+        assert_eq!(px(0, 0), [0, 0, 0, 255], "top band is the black block");
+        assert_eq!(
+            px(h as usize - 1, 3),
+            [255, 255, 255, 255],
+            "bottom band is the white block"
+        );
     }
 
     #[test]

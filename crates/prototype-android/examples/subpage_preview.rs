@@ -126,6 +126,15 @@ fn main() {
     }
 }
 
+fn probe_px() -> Option<(i32, i32)> {
+    let raw = std::env::var("GFX_PIX").ok()?;
+    let mut it = raw.split(',');
+    Some((
+        it.next()?.trim().parse().ok()?,
+        it.next()?.trim().parse().ok()?,
+    ))
+}
+
 fn draw_triangle(canvas: &mut Canvas, tri: &[HudVertex], atlas: &ImageAtlas) {
     let w = canvas.width;
     let h = canvas.height;
@@ -139,6 +148,8 @@ fn draw_triangle(canvas: &mut Canvas, tri: &[HudVertex], atlas: &ImageAtlas) {
         uv[k] = v.uv;
     }
     let c = tri[0].color;
+    // Full CXFORM as the GPU shader computes it: `texel * colour + bias`.
+    let bias = tri[0].bias;
     let area =
         (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
     if area.abs() < 1e-3 {
@@ -184,13 +195,21 @@ fn draw_triangle(canvas: &mut Canvas, tri: &[HudVertex], atlas: &ImageAtlas) {
             let ty = (v * atlas.height as f32).clamp(0.0, atlas.height as f32 - 1.0) as usize;
             let o = (ty * atlas.width as usize + tx) * 4;
             let tex = &atlas.rgba[o..o + 4];
-            let a = (tex[3] as f32 / 255.0) * c[3];
+            let a = (tex[3] as f32 / 255.0) * c[3] + bias[3];
             if a <= 0.0 {
                 continue;
             }
+            if let Some((px0, py0)) = probe_px() {
+                if x == px0 && y == py0 {
+                    eprintln!(
+                        "  px({x},{y}) tex={:?} c={:?} a={a:.3}",
+                        tex, c
+                    );
+                }
+            }
             let dst = (y as usize * w + x as usize) * 4;
             for k in 0..3 {
-                let src = tex[k] as f32 * c[k];
+                let src = tex[k] as f32 * c[k] + bias[k] * 255.0;
                 canvas.rgba[dst + k] =
                     (src * a + canvas.rgba[dst + k] as f32 * (1.0 - a)).clamp(0.0, 255.0) as u8;
             }
