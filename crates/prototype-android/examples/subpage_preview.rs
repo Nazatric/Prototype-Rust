@@ -25,6 +25,7 @@ fn page_id(name: &str) -> Option<PageId> {
         "audio" => Some(PageId::Audio),
         "controller" => Some(PageId::Controller),
         "options" => Some(PageId::Options),
+        "difficulty" => Some(PageId::Difficulty),
         _ => None,
     }
 }
@@ -115,10 +116,19 @@ fn main() {
         frame.texts,
         frame.rects.len()
     );
+    if std::env::var_os("RECTS").is_some() {
+        let mut rects: Vec<_> = frame.rects.iter().collect();
+        rects.sort_by(|a, b| a.0.cmp(b.0));
+        for (name, r) in rects {
+            println!("  rect {name:<16} {r:?}");
+        }
+    }
     let mut rows: Vec<_> = frame
         .buttons
         .iter()
-        .filter(|b| b.placement.starts_with("mcOptionBtn"))
+        .filter(|b| {
+            b.placement.starts_with("mcOptionBtn") || b.placement.starts_with("mcButton")
+        })
         .collect();
     rows.sort_by(|a, b| a.depth.cmp(&b.depth));
     for b in rows {

@@ -229,12 +229,18 @@
       "id": "P1-10",
       "phase": 1,
       "title": "Difficulty page reveal + persistent difficulty state",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
-        "PROGRESS.md (difficulty settles frame 24: 4250 -> 7886 tris)"
+        "SPECS/boot_and_menus.md \u00a76.7",
+        "catalogs/diff/actions.txt",
+        "catalogs/diff/difficulty-probe.txt",
+        "catalogs/device-p110-difficulty.png",
+        "catalogs/device-p110-easy2.png",
+        "catalogs/device-p110-back-to-menu.png",
+        "catalogs/device-p110-confirm-game.png"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "mcButton3..5 retail meaning unknown (alpha 0) - needs AVM1 or screenshot evidence."
+      "notes": "Device-verified on apk107/prototype-rs-p127.apk: NEW -> protoselectdifficulty.gfx (EASY/[NORMAL]/dim HARD, BACK/CONFIRM), focus switch, HARD rejected, BACK -> main menu, CONFIRM writes <data>/.proto_rust_cache/ui_difficulty.cfg (OLS_Profile_GameDifficulty=0) and fe_PrepareGame(Normal, 0, e01m01) -> world. HARD story unlock and mcButton3..5 + variants remain open (honest gap in SPECS \u00a76.7)."
     },
     {
       "id": "P1-11",

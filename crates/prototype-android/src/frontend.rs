@@ -48,13 +48,18 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 43] = [
+const PAGE_TEXT_KEYS: [&str; 47] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
     "OPTIONS",
     "HINT_BACK",
     "HINT_CONFIRM",
+    // Difficulty-select page (`protoselectdifficulty.gfx`).
+    "DIFFICULTY_SELECT",
+    "DIFFICULTY_1",
+    "DIFFICULTY_2",
+    "DIFFICULTY_3",
     // Sub-page navigation hints (`$RESTORE_DEFAULTS`, `$HINT_APPLY`).
     "RESTORE_DEFAULTS",
     "HINT_APPLY",
@@ -107,6 +112,32 @@ const OPTION_ROWS: [(&str, &str); 3] = [
     ("mcOptionBtn1", "AUDIO"),
     ("mcOptionBtn2", "PAUSE_CONTROLLER"),
 ];
+
+/// One difficulty-select row, matching the shipped `PresentGameTypes`
+/// loop over `mGameTypes` (only `unlocked` entries get a button, in table
+/// order, so a fresh profile sees EASY / NORMAL / HARD on
+/// `mcButton0..2` and `mcButton3..5` stay invisible).
+///
+/// `mcButton0` = EASY (`GAME_TYPE_EASY`, difficulty 0, enabled),
+/// `mcButton1` = NORMAL (`GAME_TYPE_NORMAL`, difficulty 1, enabled),
+/// `mcButton2` = HARD (`GAME_TYPE_HARD`, difficulty 2, disabled until
+/// `sgm_IsStoryComplete(0|1|2)` reports a completed story; the shipped
+/// profile has no story completion, and the retail screenshot shows HARD
+/// dimmed).
+///
+/// [EVIDENCE: `protoselectdifficulty.gfx` `Initialize01` mGameTypes
+/// literals + `WaitForQueryComplete` + `PresentGameTypes`;
+/// `Prototype Real Game Images/difficulty select.jpg` (EASY red, [NORMAL]
+/// amber brackets, HARD dim red)]
+pub(crate) const DIFFICULTY_BUTTONS: [(&str, &str, bool, i32, &str); 3] = [
+    ("mcButton0", "DIFFICULTY_1", true, 0, "EASY"),
+    ("mcButton1", "DIFFICULTY_2", true, 1, "NORMAL"),
+    ("mcButton2", "DIFFICULTY_3", false, 2, "HARD"),
+];
+
+/// Serialized key in the difficulty sidecar; the same GameDB name the
+/// shipped AVM1 passes to `db_GetInt`.
+const DIFFICULTY_KEY: &str = "OLS_Profile_GameDifficulty";
 
 /// `mcMouseSenSlider`'s 20 element labels (`$MOUSE_SEN_1_OPTION` …
 /// `$MOUSE_SEN_20_OPTION`); the field shows `SLOW - 8` for the shipped
@@ -763,6 +794,86 @@ fn overrides_file(art_archive: &std::path::Path) -> Option<PathBuf> {
         .map(|d| d.join(".proto_rust_cache").join("ui_options.cfg"))
 }
 
+/// P1-10: sidecar holding the confirmed difficulty key beside `art.rcf`.
+///
+/// Retail saves the selection through the GameDB key
+/// `OLS_Profile_GameDifficulty` (and `Proto_Save_Difficulty` in the slot
+/// save).  The port never rewrites the shipped `Saves/profile.bin`, so the
+/// committed value lives in its own cache file; a missing file means the
+/// fresh-profile default NORMAL.
+fn difficulty_file(art_archive: &std::path::Path) -> Option<PathBuf> {
+    art_archive
+        .parent()
+        .map(|d| d.join(".proto_rust_cache").join("ui_difficulty.cfg"))
+}
+
+/// Parse a difficulty sidecar; returns `None` when the file has no valid
+/// `0..=2` entry.
+fn parse_difficulty_sidecar(text: &str) -> Option<i32> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, raw)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if key != DIFFICULTY_KEY && !key.eq_ignore_ascii_case("difficulty") {
+            continue;
+        }
+        if let Ok(value) = raw.trim().parse::<i32>() {
+            if (0..=2).contains(&value) {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
+/// Write the confirmed difficulty sidecar (`OLS_Profile_GameDifficulty=N`),
+/// creating `.proto_rust_cache` beside `art.rcf` if needed.
+fn save_difficulty_file(path: &std::path::Path, value: i32) -> bool {
+    if let Some(parent) = path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            log::warn!(
+                "difficulty page: cannot create {} ({e})",
+                parent.display()
+            );
+            return false;
+        }
+    }
+    match std::fs::write(path, format!("{DIFFICULTY_KEY}={value}\n")) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!(
+                "difficulty page: cannot write {} ({e})",
+                path.display()
+            );
+            false
+        }
+    }
+}
+
+fn load_difficulty_file(art_archive: &std::path::Path) -> i32 {
+    let Some(path) = difficulty_file(art_archive) else {
+        return 1;
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return 1;
+    };
+    match parse_difficulty_sidecar(&text) {
+        Some(value) => value,
+        None => {
+            log::warn!(
+                "difficulty page: {} has no valid {DIFFICULTY_KEY}; using NORMAL",
+                path.display()
+            );
+            1
+        }
+    }
+}
+
 /// `StdOverlay` frame `STATIC_INTRO` — where the page starts its frame
 /// border.  The imported overlay sprite has 157 frames; retail stores this
 /// label in `mcOverlay.startFrame` and plays the intro from here.
@@ -839,6 +950,9 @@ pub enum PageId {
     Audio,
     /// `protocontrolleroption.gfx` — the `$PAUSE_CONTROLLER` sub-page.
     Controller,
+    /// `protoselectdifficulty.gfx` — the NEW-game difficulty page pushed by
+    /// the main menu's `GotoNewGame` (`PROTO_SELECTDIFFICULTY`).
+    Difficulty,
 }
 
 impl PageId {
@@ -849,6 +963,7 @@ impl PageId {
             PageId::Video => r"art\hud\protovideooption.gfx",
             PageId::Audio => r"art\hud\protoaudiooption.gfx",
             PageId::Controller => r"art\hud\protocontrolleroption.gfx",
+            PageId::Difficulty => r"art\hud\protoselectdifficulty.gfx",
         }
     }
 
@@ -859,6 +974,7 @@ impl PageId {
             PageId::Video => "protovideooption",
             PageId::Audio => "protoaudiooption",
             PageId::Controller => "protocontrolleroption",
+            PageId::Difficulty => "protoselectdifficulty",
         }
     }
 
@@ -890,10 +1006,27 @@ impl PageId {
     /// `protocontrolleroption.gfx`]
     pub fn nav_row(self) -> Option<usize> {
         match self {
-            PageId::Options => None,
+            PageId::Options | PageId::Difficulty => None,
             PageId::Video => Some(0),
             PageId::Audio => Some(1),
             PageId::Controller => Some(2),
+        }
+    }
+
+    /// The three option sub-pages share the `mcOptionButtons` nav and the
+    /// RESTORE DEFAULTS / APPLY model; the Options overview and the
+    /// Difficulty page do not.
+    pub fn is_option_subpage(self) -> bool {
+        matches!(self, PageId::Video | PageId::Audio | PageId::Controller)
+    }
+
+    /// Instance name of the row container that plays the page's `INTRO`
+    /// reveal (`mcOptionButtons` on the option pages, `mcButtons` on the
+    /// difficulty page).
+    pub fn reveal_placement(self) -> &'static str {
+        match self {
+            PageId::Difficulty => "mcButtons",
+            _ => "mcOptionButtons",
         }
     }
 
@@ -912,7 +1045,7 @@ impl PageId {
     /// option row is a child of it, so dotted paths start here.
     pub fn overlay(self) -> Option<&'static str> {
         match self {
-            PageId::Options => None,
+            PageId::Options | PageId::Difficulty => None,
             PageId::Video => Some("mcVideoOverlay"),
             PageId::Audio => Some("mcAudioOverlay"),
             PageId::Controller => Some("mcControllerOverlay"),
@@ -926,6 +1059,7 @@ impl PageId {
             PageId::Video => "VIDEO",
             PageId::Audio => "AUDIO",
             PageId::Controller => "PAUSE_CONTROLLER",
+            PageId::Difficulty => "DIFFICULTY_SELECT",
         }
     }
 
@@ -933,7 +1067,7 @@ impl PageId {
     /// The overview is a plain nav list ([`OPTION_ROWS`]) instead.
     pub(crate) fn rows(self) -> &'static [Row] {
         match self {
-            PageId::Options => &[],
+            PageId::Options | PageId::Difficulty => &[],
             PageId::Video => &VIDEO_ROWS,
             PageId::Audio => &AUDIO_ROWS,
             PageId::Controller => &CONTROLLER_ROWS,
@@ -959,6 +1093,7 @@ impl PageId {
     pub fn initial_selection(self) -> usize {
         match self {
             PageId::Video => 1,
+            PageId::Difficulty => 1,
             _ => 0,
         }
     }
@@ -967,7 +1102,7 @@ impl PageId {
     /// them on this platform (or hides them outright).
     pub fn hidden_widgets(self) -> &'static [&'static str] {
         match self {
-            PageId::Options => &[],
+            PageId::Options | PageId::Difficulty => &[],
             PageId::Video => &VIDEO_HIDDEN,
             PageId::Audio => &AUDIO_HIDDEN,
             PageId::Controller => &CONTROLLER_HIDDEN,
@@ -1137,6 +1272,11 @@ pub struct FrontEnd {
     /// once at boot so the attract bed and the UI sounds honour the
     /// player's MUSIC / SOUND FX sliders without re-reading the file.
     pub profile: PageSettings,
+    /// P1-10: last confirmed difficulty (`0` EASY, `1` NORMAL, `2` HARD),
+    /// restored by the Difficulty page so its initial focus matches the
+    /// player's previous choice (fresh install: NORMAL, as in retail
+    /// `difficulty select.jpg`).
+    pub difficulty: i32,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -1306,6 +1446,56 @@ fn option_row_html(text: &str, selected: bool) -> String {
         "<p align=\"left\"><font face=\"BodyFont\" size=\"21\" color=\"{colour}\" \
          letterSpacing=\"2.000000\" kerning=\"1\">{text}</font></p>"
     )
+}
+
+/// Paint the Difficulty page's three rows the way `PresentGameTypes` +
+/// `protoButton`'s `SetLabel`/`SetEnabled`/`OnHighlight`/`OnDisable`
+/// arrive at: frame 1 with a bracketed amber label for the focused enabled
+/// row, frame 0 red plain label for other enabled rows, frame 2 dim red
+/// plain label for a disabled row (HARD on a fresh profile).
+///
+/// [EVIDENCE: `protoselectdifficulty.gfx` `PresentGameTypes`;
+/// `protocontrols.gfx` `protoButton` `OnHighlight`/`OnDisable`/`SetLabel`]
+fn paint_difficulty(screen: &mut GfxScreen, strings: &[(&'static str, String)], selection: usize) {
+    for (i, &(placement, key, enabled, _, _)) in DIFFICULTY_BUTTONS.iter().enumerate() {
+        let text = bible(strings, key).unwrap_or(key);
+        let (label, frame) = if !enabled {
+            (option_row_html(text, false), 2u16)
+        } else if i == selection {
+            (option_row_html(&format!("[{text}]"), true), 1u16)
+        } else {
+            (option_row_html(text, false), 0u16)
+        };
+        screen.set_placement_label(placement, label);
+        if !screen.set_sprite_frame(placement, frame) {
+            log::warn!("difficulty page: '{placement}' has no protoButton sprite");
+        }
+    }
+}
+
+/// Row index the Difficulty page opens on for a stored difficulty value:
+/// `0` EASY, `1` NORMAL, `2` HARD when that row is enabled, otherwise the
+/// NORMAL row.  The shipped `WaitForQueryComplete` reads
+/// `db_GetInt("OLS_Profile_GameDifficulty")` and maps an EASY value to
+/// `GAME_TYPE_EASY`, a HARD value to `GAME_TYPE_HARD` when enabled, and
+/// otherwise leaves `defaultGameType = GAME_TYPE_NORMAL`.
+fn selection_for_difficulty(difficulty: i32) -> usize {
+    DIFFICULTY_BUTTONS
+        .iter()
+        .position(|&(_, _, enabled, value, _)| enabled && value == difficulty)
+        .unwrap_or(1)
+}
+
+/// Human name of a difficulty value for logs (`fe_PrepareGame` takes the
+/// integer, the port's log line shows the same EASY/NORMAL/HARD the page
+/// paints).
+pub fn difficulty_name(difficulty: i32) -> &'static str {
+    match difficulty {
+        0 => "EASY",
+        1 => "NORMAL",
+        2 => "HARD",
+        _ => "UNKNOWN",
+    }
 }
 
 /// `NavigationHintInit` text (the bar's field is right-aligned).
@@ -1988,6 +2178,7 @@ impl FrontEnd {
             page: None,
             page_strings,
             profile: PageSettings::load(&path),
+            difficulty: load_difficulty_file(&path),
         };
         if let Some(sidecar) = overrides_file(&path) {
             let n = front_end.profile.load_overrides(&sidecar);
@@ -1996,6 +2187,15 @@ impl FrontEnd {
                     "option pages: {} APPLY override(s) from {}",
                     n,
                     sidecar.display()
+                );
+            }
+        }
+        if let Some(file) = difficulty_file(&path) {
+            if file.is_file() {
+                log::info!(
+                    "difficulty page: stored difficulty {} from {}",
+                    front_end.difficulty,
+                    file.display()
                 );
             }
         }
@@ -2163,7 +2363,14 @@ impl FrontEnd {
             }
         }
 
-        let selection = id.initial_selection();
+        // P1-10: the stored difficulty selects the initial focus (fresh
+        // profile: NORMAL; the shipped `WaitForQueryComplete` reads
+        // `db_GetInt("OLS_Profile_GameDifficulty")`).
+        let selection = if id == PageId::Difficulty {
+            selection_for_difficulty(self.difficulty)
+        } else {
+            id.initial_selection()
+        };
         let settings = self.profile;
         match id {
             PageId::Options => {
@@ -2181,55 +2388,94 @@ impl FrontEnd {
             PageId::Video | PageId::Audio | PageId::Controller => {
                 self.setup_subpage(id, &mut screen);
             }
+            PageId::Difficulty => {
+                // `Initialize01` hides `mcStatic` and `mcStorageBackdrop`
+                // (only shown while the storage save is running) and every
+                // `mcButton0..5`; `PresentGameTypes` shows only the
+                // unlocked rows — on a fresh profile EASY / NORMAL / HARD
+                // on `mcButton0..2`, so `mcButton3..5` stay invisible.
+                // Only the two pushed hints (BACK, CONFIRM) are live;
+                // `mcHint3`/`mcHint4` come from the imported `StdOverlay`
+                // with empty labels and are hidden here as well.
+                for name in [
+                    "mcStatic",
+                    "mcStorageBackdrop",
+                    "mcButton3",
+                    "mcButton4",
+                    "mcButton5",
+                    "mcHint3",
+                    "mcHint4",
+                ] {
+                    if !screen.hide_placement(name) {
+                        log::warn!("front-end page: '{}' missing from {}", name, id.name());
+                    }
+                }
+                let header = self.page_string("DIFFICULTY_SELECT").unwrap_or("DIFFICULTY");
+                screen.set_placement_label(
+                    "mcScreenName",
+                    format!("<p align=\"left\">{header}</p>"),
+                );
+                for (placement, key) in [("mcHint1", "HINT_BACK"), ("mcHint2", "HINT_CONFIRM")] {
+                    if let Some(text) = self.page_string(key) {
+                        screen.set_placement_label(placement, hint_html(text));
+                    }
+                }
+                paint_difficulty(&mut screen, &self.page_strings, selection);
+            }
         }
-        if id != PageId::Options {
+        if id.is_option_subpage() {
             let baked = bake_slider_meter_fills(&mut screen.movie);
             log::info!(
                 "front-end page: {} slider meter bar fill(s) baked to white for the add tint",
                 baked
             );
         }
-        let layout = if id == PageId::Options {
-            RowLayout::default()
-        } else {
-            RowLayout::measure(&screen, id)
+        let layout = match id {
+            PageId::Options | PageId::Difficulty => RowLayout::default(),
+            _ => RowLayout::measure(&screen, id),
         };
-        if id == PageId::Options {
-            let row_labels: Vec<String> = OPTION_ROWS
-                .iter()
-                .enumerate()
-                .map(|(i, (_, key))| {
-                    option_row_html(self.page_string(key).unwrap_or(key), i == selection)
-                })
-                .collect();
-            for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
-                screen.set_placement_label(placement, row_labels[i].clone());
-                screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
+        match id {
+            PageId::Options => {
+                let row_labels: Vec<String> = OPTION_ROWS
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (_, key))| {
+                        option_row_html(self.page_string(key).unwrap_or(key), i == selection)
+                    })
+                    .collect();
+                for (i, (placement, _)) in OPTION_ROWS.iter().enumerate() {
+                    screen.set_placement_label(placement, row_labels[i].clone());
+                    screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
+                }
             }
-        } else {
-            let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
-            apply_row_paint(&mut screen, &paint);
-            log::info!(
-                "front-end page: {} row list window {layout:?}",
-                id.name()
-            );
+            PageId::Difficulty => {}
+            _ => {
+                let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
+                apply_row_paint(&mut screen, &paint);
+                log::info!(
+                    "front-end page: {} row list window {layout:?}",
+                    id.name()
+                );
+            }
         }
-        screen.set_sprite_frame("mcOptionButtons", 0);
-        let reveal_frames = character_named(&screen.movie, "mcOptionButtons")
+        let reveal_placement = id.reveal_placement();
+        screen.set_sprite_frame(reveal_placement, 0);
+        let reveal_frames = character_named(&screen.movie, reveal_placement)
             .and_then(|c| screen.movie.sprites.get(&c))
             .map(|s| s.frames.len().saturating_sub(1) as u16)
             .unwrap_or(0);
+        let row_count = match id {
+            PageId::Options => OPTION_ROWS.len(),
+            PageId::Difficulty => DIFFICULTY_BUTTONS.len(),
+            _ => id.rows().len(),
+        };
         log::info!(
             "front-end page: {} decoded on demand ({} shapes, {} sprites, {} texts, {} rows, reveal 0..{reveal_frames}, {:.1} ms)",
             id.name(),
             screen.movie.shapes.len(),
             screen.movie.sprites.len(),
             screen.movie.texts.len(),
-            if id == PageId::Options {
-                OPTION_ROWS.len()
-            } else {
-                id.rows().len()
-            },
+            row_count,
             started.elapsed().as_secs_f32() * 1000.0
         );
         self.page = Some(LoadedPage {
@@ -2353,6 +2599,20 @@ impl FrontEnd {
         let Some(id) = self.page.as_ref().map(|p| p.id) else {
             return false;
         };
+        if id == PageId::Difficulty {
+            let Some(&(_, _, enabled, _, _)) = DIFFICULTY_BUTTONS.get(index) else {
+                return false;
+            };
+            if !enabled {
+                return false;
+            }
+            let Some(page) = self.page.as_mut() else {
+                return false;
+            };
+            page.selection = index;
+            paint_difficulty(&mut page.screen, &self.page_strings, index);
+            return true;
+        }
         if id == PageId::Options {
             if index >= OPTION_ROWS.len() {
                 return false;
@@ -2398,7 +2658,11 @@ impl FrontEnd {
     /// Reset focus to the row the page opens on (used when the page is
     /// reopened).
     pub fn page_reset(&mut self) {
-        let index = self.page.as_ref().map(|p| p.id.initial_selection()).unwrap_or(0);
+        let index = match self.page.as_ref().map(|p| p.id) {
+            Some(PageId::Difficulty) => selection_for_difficulty(self.difficulty),
+            Some(id) => id.initial_selection(),
+            None => 0,
+        };
         self.page_select(index);
     }
 
@@ -2447,7 +2711,7 @@ impl FrontEnd {
         let Some(id) = self.page.as_ref().map(|p| p.id) else {
             return PageEdit::None;
         };
-        if id == PageId::Options {
+        if !id.is_option_subpage() {
             return PageEdit::None;
         }
         let rows = id.rows();
@@ -2522,7 +2786,7 @@ impl FrontEnd {
         let Some(id) = self.page.as_ref().map(|p| p.id) else {
             return false;
         };
-        if id == PageId::Options {
+        if !id.is_option_subpage() {
             return false;
         }
         self.repaint_subpage(PageSettings::SHIPPED);
@@ -2546,7 +2810,7 @@ impl FrontEnd {
         let Some(page) = self.page.as_ref() else {
             return false;
         };
-        if page.id == PageId::Options {
+        if !page.id.is_option_subpage() {
             return false;
         }
         let settings = page.settings;
@@ -2575,7 +2839,7 @@ impl FrontEnd {
         let Some(page) = self.page.as_ref() else {
             return false;
         };
-        if page.id == PageId::Options {
+        if !page.id.is_option_subpage() {
             return false;
         }
         let committed = page.committed;
@@ -2584,6 +2848,44 @@ impl FrontEnd {
             page.settings = committed;
         }
         true
+    }
+
+    /// P1-10: CONFIRM on the Difficulty page — the focused enabled row's
+    /// difficulty value, persisted to the sidecar beside `art.rcf`
+    /// (`OLS_Profile_GameDifficulty`).  Returns the value and whether the
+    /// sidecar was written.  Mirrors `GotoBtn`'s `mSelectedGameType =
+    /// button.gameType` + `fe_PrepareGame("Normal", difficulty, "e01m01")`
+    /// setup; the actual world entry stays in the app layer.
+    ///
+    /// [EVIDENCE: `protoselectdifficulty.gfx` `GotoBtn` / `NewGame` AVM1;
+    /// text bible keys `DIFFICULTY_1..3`]
+    pub fn page_confirm_difficulty(&mut self) -> Option<(i32, bool)> {
+        let value = self.selected_difficulty()?;
+        self.difficulty = value;
+        let written = difficulty_file(&self.art_archive)
+            .map(|path| save_difficulty_file(&path, value))
+            .unwrap_or(false);
+        Some((value, written))
+    }
+
+    /// [`page_confirm_difficulty`](Self::page_confirm_difficulty) with an
+    /// explicit sidecar path (tests never touch the game's data directory).
+    pub fn page_confirm_difficulty_to(&mut self, path: &std::path::Path) -> Option<i32> {
+        let value = self.selected_difficulty()?;
+        self.difficulty = value;
+        save_difficulty_file(path, value);
+        Some(value)
+    }
+
+    /// The difficulty value of the currently focused **enabled** row, if
+    /// the Difficulty page is open.
+    fn selected_difficulty(&self) -> Option<i32> {
+        let page = self.page.as_ref()?;
+        if page.id != PageId::Difficulty {
+            return None;
+        }
+        let &(_, _, enabled, value, _) = DIFFICULTY_BUTTONS.get(page.selection)?;
+        enabled.then_some(value)
     }
 
     /// Hold the row container at the end of its authored `INTRO` (see
@@ -2606,7 +2908,7 @@ impl FrontEnd {
         } else {
             reveal.min(page.reveal_frames)
         };
-        page.screen.set_sprite_frame("mcOptionButtons", reveal);
+        page.screen.set_sprite_frame(page.id.reveal_placement(), reveal);
         // The page movie stops on its own last authored frame
         // (`protooptions.gfx`: root frame 2 of 3), not frame 0.
         let root = page.screen.movie.stop_frame.unwrap_or(0);
@@ -3024,6 +3326,206 @@ mod tests {
             .button_labels
             .get("mcOptionBtn0")
             .is_some_and(|l| l.contains("#c80000")));
+    }
+
+    /// P1-10: the Difficulty page (`protoselectdifficulty.gfx`) is decoded
+    /// on demand from the retail archive.  Fresh profile: EASY / NORMAL
+    /// enabled, HARD disabled and dimmed, NORMAL focused with brackets,
+    /// rows 3..5 / `mcStatic` / `mcStorageBackdrop` hidden, header
+    /// DIFFICULTY, hints BACK/CONFIRM, and the 38-frame `mcButtons` intro
+    /// ends with all visible rows opaque.
+    ///
+    /// [EVIDENCE: `protoselectdifficulty.gfx` `Initialize01` +
+    /// `PresentGameTypes` AVM1; `protocontrols.gfx` `protoButton`;
+    /// `Prototype Real Game Images/difficulty select.jpg`]
+    #[test]
+    fn the_difficulty_page_loads_on_demand_with_shipped_rows_and_focus() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        // Deterministic: the device sidecar may already hold another value.
+        fe.difficulty = 1;
+        fe.open_page(PageId::Difficulty).expect("open difficulty");
+        assert_eq!(fe.page_id(), Some(PageId::Difficulty));
+        assert_eq!(fe.page_selection(), 1, "fresh profile focuses NORMAL");
+        assert_eq!(fe.page_reveal_frames(), 37, "mcButtons is a 38-frame intro");
+
+        let page = fe.page.as_ref().expect("page loaded");
+        let screen = &page.screen;
+        for name in [
+            "mcStatic",
+            "mcStorageBackdrop",
+            "mcButton3",
+            "mcButton4",
+            "mcButton5",
+            "mcHint3",
+            "mcHint4",
+        ] {
+            assert!(screen.is_hidden(name), "{name} must be hidden");
+        }
+        let label = |placement: &str| {
+            screen
+                .button_labels
+                .get(placement)
+                .map(String::as_str)
+                .unwrap_or("")
+        };
+        assert!(label("mcButton0").contains("EASY"));
+        assert!(label("mcButton0").contains("#c80000"));
+        assert!(!label("mcButton0").contains('['));
+        assert!(label("mcButton1").contains("[NORMAL]"));
+        assert!(label("mcButton1").contains("#ffa448"));
+        assert!(label("mcButton2").contains("HARD"));
+        assert!(label("mcButton2").contains("#c80000"));
+        assert!(!label("mcButton2").contains('['));
+        assert!(label("mcScreenName").contains("DIFFICULTY"));
+        assert!(label("mcHint1").contains("BACK"));
+        assert!(label("mcHint2").contains("CONFIRM"));
+
+        // Before the intro plays every row is alpha 0 (the `mcButtons`
+        // frame 0 fade); after the reveal the rows draw.  Entering the page
+        // holds the settled intro: three live rows only, and every hit
+        // target lies inside the 1280x720 stage.
+        let intro = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("intro frame");
+        fe.page_skip_intro();
+        let settled = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("settled frame");
+        assert!(
+            intro.triangles < settled.triangles,
+            "intro rows are alpha 0 and must draw fewer triangles ({} vs {})",
+            intro.triangles,
+            settled.triangles
+        );
+        let mut rows: Vec<&str> = settled
+            .buttons
+            .iter()
+            .map(|b| b.placement.as_str())
+            .filter(|p| {
+                p.starts_with("mcButton") && p.ends_with(|c: char| c.is_ascii_digit())
+            })
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(rows, vec!["mcButton0", "mcButton1", "mcButton2"]);
+        for b in &settled.buttons {
+            assert!(
+                b.rect[0] >= 0.0
+                    && b.rect[2] <= 1280.0
+                    && b.rect[1] >= 0.0
+                    && b.rect[3] <= 720.0,
+                "{} outside the stage: {:?}",
+                b.placement,
+                b.rect
+            );
+        }
+        for name in ["mcHint1", "mcHint2", "mcScreenName"] {
+            assert!(
+                settled.rects.contains_key(name),
+                "{name} missing from {:?}",
+                settled.rects.keys().collect::<Vec<_>>()
+            );
+        }
+
+        // P1-10: the same frame at the phone's surface size must map the
+        // retail tap points onto the intended rows (the device test caught
+        // a mismatch between the preview rows and the hit targets).
+        let device = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 2712.0, 1220.0)
+            .expect("device frame");
+        let hit_at = |x: f32, y: f32| {
+            prototype_render::gfx_ui::hit_button(&device, x, y)
+                .map(|b| b.placement.clone())
+        };
+        // Stage -> surface: scale 1220/720, ox (2712 - 1280*scale)/2.
+        assert_eq!(hit_at(528.0, 404.0).as_deref(), Some("mcButton0"), "EASY");
+        assert_eq!(hit_at(570.0, 459.0).as_deref(), Some("mcButton1"), "NORMAL");
+        assert_eq!(hit_at(528.0, 513.0).as_deref(), Some("mcButton2"), "HARD");
+
+        // Up/down selection moves between the two enabled rows; HARD is
+        // disabled so focus cannot land on it.
+        assert!(fe.page_select(0));
+        assert_eq!(fe.page_selection(), 0);
+        assert!(!fe.page_select(2), "HARD is disabled on a fresh profile");
+        assert_eq!(fe.page_selection(), 0);
+        assert!(!fe.page_select(3));
+        let page = fe.page.as_ref().expect("page loaded");
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcButton0")
+            .is_some_and(|l| l.contains("[EASY]") && l.contains("#ffa448")));
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcButton1")
+            .is_some_and(|l| l.contains("NORMAL") && !l.contains('[')));
+        // The Difficulty page is not an option sub-page: no edits/defaults.
+        assert!(matches!(
+            fe.page_edit_row(0, None),
+            PageEdit::None | PageEdit::NotEditable(_)
+        ));
+        assert!(!fe.page_restore_defaults());
+        assert!(!fe.page_apply());
+        assert!(!fe.page_revert());
+    }
+
+    /// P1-10: stored difficulty restores the focus and CONFIRM writes the
+    /// sidecar key (`OLS_Profile_GameDifficulty`), never the shipped save.
+    #[test]
+    fn difficulty_selection_persists_to_the_sidecar_and_restores_focus() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.difficulty = 0;
+        fe.open_page(PageId::Difficulty).expect("open difficulty");
+        assert_eq!(fe.page_selection(), 0, "stored EASY restores EASY focus");
+
+        // Opening HARD (stored value 2) falls back to NORMAL while HARD is
+        // disabled.
+        fe.open_page(PageId::Options).expect("options");
+        fe.difficulty = 2;
+        fe.open_page(PageId::Difficulty).expect("difficulty again");
+        assert_eq!(fe.page_selection(), 1, "disabled HARD falls back to NORMAL");
+
+        // Confirm EASY and round-trip the sidecar.
+        assert!(fe.page_select(0));
+        let scratch = std::env::temp_dir().join(format!(
+            "prototype-difficulty-{}.cfg",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&scratch);
+        assert_eq!(fe.page_confirm_difficulty_to(&scratch), Some(0));
+        assert_eq!(fe.difficulty, 0);
+        let text = std::fs::read_to_string(&scratch).expect("sidecar written");
+        assert!(
+            text.contains("OLS_Profile_GameDifficulty=0"),
+            "sidecar: {text:?}"
+        );
+        assert_eq!(parse_difficulty_sidecar(&text), Some(0));
+        assert_eq!(parse_difficulty_sidecar("OLS_Profile_GameDifficulty=7"), None);
+        assert_eq!(parse_difficulty_sidecar("difficulty=1\n"), Some(1));
+        let _ = std::fs::remove_file(&scratch);
+
+        // Confirm persists in memory; reopening restores the selection.
+        fe.open_page(PageId::Options).expect("options");
+        fe.open_page(PageId::Difficulty).expect("difficulty");
+        assert_eq!(fe.page_selection(), 0);
+        // NORMAL confirm value 1, and HARD can never be confirmed while
+        // disabled.
+        assert!(fe.page_select(1));
+        let scratch2 = std::env::temp_dir().join(format!(
+            "prototype-difficulty-b-{}.cfg",
+            std::process::id()
+        ));
+        assert_eq!(fe.page_confirm_difficulty_to(&scratch2), Some(1));
+        assert_eq!(fe.difficulty, 1);
+        let _ = std::fs::remove_file(&scratch2);
     }
 
     /// P1-26: the red focus band and the ◀ ▶ chevrons are Flash

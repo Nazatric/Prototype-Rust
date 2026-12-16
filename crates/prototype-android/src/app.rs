@@ -2039,6 +2039,35 @@ impl App {
         self.look_stick = None;
     }
 
+    /// P1-10: confirm the focused difficulty on `protoselectdifficulty.gfx`
+    /// (retail `GotoBtn` -> `NewGame` -> `fe_PrepareGame("Normal", diff,
+    /// "e01m01")` -> `fe_StartGame`).  The selected value is persisted to
+    /// the sidecar beside `art.rcf` before entering the world; the world
+    /// boot still has to be ready first, as on the main menu.
+    fn confirm_difficulty(&mut self) {
+        if self.world_boot.is_some() {
+            log::info!(
+                "front-end: difficulty confirmed but the world is still loading; stay on the page"
+            );
+            return;
+        }
+        let result = self
+            .frontend
+            .as_mut()
+            .and_then(|fe| fe.page_confirm_difficulty());
+        let Some((value, written)) = result else {
+            log::warn!("front-end: difficulty confirm with no enabled row selected");
+            return;
+        };
+        log::info!(
+            "front-end: fe_PrepareGame(Normal, {value} [{}], e01m01) + fe_StartGame -> game (difficulty sidecar {})",
+            crate::frontend::difficulty_name(value),
+            if written { "written" } else { "write FAILED" }
+        );
+        self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Select);
+        self.enter_game();
+    }
+
     /// Open one of the shipped sub-pages (`protooptions.gfx`, …) on demand.
     /// The movie and its `ImportAssets2` siblings are decoded the first time
     /// the page opens, then reused.
@@ -4972,7 +5001,13 @@ impl ApplicationHandler for App {
                                                 "front-end: 'New' — the world is still loading; stay on the menu"
                                             );
                                         } else {
-                                            self.enter_game();
+                                            // P1-10: the main menu's
+                                            // `GotoNewGame` pushes
+                                            // `PROTO_SELECTDIFFICULTY`
+                                            // (`protoselectdifficulty.gfx`).
+                                            self.enter_page(
+                                                crate::frontend::PageId::Difficulty,
+                                            );
                                         }
                                     } else if btn.name == "Dev" {
                                         self.play_menu_sound(
@@ -5012,7 +5047,8 @@ impl ApplicationHandler for App {
                             // shipped sub-pages (video/audio/controller).
                             // Rows are the shipped `mcOptionBtn0..2`, the
                             // bottom `mcHint1` bar is `$HINT_BACK`.
-                            let (back, defaults, apply, hit, row_hit) =
+                            let subpage = page.is_option_subpage();
+                            let (back, defaults, apply, confirm, hit, row_hit) =
                                 match self.page_cache.as_ref() {
                                     Some((_, f)) => {
                                         let inside = |r: &[f32; 4]| {
@@ -5023,16 +5059,21 @@ impl ApplicationHandler for App {
                                         };
                                         let back =
                                             f.rects.get("mcHint1").is_some_and(|r| inside(r));
-                                        let defaults =
-                                            f.rects.get("mcHint2").is_some_and(|r| inside(r));
-                                        let apply =
-                                            f.rects.get("mcHint3").is_some_and(|r| inside(r));
+                                        // P1-10: Difficulty's second hint is
+                                        // CONFIRM (`$BJU_SYMBOL` + `$HINT_CONFIRM`),
+                                        // not RESTORE DEFAULTS.
+                                        let confirm = page == crate::frontend::PageId::Difficulty
+                                            && f.rects.get("mcHint2").is_some_and(|r| inside(r));
+                                        let defaults = subpage
+                                            && f.rects.get("mcHint2").is_some_and(|r| inside(r));
+                                        let apply = subpage
+                                            && f.rects.get("mcHint3").is_some_and(|r| inside(r));
                                         // P1-25: the first value row under the
                                         // finger, with the tap's position across
                                         // the slider's meter strip (the shipped
                                         // `protoslider HandleOnPress` equivalent).
                                         let mut row_hit: Option<(usize, Option<f32>)> = None;
-                                        if page != crate::frontend::PageId::Options {
+                                        if subpage {
                                             let meter = f
                                                 .rects
                                                 .get("mcMeterContainer")
@@ -5060,15 +5101,25 @@ impl ApplicationHandler for App {
                                             back,
                                             defaults,
                                             apply,
+                                            confirm,
                                             prototype_render::gfx_ui::hit_button(f, x, y).cloned(),
                                             row_hit,
                                         )
                                     }
-                                    None => (false, false, false, None, None),
+                                    None => (false, false, false, false, None, None),
                                 };
                             if back {
                                 if page == crate::frontend::PageId::Options {
                                     log::info!("front-end: options BACK hint -> main menu");
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
+                                    self.open_menu();
+                                } else if page == crate::frontend::PageId::Difficulty {
+                                    // Retail `OnInput` B: PopScreen back to
+                                    // the main menu, nothing persisted.
+                                    log::info!("front-end: difficulty BACK hint -> main menu");
                                     self.play_menu_sound(
                                         MenuSoundFamily::Main,
                                         MenuSound::Back,
@@ -5095,9 +5146,63 @@ impl ApplicationHandler for App {
                                 self.look_stick = None;
                                 return;
                             }
+                            if page == crate::frontend::PageId::Difficulty {
+                                if confirm {
+                                    self.confirm_difficulty();
+                                    self.touch_stick = None;
+                                    self.look_stick = None;
+                                    return;
+                                }
+                                if let Some(btn) = hit {
+                                    let row = btn
+                                        .placement
+                                        .strip_prefix("mcButton")
+                                        .and_then(|s| s.parse::<usize>().ok());
+                                    if let Some(row) = row {
+                                        if let Some(&(_, _, enabled, _, name)) =
+                                            crate::frontend::DIFFICULTY_BUTTONS.get(row)
+                                        {
+                                            if !enabled {
+                                                log::info!(
+                                                    "front-end: difficulty row '{name}' is disabled on this profile"
+                                                );
+                                            } else {
+                                                let current = self
+                                                    .frontend
+                                                    .as_ref()
+                                                    .map(|fe| fe.page_selection())
+                                                    .unwrap_or(1);
+                                                if row != current {
+                                                    if let Some(fe) = self.frontend.as_mut() {
+                                                        fe.page_select(row);
+                                                    }
+                                                    self.play_menu_sound(
+                                                        MenuSoundFamily::Main,
+                                                        MenuSound::Nav,
+                                                    );
+                                                    self.page_cache = None;
+                                                    log::info!(
+                                                        "front-end: difficulty cursor -> '{name}' ({})",
+                                                        btn.placement
+                                                    );
+                                                } else {
+                                                    self.confirm_difficulty();
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    log::debug!(
+                                        "front-end: tap outside the difficulty rows ({x:.0},{y:.0})"
+                                    );
+                                }
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
                             // P1-25: `mcHint2` RESTORE DEFAULTS / `mcHint3`
                             // APPLY on the shipped sub-pages.
-                            if page != crate::frontend::PageId::Options && defaults {
+                            if subpage && defaults {
                                 if let Some(fe) = self.frontend.as_mut() {
                                     fe.page_restore_defaults();
                                 }
@@ -5114,7 +5219,7 @@ impl ApplicationHandler for App {
                                 self.look_stick = None;
                                 return;
                             }
-                            if page != crate::frontend::PageId::Options && apply {
+                            if subpage && apply {
                                 let saved = self
                                     .frontend
                                     .as_mut()
@@ -5328,12 +5433,18 @@ impl ApplicationHandler for App {
                         )
                     {
                         match self.screen {
+                            // P1-10: Difficulty is pushed from the main
+                            // menu (`GotoNewGame`), so B pops straight
+                            // back there (`ExitScreen`), not into Options.
+                            crate::frontend::Screen::Page(crate::frontend::PageId::Difficulty) => {
+                                log::info!("front-end: ESC 'difficulty' -> main menu");
+                                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
+                                self.open_menu();
+                            }
                             // A sub-page pops back to the Options overview;
                             // the overview and the dev screen leave to the
                             // main menu.
-                            crate::frontend::Screen::Page(page)
-                                if page != crate::frontend::PageId::Options =>
-                            {
+                            crate::frontend::Screen::Page(page) if page.is_option_subpage() => {
                                 log::info!("front-end: ESC '{}' -> options", page.name());
                                 self.play_menu_sound(
                                     MenuSoundFamily::HighTech,

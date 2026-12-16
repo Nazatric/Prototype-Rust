@@ -470,6 +470,86 @@ Measured result on the previews (`catalogs/p126/page-{video,audio}-reveal31.png`
 stage 1280×720): band r=79 vs retail 80, chevrons and meters red, gamma photo
 upright, VIDEO rows RESOLUTION…GRAPHIC QUALITY on slots 0…4 at 420.8 + 32·i.
 
+### 6.7 Difficulty page and persistent difficulty (P1-10)
+
+The main menu's `NEW` is retail `GotoNewGame`, which pushes
+`PROTO_SELECTDIFFICULTY` (`art\hud\protoselectdifficulty.gfx`).  The movie
+imports `protocontrols.swf` (the shared `protoButton`), `gfxfontlib.swf`,
+`stdoverlay.swf`, `StdFrame.swf` and `protostatictransition.swf`; the port
+resolves those siblings from `art.rcf` on first open (1280×720, 3 root
+frames, 9 shapes, 28 sprites, 7 texts, 4 imports).
+
+`Initialize01` hides `mcStatic` and `mcStorageBackdrop` (only used while the
+storage save runs) and `mcButton0..5`; `PresentGameTypes` then shows one row
+per unlocked game type.  On a shipped fresh profile the three unlocked rows
+are `mcButton0` EASY (`GAME_TYPE_EASY`, value 0), `mcButton1` NORMAL
+(`GAME_TYPE_NORMAL`, value 1, the default) and `mcButton2` HARD
+(`GAME_TYPE_HARD`, value 2, **disabled/dimmed** until a story is complete);
+`mcButton3..5` stay invisible.  Only `mcHint1` BACK and `mcHint2` CONFIRM are
+live; the imported overlay's `mcHint3`/`mcHint4` have empty labels and are
+hidden.
+
+`paint_difficulty` reproduces `protoButton.SetLabel` + `OnHighlight` /
+`OnDisable`: focused enabled row = `[DIFFICULTY_n]` frame 1 amber
+(`#ffa448`), other enabled rows = plain label frame 0 red (`#c80000`),
+disabled row = plain label frame 2 dim.  The selection is two-stage like the
+other pages (tap a different enabled row to focus it, tap the focused row to
+confirm); HARD taps are rejected by `DIFFICULTY_BUTTONS[].enabled`.
+BACK (`mcHint1`) and B/ESC pop straight to the main menu (`ExitScreen`),
+because Difficulty is pushed from there and not from the Options stack.
+
+[EVIDENCE: `protoselectdifficulty.gfx` AVM1 dump `catalogs/diff/actions.txt`
+(`Initialize01`, `Initialize02`, `WaitForQueryComplete`, `PresentGameTypes`,
+`GotoBtn`, `NewGame`, hint labels); `catalogs/diff/difficulty-probe.txt`
+(row/widget geometry); `protocontrols.gfx` `protoButton`
+(`SetLabel`/`SetEnabled`/`OnHighlight`/`OnDisable`,
+`catalogs/diff/protocontrols-actions.txt`); retail ground truth
+`Prototype Real Game Images/difficulty select.jpg` (EASY red, [NORMAL] amber,
+HARD dim, BACK/CONFIRM)]
+[EVIDENCE: settled 1280×720 frame — `mcScreenName` DIFFICULTY
+[107.95,168.45,231.65,185.95]; `mcButton0` [123.95,231.1,178.75,245.8],
+`mcButton1` [124.05,260.1,227.7,281.25], `mcButton2`
+[123.95,295.4,179.2,310.1]; `mcButtons` [123.9,231.15,227.7,406.4];
+`mcHint1` [63.15,646.75,110.4,660.75], `mcHint2`
+[348.75,646.7,426.45,660.7]; `reveal 0..37` (`mcButtons` 38-frame intro,
+frame 3 row 0 alpha 256, frame 6 row 1, frame 9 row 2 — the 3-frame stagger
+already seen on the option pages)]
+
+**Persistent difficulty.**  The page opens on the stored difficulty
+(`db_GetInt("OLS_Profile_GameDifficulty")` in `WaitForQueryComplete`): value
+0 focuses EASY, 1 NORMAL, 2 HARD when enabled, anything else/disabled falls
+back to NORMAL.  CONFIRM commits the focused enabled value and calls the
+retail `fe_PrepareGame("Normal", value, "e01m01")` + `fe_StartGame`.  Like the
+Options APPLY (P1-25), the port never rewrites the shipped
+`Saves/profile.bin`: it writes `<art parent>/.proto_rust_cache/ui_difficulty.cfg`
+(`OLS_Profile_GameDifficulty=N`) and layers it over the decoded profile at
+boot.  [UNVERIFIED_HYPOTHESIS: the sidecar file; only the GameDB key and the
+`Proto_Save_Difficulty` save key are certain (`prototype-save`).]
+
+**Device-verified** on `apk107/prototype-rs-p127.apk` (POCO X7 Pro,
+Mali-G720, 2712×1220):
+
+* tapping NEW opened the page in ~6 ms
+  (`protoselectdifficulty decoded on demand (9 shapes, 28 sprites, 7 texts,
+  3 rows, reveal 0..37)`) with DIFFICULTY / EASY / [NORMAL] / dim HARD /
+  BACK / CONFIRM and no `mcButton3..5` (`catalogs/device-p110-difficulty.png`);
+* tapping EASY moved the brackets (`difficulty cursor -> 'EASY'
+  (mcButton0)`; `catalogs/device-p110-easy2.png`), a HARD tap logged
+  `difficulty row 'HARD' is disabled on this profile`;
+* BACK logged `difficulty BACK hint -> main menu`
+  (`catalogs/device-p110-back-to-menu.png`);
+* CONFIRM logged `fe_PrepareGame(Normal, 0 [EASY], e01m01) + fe_StartGame ->
+  game (difficulty sidecar written)`, wrote exactly
+  `OLS_Profile_GameDifficulty=0`, and entered the world
+  (`catalogs/device-p110-confirm-game.png`); the previous run had written
+  `OLS_Profile_GameDifficulty=1` and a rerun restored the NORMAL focus.
+
+**Honest gaps.**  HARD's story-completion unlock (`sgm_IsStoryComplete`) and
+the retail `+` game-type variants (`mcButton3..5`) are not decoded; the page
+therefore only offers the fresh-profile three.  There is still no AVM1: the
+labels, disable state, reveal and focus are Rust equivalents of the movie's
+actions, and the storage-save backdrop is never shown.
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are

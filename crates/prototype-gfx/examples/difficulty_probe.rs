@@ -83,4 +83,20 @@ fn main() {
         println!("--- char #{id} ---");
         dump(&movie, id, 0, &mut seen);
     }
+    if let Some(s) = movie.sprites.get(&14) {
+        println!("--- mcButtons #14 frame timeline ({}) ---", s.frames.len());
+        for (fi, frame) in s.frames.iter().enumerate() {
+            let a: Vec<String> = frame
+                .iter()
+                .map(|o| {
+                    format!(
+                        "{}:a{}",
+                        o.name.as_deref().unwrap_or("-"),
+                        o.color.mul[3]
+                    )
+                })
+                .collect();
+            println!("f{fi:02}: {}", a.join(" "));
+        }
+    }
 }
