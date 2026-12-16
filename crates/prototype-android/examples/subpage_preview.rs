@@ -28,6 +28,7 @@ fn page_id(name: &str) -> Option<PageId> {
         "difficulty" => Some(PageId::Difficulty),
         "extras" => Some(PageId::Extras),
         "credits" => Some(PageId::Credits),
+        "saveload" => Some(PageId::SaveLoad),
         _ => None,
     }
 }

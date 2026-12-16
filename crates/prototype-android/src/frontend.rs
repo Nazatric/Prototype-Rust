@@ -48,13 +48,20 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 50] = [
+const PAGE_TEXT_KEYS: [&str; 54] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
     "OPTIONS",
     "HINT_BACK",
     "HINT_CONFIRM",
+    // Save/load page header (`mcFrame.setLabel($LOAD_GAME)` in
+    // `protosaveload.gfx` `Initialize01`) and its row labels
+    // (`$NEW`/`$CONTINUE`/`$QUIT`; `$OPTIONS`/`$EXTRAS` are above).
+    "LOAD_GAME",
+    "NEW",
+    "CONTINUE",
+    "QUIT",
     // Difficulty-select page (`protoselectdifficulty.gfx`).
     "DIFFICULTY_SELECT",
     "DIFFICULTY_1",
@@ -152,6 +159,28 @@ pub(crate) const EXTRAS_BUTTONS: [(&str, &str, &str); 2] = [
     ("mcBtnCredits", "CREDITS", "CREDITS"),
     ("mcBtnPromo", "PROMOCODE", "CHEAT CODE"),
 ];
+
+/// Rows `protosaveload.gfx` `Initialize01` labels and enables in the PC
+/// (`RAD_WIN32`) branch: `(placement, bible key, fallback, enabled)`.
+///
+/// [EVIDENCE: `protosaveload.gfx` AVM1 `Initialize01` —
+/// `mcBtnNew.SetLabel("$NEW"); mcBtnContinue.SetLabel("$CONTINUE");
+/// mcBtnOptions.SetLabel("$OPTIONS"); mcBtnCredits.SetLabel("$EXTRAS");
+/// mcBtnNew/Options/Credits.SetEnabled(false);
+/// mcBtnContinue.OnHighlight(0)`; the QUIT row is labelled, disabled and
+/// kept visible only on non-WIN32 platforms, and hidden (`_visible=false`)
+/// on PC; root placements `mcBtnQuit`/`Credits`/`Options`/`Continue`/`New`]
+pub(crate) const SAVELOAD_BUTTONS: [(&str, &str, &str, bool); 5] = [
+    ("mcBtnNew", "NEW", "NEW", false),
+    ("mcBtnContinue", "CONTINUE", "CONTINUE", true),
+    ("mcBtnOptions", "OPTIONS", "OPTIONS", false),
+    ("mcBtnCredits", "EXTRAS", "EXTRAS", false),
+    ("mcBtnQuit", "QUIT", "QUIT", false),
+];
+
+/// Row index of the enabled CONTINUE button on `protosaveload.gfx` (the
+/// fixed highlight target, `mcBtnContinue.OnHighlight(0)`).
+pub const SAVELOAD_CONTINUE_ROW: usize = 1;
 
 /// Serialized key in the extras sidecar; retail stores the same selection
 /// index under `EXTRASMENU_CURSELECTION` in `gStorage`.
@@ -1048,6 +1077,11 @@ pub enum PageId {
     /// `protocredits.gfx` — the CREDITS page pushed by the Extras row
     /// (`PROTO_CREDITS`); plays the shipped `credits_english.txt` roll.
     Credits,
+    /// `protosaveload.gfx` — the load-in-progress screen pushed by the
+    /// main menu's CONTINUE row (`sgm_LoadGame`): plain backdrop, header
+    /// `$LOAD_GAME`, QUIT/backdrop/static hidden on PC, only CONTINUE
+    /// enabled and highlighted, NEW/OPTIONS/EXTRAS disabled.
+    SaveLoad,
 }
 
 impl PageId {
@@ -1061,6 +1095,7 @@ impl PageId {
             PageId::Difficulty => r"art\hud\protoselectdifficulty.gfx",
             PageId::Extras => r"art\hud\protoextras.gfx",
             PageId::Credits => r"art\hud\protocredits.gfx",
+            PageId::SaveLoad => r"art\hud\protosaveload.gfx",
         }
     }
 
@@ -1074,6 +1109,7 @@ impl PageId {
             PageId::Difficulty => "protoselectdifficulty",
             PageId::Extras => "protoextras",
             PageId::Credits => "protocredits",
+            PageId::SaveLoad => "protosaveload",
         }
     }
 
@@ -1105,7 +1141,11 @@ impl PageId {
     /// `protocontrolleroption.gfx`]
     pub fn nav_row(self) -> Option<usize> {
         match self {
-            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => None,
+            PageId::Options
+            | PageId::Difficulty
+            | PageId::Extras
+            | PageId::Credits
+            | PageId::SaveLoad => None,
             PageId::Video => Some(0),
             PageId::Audio => Some(1),
             PageId::Controller => Some(2),
@@ -1128,7 +1168,7 @@ impl PageId {
             // Extras pushes its rows straight into the settled overlay (no
             // `INTRO` container), and Credits' row container is not animated
             // at all; `""` means "no reveal to drive".
-            PageId::Extras | PageId::Credits => "",
+            PageId::Extras | PageId::Credits | PageId::SaveLoad => "",
             _ => "mcOptionButtons",
         }
     }
@@ -1148,7 +1188,11 @@ impl PageId {
     /// option row is a child of it, so dotted paths start here.
     pub fn overlay(self) -> Option<&'static str> {
         match self {
-            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => None,
+            PageId::Options
+            | PageId::Difficulty
+            | PageId::Extras
+            | PageId::Credits
+            | PageId::SaveLoad => None,
             PageId::Video => Some("mcVideoOverlay"),
             PageId::Audio => Some("mcAudioOverlay"),
             PageId::Controller => Some("mcControllerOverlay"),
@@ -1165,6 +1209,7 @@ impl PageId {
             PageId::Difficulty => "DIFFICULTY_SELECT",
             PageId::Extras => "EXTRAS",
             PageId::Credits => "CREDITS",
+            PageId::SaveLoad => "LOAD_GAME",
         }
     }
 
@@ -1172,7 +1217,11 @@ impl PageId {
     /// The overview is a plain nav list ([`OPTION_ROWS`]) instead.
     pub(crate) fn rows(self) -> &'static [Row] {
         match self {
-            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => &[],
+            PageId::Options
+            | PageId::Difficulty
+            | PageId::Extras
+            | PageId::Credits
+            | PageId::SaveLoad => &[],
             PageId::Video => &VIDEO_ROWS,
             PageId::Audio => &AUDIO_ROWS,
             PageId::Controller => &CONTROLLER_ROWS,
@@ -1199,6 +1248,7 @@ impl PageId {
         match self {
             PageId::Video => 1,
             PageId::Difficulty => 1,
+            PageId::SaveLoad => SAVELOAD_CONTINUE_ROW,
             _ => 0,
         }
     }
@@ -1207,7 +1257,11 @@ impl PageId {
     /// them on this platform (or hides them outright).
     pub fn hidden_widgets(self) -> &'static [&'static str] {
         match self {
-            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => &[],
+            PageId::Options
+            | PageId::Difficulty
+            | PageId::Extras
+            | PageId::Credits
+            | PageId::SaveLoad => &[],
             PageId::Video => &VIDEO_HIDDEN,
             PageId::Audio => &AUDIO_HIDDEN,
             PageId::Controller => &CONTROLLER_HIDDEN,
@@ -1631,6 +1685,37 @@ fn paint_extras(screen: &mut GfxScreen, strings: &[(&'static str, String)], sele
         screen.set_placement_label(placement, label);
         if !screen.set_sprite_frame(placement, frame) {
             log::warn!("extras page: '{placement}' has no protoButton sprite");
+        }
+    }
+}
+
+/// Paint `protosaveload.gfx` the way `Initialize01` arrives at on the PC
+/// (`RAD_WIN32`) build: CONTINUE carries `OnHighlight(0)` (frame 1 with the
+/// bracketed amber label); NEW, OPTIONS and EXTRAS are disabled (frame 2,
+/// plain red label); QUIT is `_visible = false`, so it is hidden and left
+/// unlabelled just like the AVM1 branch that never calls its `SetLabel`.
+///
+/// [EVIDENCE: `protosaveload.gfx` AVM1 `Initialize01`; `protoButton`
+/// frames 0 normal / 1 `Highlight` / 2 `Disabled`; `protocontrols.gfx`]
+fn paint_saveload(screen: &mut GfxScreen, strings: &[(&'static str, String)]) {
+    for &(placement, key, fallback, enabled) in SAVELOAD_BUTTONS.iter() {
+        if placement == "mcBtnQuit" {
+            // `not (PLATFORM == RAD_WIN32)` is false on PC, so the ActionIf
+            // jumps past the non-PC label/enable path to `_visible = false`.
+            if !screen.hide_placement(placement) {
+                log::warn!("saveload page: '{placement}' missing from protosaveload.gfx");
+            }
+            continue;
+        }
+        let text = bible(strings, key).unwrap_or(fallback);
+        let (label, frame) = if enabled {
+            (option_row_html(&format!("[{text}]"), true), 1u16)
+        } else {
+            (option_row_html(text, false), 2u16)
+        };
+        screen.set_placement_label(placement, label);
+        if !screen.set_sprite_frame(placement, frame) {
+            log::warn!("saveload page: '{placement}' has no protoButton sprite");
         }
     }
 }
@@ -2788,6 +2873,7 @@ impl FrontEnd {
         let selection = match id {
             PageId::Difficulty => selection_for_difficulty(self.difficulty),
             PageId::Extras => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
+            PageId::SaveLoad => SAVELOAD_CONTINUE_ROW,
             _ => id.initial_selection(),
         };
         let settings = self.profile;
@@ -2900,6 +2986,56 @@ impl FrontEnd {
                 screen.set_placement_label("mcBtnPromo", option_row_html("CHEAT CODE", false));
                 screen.set_sprite_frame("mcBtnPromo", 2);
             }
+            PageId::SaveLoad => {
+                // `Initialize01` on PC (`RAD_WIN32`): `mcStatic` and
+                // `mcStorageBackdrop` are hidden (the ActionIf before the
+                // PS3 check hides them whenever the platform is not
+                // `RAD_PS3_PPU`); `mcOverlay.startFrame = STATIC_INTRO`;
+                // header is `$LOAD_GAME`; no navigation hints are pushed, so
+                // every imported hint bar stays empty/hidden.  `mcBtnQuit`
+                // is hidden by `paint_saveload`.
+                for name in ["mcStatic", "mcStorageBackdrop"] {
+                    if !screen.hide_placement(name) {
+                        log::warn!("front-end page: '{name}' missing from {}", id.name());
+                    }
+                }
+                for name in ["mcHint1", "mcHint2", "mcHint3", "mcHint4"] {
+                    let _ = screen.hide_placement(name);
+                }
+                let header = self.page_string("LOAD_GAME").unwrap_or("LOAD GAME");
+                screen.set_placement_label(
+                    "mcScreenName",
+                    format!("<p align=\"left\">{header}</p>"),
+                );
+                paint_saveload(&mut screen, &self.page_strings);
+                if let Some(dir) = self
+                    .art_archive
+                    .parent()
+                    .map(|d| d.join("Saves"))
+                {
+                    let scan = prototype_save::slots::SaveDirectory::scan(&dir);
+                    let valid = scan.valid_slots().len();
+                    let corrupt = scan.corrupt_slots().len();
+                    match scan.newest() {
+                        Some(slot) => log::info!(
+                            "saveload page: save dir {} -> {valid} valid slot(s), {corrupt} corrupt, newest slot-{} '{}' [{}] counter {} mission {} first free {}",
+                            dir.display(),
+                            (b'A' + slot.index) as char,
+                            slot.name(),
+                            slot.difficulty(),
+                            slot.counter(),
+                            slot.mission.as_deref().unwrap_or("?"),
+                            scan.first_free_slot()
+                                .map(|i| ((b'A' + i) as char).to_string())
+                                .unwrap_or_else(|| "none".into()),
+                        ),
+                        None => log::info!(
+                            "saveload page: save dir {} -> no valid slot ({valid} valid, {corrupt} corrupt)",
+                            dir.display()
+                        ),
+                    }
+                }
+            }
         }
         if id.is_option_subpage() {
             let baked = bake_slider_meter_fills(&mut screen.movie);
@@ -2909,9 +3045,11 @@ impl FrontEnd {
             );
         }
         let layout = match id {
-            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => {
-                RowLayout::default()
-            }
+            PageId::Options
+            | PageId::Difficulty
+            | PageId::Extras
+            | PageId::Credits
+            | PageId::SaveLoad => RowLayout::default(),
             _ => RowLayout::measure(&screen, id),
         };
         match id {
@@ -2928,7 +3066,7 @@ impl FrontEnd {
                     screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
                 }
             }
-            PageId::Difficulty | PageId::Extras | PageId::Credits => {}
+            PageId::Difficulty | PageId::Extras | PageId::Credits | PageId::SaveLoad => {}
             _ => {
                 let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
                 apply_row_paint(&mut screen, &paint);
@@ -2952,6 +3090,7 @@ impl FrontEnd {
             PageId::Options => OPTION_ROWS.len(),
             PageId::Difficulty => DIFFICULTY_BUTTONS.len(),
             PageId::Extras => EXTRAS_BUTTONS.len(),
+            PageId::SaveLoad => SAVELOAD_BUTTONS.len(),
             _ => id.rows().len(),
         };
         log::info!(
@@ -3051,6 +3190,21 @@ impl FrontEnd {
         self.page.as_ref().map(|p| p.id)
     }
 
+    /// Retail save directory beside `art.rcf` (`<game root>/Saves`, where
+    /// the shipped `profile.bin`/`slot-A.bin`/`slot-B.bin` live), or `None`
+    /// when the archive has no parent directory.
+    pub fn save_directory(&self) -> Option<PathBuf> {
+        self.art_archive.parent().map(|d| d.join("Saves"))
+    }
+
+    /// Scan the retail save directory through `prototype-save`'s slot
+    /// mapping (`slot-A.bin`..`slot-T.bin`, `profile.bin`).  Used by the
+    /// Save/Load page log and by the Continue path (P1-13).
+    pub fn scan_saves(&self) -> Option<prototype_save::slots::SaveDirectory> {
+        self.save_directory()
+            .map(|dir| prototype_save::slots::SaveDirectory::scan(&dir))
+    }
+
     /// The loaded page's screen (movie + overrides), for probes and tests
     /// that need to inspect the authored display tree rather than the
     /// rasterised frame.
@@ -3084,6 +3238,19 @@ impl FrontEnd {
         let Some(id) = self.page.as_ref().map(|p| p.id) else {
             return false;
         };
+        if id == PageId::SaveLoad {
+            // `Initialize01` highlights CONTINUE and disables the other
+            // visible rows; there is no cursor movement on this screen.
+            if index != SAVELOAD_CONTINUE_ROW {
+                return false;
+            }
+            let Some(page) = self.page.as_mut() else {
+                return false;
+            };
+            page.selection = SAVELOAD_CONTINUE_ROW;
+            paint_saveload(&mut page.screen, &self.page_strings);
+            return true;
+        }
         if id == PageId::Difficulty {
             let Some(&(_, _, enabled, _, _)) = DIFFICULTY_BUTTONS.get(index) else {
                 return false;
@@ -3170,6 +3337,7 @@ impl FrontEnd {
         let index = match self.page.as_ref().map(|p| p.id) {
             Some(PageId::Difficulty) => selection_for_difficulty(self.difficulty),
             Some(PageId::Extras) => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
+            Some(PageId::SaveLoad) => SAVELOAD_CONTINUE_ROW,
             Some(id) => id.initial_selection(),
             None => 0,
         };
@@ -5261,5 +5429,122 @@ mod tests {
             !frame.rects.contains_key("tglGraphicQuality"),
             "the sixth option leaves the window when the focus returns"
         );
+    }
+
+    /// P1-12: `protosaveload.gfx` opens as the shipped load screen — header
+    /// `$LOAD_GAME`, only CONTINUE enabled and highlighted (`[CONTINUE]`
+    /// amber frame 1), NEW/OPTIONS/EXTRAS disabled (red frame 2), QUIT +
+    /// `mcStorageBackdrop` + `mcStatic` hidden on the PC (`RAD_WIN32`)
+    /// branch.  The real `Saves/` directory maps through
+    /// `prototype_save::slots` (newest = `slot-B.bin`, counter 33).
+    #[test]
+    fn the_saveload_page_loads_as_the_shipped_load_screen() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::SaveLoad).expect("open saveload");
+        assert_eq!(fe.page_id(), Some(PageId::SaveLoad));
+        assert_eq!(fe.page_selection(), 1, "CONTINUE is the fixed focus");
+        assert_eq!(fe.page_reveal_frames(), 0, "saveload has no INTRO container");
+
+        let page = fe.page.as_ref().expect("page loaded");
+        let screen = &page.screen;
+        for name in ["mcStatic", "mcStorageBackdrop", "mcBtnQuit"] {
+            assert!(screen.is_hidden(name), "{name} must be hidden on PC");
+        }
+        let label = |placement: &str| {
+            screen
+                .button_labels
+                .get(placement)
+                .map(String::as_str)
+                .unwrap_or("")
+        };
+        assert!(label("mcBtnContinue").contains("[CONTINUE]"));
+        assert!(label("mcBtnContinue").contains("#ffa448"));
+        assert!(label("mcBtnNew").contains("NEW"));
+        assert!(label("mcBtnNew").contains("#c80000") && !label("mcBtnNew").contains('['));
+        assert!(label("mcBtnOptions").contains("OPTIONS"));
+        assert!(label("mcBtnOptions").contains("#c80000") && !label("mcBtnOptions").contains('['));
+        assert!(label("mcBtnCredits").contains("EXTRAS"));
+        assert!(label("mcBtnCredits").contains("#c80000") && !label("mcBtnCredits").contains('['));
+        assert!(label("mcScreenName").contains("LOAD GAME"));
+        assert_eq!(
+            screen.forced_sprite_frame("mcBtnContinue"),
+            Some(1),
+            "OnHighlight frames the CONTINUE row"
+        );
+        for name in ["mcBtnNew", "mcBtnOptions", "mcBtnCredits"] {
+            assert_eq!(
+                screen.forced_sprite_frame(name),
+                Some(2),
+                "{name} disabled frame"
+            );
+        }
+        assert!(
+            screen.forced_sprite_frame("mcBtnQuit").is_none(),
+            "the hidden PC QUIT row is never labelled/enabled"
+        );
+
+        let frame = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("saveload frame");
+        let mut rows: Vec<&str> = frame
+            .buttons
+            .iter()
+            .map(|b| b.placement.as_str())
+            .filter(|p| p.starts_with("mcBtn"))
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(
+            rows,
+            vec!["mcBtnContinue", "mcBtnCredits", "mcBtnNew", "mcBtnOptions"]
+        );
+        for hidden in ["mcBtnQuit", "mcStatic", "mcStorageBackdrop"] {
+            assert!(!frame.rects.contains_key(hidden), "{hidden} must not draw");
+        }
+        for shown in ["mcBtnContinue", "mcBtnNew", "mcBtnOptions", "mcBtnCredits", "mcScreenName"] {
+            assert!(
+                frame.rects.contains_key(shown),
+                "{shown} missing from {:?}",
+                frame.rects.keys().collect::<Vec<_>>()
+            );
+        }
+        let cont = frame.rects.get("mcBtnContinue").copied().expect("continue rect");
+        let (cx, cy) = ((cont[0] + cont[2]) * 0.5, (cont[1] + cont[3]) * 0.5);
+        assert_eq!(
+            prototype_render::gfx_ui::hit_button(&frame, cx, cy)
+                .map(|b| b.placement.as_str()),
+            Some("mcBtnContinue")
+        );
+
+        // Disabled rows cannot take focus; CONTINUE is the only selection.
+        assert!(!fe.page_select(0));
+        assert!(!fe.page_select(2));
+        assert!(fe.page_select(1));
+        assert_eq!(fe.page_selection(), 1);
+
+        // The Save/Load page's log path scans <art parent>/Saves through
+        // the decoded slot mapping; with the shipped fixtures slot B is the
+        // newest (counter 33) and slot C is the first free slot.
+        if let Some(scan) = fe.scan_saves() {
+            if scan.slots[0].valid().is_some() && scan.slots[1].valid().is_some() {
+                let newest = scan.newest().expect("newest slot");
+                assert_eq!(newest.index, 1);
+                assert_eq!(newest.name(), "MEMORY IN DEATH( 2 )");
+                assert_eq!(newest.counter(), 33);
+                assert_eq!(newest.mission.as_deref(), Some("e01m01"));
+                assert_eq!(scan.first_free_slot(), Some(2));
+            }
+        }
+
+        // The shipped fixture parses as a 3-frame 60 fps GFx v8 movie.
+        let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../prototype-p3d/tests/fixtures/protosaveload.gfx");
+        let bytes = std::fs::read(&fixture).expect("fixture protosaveload.gfx");
+        let movie = prototype_gfx::Movie::parse(&bytes).expect("parse fixture");
+        assert_eq!(movie.frame_rate, 60.0);
+        assert_eq!(movie.frame_count, 3);
     }
 }

@@ -657,6 +657,112 @@ intro, `LOGO:` movie attachments and hold-A 5× speed are not implemented
 `protopromocode.gfx` (CHEAT CODE / promo-code entry, success and fail
 cards) is not decoded or wired (`P1-27`).
 
+### 6.10 Save/Load slot mapping and `protosaveload.gfx` (P1-12)
+
+**Engine storage configuration.** The platform storage config at
+`settings+0x74c` is initialized by the platform singleton vtable method
+`+0x20` (`[0x110a0f44]` → object `0x1126eed0`, vtable `0x10e19cb0`, +0x20
+`0x100061c7` → `jmp 0x104e3000`):
+
+* `config+0x00 = 0`
+* `config+0x04 = 0x14` — **20 save slots**, copied to globals `[0x1131671c]`
+  and `[0x113169cc]` (the profile sentinel: index 20)
+* `config+0x08 = 0x4000` — slot body capacity
+* `config+0x0c = 0x1400` — profile body capacity
+* `config+0x10` — UTF-16 product title `[PROTOTYPE]™` (32 wchars)
+* `config+0x50` — char[256] save directory: `SHGetFolderPathA(0, CSIDL 5
+  = CSIDL_PERSONAL, 0, 0, buf)` then `\Prototype` (or `Player Data` when
+  the shell call fails).  The main settings copy reaches global
+  `0x11316718` via `FUN_10875e30` (0x94 dwords).
+
+[EVIDENCE: `prototypeenginef.dll` `0x104e3000` disassembly,
+`re_notes/platform_m20.txt` lines 352–389; `0x1085f137` call site]
+
+**File naming.** `fcn.108745a0(index)` builds `<dir>\slot-%c.bin` with
+`'A' + index` (`0x41 + bl`), except when `index == [0x113169cc]` (20), which
+builds `<dir>\profile.bin`; the directory is global `0x11316768`.
+`FUN_108750e0` walks `0..[0x1131671c]` reading each header through
+`fcn.108748a0`; `FUN_10875100` (`NewDataSlot`) counts valid entries, picks
+the first slot index not present among valid rows, and stamps it with the
+`NewDataSlot` display name.  [EVIDENCE: `prototypeenginef.dll`
+`0x108745a0`, `0x108750e0`, `0x108748a0`; `re_notes/slot_readfn.txt`,
+`catalogs/d4/fn_load_sm.txt`; `$.rdata 0x10e74408+` strings
+`NewDataSlot`/`SlotCorrupted`/`DefaultDataSlotName`]
+
+**Port implementation (`prototype-save::slots`).** Constants
+`SAVE_SLOT_COUNT = 20`, `PROFILE_SLOT_INDEX = 20`,
+`slot_filename(0..=19) = "slot-A.bin".."slot-T.bin"`, `slot_filename(20) =
+"profile.bin"`, `slot_path`, `MISSION_KEY = 0x01df_e015_9013_4b99`
+(`Proto_Save_NextStoryMission`).  `SaveDirectory::scan(dir)` classifies each
+of the 21 fixed names as `Empty` / `Valid(SlotInfo)` / `Corrupt(SlotCorrupt)`
+(container block-check; missing directory is all empty; unrelated files
+ignored), exposes the decoded name/difficulty/counter/mission (inner table;
+`inner_error` recorded when the outer container is valid but inner decode
+fails), `newest()` (highest counter, ties lower index; profile never a
+Continue candidate), and `first_free_slot()` (first `Empty` index; corrupt
+files are not silently overwritten).  Verified on the shipped fixtures in
+`/storage/emulated/0/Antigem/Saves`: `slot-A.bin` index 0 `UNEXPECTED
+FAMILY( 1 )` NORMAL counter 6 mission `e01m02`; `slot-B.bin` index 1
+`MEMORY IN DEATH( 2 )` NORMAL counter 33 mission `e01m01` (newest);
+`profile.bin` index 20 `PROFILE` counter 2; first free = slot C (index 2).
+[EVIDENCE: `crates/prototype-save/src/slots.rs` + 7 tests; game_data
+`Saves/slot-A.bin`, `slot-B.bin`, `profile.bin`; `prototypeenginef.dll`
+`0x108e28a0` ClientMessages `GetSelectionName`/`GetSelectionDetail`/
+`GetSelectionDate` `%d/%d/%d` / `GetSelectionTime` `%d:%.2d %s` AM/PM /
+`SetSelection` `[edi+0x34]`; `GetDefaultSelection` ordering is
+[UNVERIFIED_HYPOTHESIS: newest = highest save counter].]
+
+**`protosaveload.gfx` is the load-in-progress screen, not the slot picker.**
+The picker is `storage.gfx` (AVM1 `re_notes/storage.actions.txt`; retail
+`Prototype Real Game Images/save game select.jpg` shows the pause-menu
+DIFFICULTY / slot rows / `03 Create new slot` / OK/CANCEL dialog).  The
+main-menu CONTINUE path pushes `protosaveload.gfx` (11,127 B, GFx v8,
+1280×720, 60 fps, 3 frames; engine screen-path table `0x1109ca14` index 15).
+Imports: `gfxfontlib.swf` (BodyFont), `protostatictransition.swf`
+(StaticTransition), `protocontrols.swf` (protoButton), `stdoverlay.swf`
+(StdOverlay).  Root frame: `mcStorageBackdrop` #10 (698.4,358.1),
+solid #6 (691.3,359.7 sx 73.176 sy 71.647), `mcStatic` #11 (715.0,361.9),
+sidebar sprite #14 (162.3,354.4, image `protosaveload__IC.dds`),
+`protoButton` rows #15 `mcBtnQuit` (275.8,360.6), `mcBtnCredits`
+(275.8,331.5), `mcBtnOptions` (275.9,302.5), `mcBtnContinue` (275.9,273.4),
+`mcBtnNew` (275.9,244.2), `mcOverlay` #16 (49.0,17.9).
+
+AVM1 `Initialize01`: `mcFrame.setLabel('$LOAD_GAME')`; sets
+`storage.noDialogBox=true`, `skipBG=true`, `useProvidedButtons=false`,
+`contentOffset={x:52,y:10}`, `scrollSize=572`, `mcOverlay.startFrame =
+STATIC_INTRO`; labels `mcBtnNew=$NEW`, `mcBtnContinue=$CONTINUE`,
+`mcBtnOptions=$OPTIONS`, `mcBtnCredits=$EXTRAS`; **ActionIf jumps when the
+condition is false**, so on `PLATFORM == RAD_WIN32` the `not(PLATFORM ==
+RAD_WIN32)` branch jumps to `mcBtnQuit._visible = false` (QUIT hidden, never
+labelled/enabled); disables `mcBtnNew`/`mcBtnOptions`/`mcBtnCredits`;
+`mcBtnContinue.OnHighlight(0)`; `not(PLATFORM == RAD_PS3_PPU)` true on PC
+falls through to hide `mcStorageBackdrop` and `mcStatic`.  No hint labels
+are pushed.  `Initialize02` calls `sgm_LoadGame` through
+`commonregisters.DoCallBack`, installs `onEnterFrame = WaitForLoadComplete`,
+and `mcOverlay.OnInit(0.0)`; `WaitForLoadComplete` reads `sgm_IsActive` /
+`sgm_GetLastResult`, plays `mcStatic.gotoAndPlay("OUTRO")` on failure, and
+`OutroComplete` calls `managers.screen.PopScreen()`.  `OnExit` removes
+`storage.contentOffset`/`storage.scrollSize`, sets `mScreenName =
+'protosaveload'` and calls `Initialize01`.
+[EVIDENCE: `re_notes/protosaveload.actions.txt`; `protosaveload.gfx` display
+tree `p111/ps.txt`; `prototypeenginef.dll` gfx path table `0x1109ca14`]
+
+Port page `PageId::SaveLoad` (`art\hud\protosaveload.gfx`, title
+`LOAD_GAME`, 5 rows, fixed selection index 1 = CONTINUE, no reveal
+container): hides `mcStatic`, `mcStorageBackdrop`, `mcBtnQuit` and the four
+unpushed hint bars; labels header `LOAD_GAME`; paints CONTINUE bracketed
+amber frame 1, NEW/OPTIONS/EXTRAS plain red frame 2 (disabled).  Offline
+preview `p112/page-saveload-reveal0.png`: 5 texts, visible rows NEW /
+`[CONTINUE]` / OPTIONS / EXTRAS, QUIT absent, header LOAD GAME.  Main menu
+CONTINUE now opens `SaveLoad` (tap select sound); BACK/Escape returns to the
+main menu.  Tapping CONTINUE logs the newest slot from `scan_saves()`
+(`slot-B.bin` `MEMORY IN DEATH( 2 )` counter 33 mission `e01m01`) and
+records the P1-13 gap (no `sgm_LoadGame` world load yet).  [EVIDENCE:
+`crates/prototype-android/src/frontend.rs` `SAVELOAD_BUTTONS`/
+`paint_saveload` + test `the_saveload_page_loads_as_the_shipped_load_screen`;
+`app.rs` `Screen::Menu` Continue arm + `Screen::Page(SaveLoad)` handlers;
+`examples/subpage_preview.rs saveload`]
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
@@ -672,7 +778,8 @@ cards) is not decoded or wired (`P1-27`).
   (`OnApplySetting`) need real AVM1, as does `ProtoList.Initialize`'s row
   layout — that layout is also why the video page's gradient band is hidden
   (§6.1). Extras and Credits are wired (§6.8, §6.9); the CHEAT CODE row's
-  promo-code page is `P1-27` and SaveLoad is `P1-12`, and `mcHint2`/`mcHint3`
+  promo-code page is `P1-27`; the Save/Load page is wired (§6.10) but its
+  `sgm_LoadGame` / Continue behaviour is `P1-13`, and `mcHint2`/`mcHint3`
   (DEFAULTS/APPLY) are painted but inert.
 * **VIDEO preview photo + frame rails are device-verified** (p123): the box
   shows the shipped Manhattan street photo and the left/right rails (§6.2,
@@ -680,7 +787,10 @@ cards) is not decoded or wired (`P1-27`).
   `mcGammaImageAnchor.Load(protogammaimage.gfx) 1 clip(s)`.
 * `%0:BUTTON02` / `%0:BUTTON01` symbol substitution in hint strings is not
   implemented; hints show plain `BACK` / `CONFIRM` text.
-* **Continue / Quit / SaveLoad are unimplemented behaviours.**
+* **Continue / Quit behaviours are unimplemented.** The Save/Load screen
+  (`protosaveload.gfx`) and the `slot-A..T.bin` / `profile.bin` mapping are
+  wired (§6.10); `sgm_LoadGame` loading the newest slot into the world and a
+  clean activity exit for QUIT remain `P1-13`.
 * `mcHint1..4` share one `DefineEditText` (id 32772), so per-slot hint text
   needs a synthetic field.
 * Menu music and UI SFX: the frontend bed (`fe_music`) and the shipped

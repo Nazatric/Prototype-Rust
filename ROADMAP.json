@@ -262,13 +262,19 @@
       "id": "P1-12",
       "phase": 1,
       "title": "Save/load slot mapping + protosaveload.gfx page",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
         "game_data/art.rcf protosaveload.gfx @ 36669440",
-        "crates/prototype-save"
+        "prototypeenginef.dll 0x104e3000/0x108745a0/0x108750e0/0x108748a0",
+        "re_notes/platform_m20.txt lines 352-389",
+        "re_notes/protosaveload.actions.txt + p111/ps.txt",
+        "SPECS/boot_and_menus.md #6.10",
+        "crates/prototype-save/src/slots.rs (7 tests)",
+        "crates/prototype-android/src/frontend.rs test the_saveload_page_loads_as_the_shipped_load_screen",
+        "Saves/slot-A.bin, slot-B.bin, profile.bin"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
-      "notes": "217 unresolved save keys (D4); slot mapping ambiguous."
+      "notes": "Decoded storage config (20 slots + profile sentinel 20, slot-A..T.bin / profile.bin, dir My Documents\\Prototype fallback Player Data); prototype-save::slots scans 21 fixed names, valid summaries name/difficulty/counter/mission, corrupt reporting, newest (counter 33 slot-B) and first free (slot C); 38 save tests pass. PageId::SaveLoad wires protosaveload.gfx (LOAD_GAME header, CONTINUE amber frame 1, NEW/OPTIONS/EXTRAS dim red frame 2, QUIT/backdrop/static/hints hidden on RAD_WIN32, fixed selection 1, BACK/Escape -> main menu, main menu Continue arm). Offline preview p112/page-saveload-reveal0.png. Gates: save 38, android 195 passed/1 ignored, render 173, gfx 52. APK apk107/prototype-rs-p129.apk built (3.1M) but ADB disconnected so on-device check pending: install p129, tap CONTINUE (main menu -> protosaveload screen shows LOAD GAME + [CONTINUE] + dim NEW/OPTIONS/EXTRAS, no QUIT/BACK hint), tap CONTINUE logs newest slot-B MEMORY IN DEATH( 2 ) counter 33 mission e01m01 and P1-13 gap, BACK/Escape -> main menu. Continue/Quit world load still P1-13; 217 save keys open."
     },
     {
       "id": "P1-13",

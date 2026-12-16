@@ -5049,6 +5049,15 @@ impl ApplicationHandler for App {
                                         // (`protodevmenu.gfx`), not a
                                         // port-authored panel.
                                         self.enter_dev();
+                                    } else if btn.name == "Continue" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
+                                        // P1-12: retail CONTINUE pushes
+                                        // `protosaveload.gfx` while
+                                        // `sgm_LoadGame` runs.
+                                        self.enter_page(crate::frontend::PageId::SaveLoad);
                                     } else if btn.name == "Extra" {
                                         self.play_menu_sound(
                                             MenuSoundFamily::Main,
@@ -5183,6 +5192,13 @@ impl ApplicationHandler for App {
                                         MenuSound::Back,
                                     );
                                     self.enter_page(crate::frontend::PageId::Extras);
+                                } else if page == crate::frontend::PageId::SaveLoad {
+                                    log::info!("front-end: saveload BACK -> main menu");
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
+                                    self.open_menu();
                                 } else {
                                     log::info!(
                                         "front-end: '{}' BACK hint -> options (working values discarded)",
@@ -5275,6 +5291,57 @@ impl ApplicationHandler for App {
                                 } else {
                                     log::debug!(
                                         "front-end: tap outside the extras rows ({x:.0},{y:.0})"
+                                    );
+                                }
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
+                            if page == crate::frontend::PageId::SaveLoad {
+                                // P1-12: `mcBtnContinue` is the only enabled
+                                // row (`Initialize01` highlights it and
+                                // disables NEW/OPTIONS/EXTRAS; QUIT is hidden
+                                // on PC).  Tapping CONTINUE is the retail
+                                // `sgm_LoadGame` path, wired in P1-13.
+                                if let Some(btn) = hit {
+                                    if btn.placement == "mcBtnContinue" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
+                                        let newest = self
+                                            .frontend
+                                            .as_ref()
+                                            .and_then(|fe| fe.scan_saves())
+                                            .and_then(|scan| {
+                                                scan.newest().map(|s| {
+                                                    (
+                                                        s.index,
+                                                        s.name().to_string(),
+                                                        s.mission.clone(),
+                                                        s.counter(),
+                                                    )
+                                                })
+                                            });
+                                        match newest {
+                                            Some((index, name, mission, counter)) => log::info!(
+                                                "front-end: saveload CONTINUE -> sgm_LoadGame newest slot-{} '{name}' [{}] counter {counter} — world load not wired yet (P1-13 gap)",
+                                                (b'A' + index) as char,
+                                                mission.as_deref().unwrap_or("?"),
+                                            ),
+                                            None => log::info!(
+                                                "front-end: saveload CONTINUE -> sgm_LoadGame with no valid save slot (P1-13 gap)"
+                                            ),
+                                        }
+                                    } else {
+                                        log::info!(
+                                            "front-end: saveload row '{}' is disabled/hidden on this screen",
+                                            btn.placement
+                                        );
+                                    }
+                                } else {
+                                    log::debug!(
+                                        "front-end: tap outside the saveload rows ({x:.0},{y:.0})"
                                     );
                                 }
                                 self.touch_stick = None;
@@ -5595,6 +5662,11 @@ impl ApplicationHandler for App {
                                 log::info!("front-end: ESC 'credits' -> extras");
                                 self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
                                 self.enter_page(crate::frontend::PageId::Extras);
+                            }
+                            crate::frontend::Screen::Page(crate::frontend::PageId::SaveLoad) => {
+                                log::info!("front-end: ESC 'saveload' -> main menu");
+                                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
+                                self.open_menu();
                             }
                             // A sub-page pops back to the Options overview;
                             // the overview and the dev screen leave to the

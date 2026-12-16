@@ -314,6 +314,12 @@ impl GfxScreen {
         found
     }
 
+    /// The forced sprite frame for a named placement, when one was set
+    /// (tests read this to prove `protoButton` focus/disabled frames).
+    pub fn forced_sprite_frame(&self, placement: &str) -> Option<u16> {
+        self.sprite_frames.get(placement).copied()
+    }
+
     /// True when a placement is in the hidden set (tests and the page log
     /// use it to prove a `#<depth>` band is drawn).
     pub fn is_hidden(&self, placement: &str) -> bool {

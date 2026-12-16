@@ -24,6 +24,7 @@
 
 pub mod keys;
 pub mod retail;
+pub mod slots;
 
 use std::fmt;
 
