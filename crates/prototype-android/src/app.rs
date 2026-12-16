@@ -941,6 +941,9 @@ pub struct App {
     /// it DEFERS to the post-borrow tail exactly like
     /// `pending_gameplay_event`).
     pending_nis_mix_stop: bool,
+    /// P1-11: the credit roll reached its end inside the renderer borrow;
+    /// pop back to Extras in the post-borrow tail (same defer pattern).
+    pending_credits_exit: bool,
     /// Block 68: the MISSION SYSTEM — the gameplay state that owns
     /// the current mission id + music transition and turns state
     /// changes into [`crate::mission::MusicRequest`]s served through
@@ -1136,6 +1139,7 @@ impl App {
             nis_voice_tag: None,
             voice_tag_seq: 0,
             pending_nis_mix_stop: false,
+            pending_credits_exit: false,
             mission: crate::mission::MissionSystem::new(),
             nis: crate::nis::NisSystem::new(),
             nis_movie: None,
@@ -2085,6 +2089,11 @@ impl App {
                 // authored INTRO blinks the rows out/in (reads as a flash).
                 fe.page_skip_intro();
                 fe.page_reset();
+                if page == crate::frontend::PageId::Credits {
+                    // P1-11: the roll is the shipped `credits_english.txt`
+                    // read out of `scripts.rcf`; restart it each open.
+                    fe.page_credits_start();
+                }
                 self.screen = crate::frontend::Screen::Page(page);
                 self.page_clock = Some(Instant::now());
                 self.page_cache = None;
@@ -4572,6 +4581,10 @@ impl ApplicationHandler for App {
                         a.set_active(self.screen.is_front_end());
                     }
                     let mut verts: Vec<prototype_render::hud::HudVertex> = Vec::new();
+                    // P1-11: the credit roll advances on the page clock and
+                    // leaves back to Extras when its last line clears the
+                    // window (`OUTRO` after `SCROLLING`).
+                    let mut credits_finished = false;
                     // Packed bytes of the shipped HUD, uploaded as-is (the
                     // authored touch overlay is packed per frame and drawn
                     // after it).
@@ -4643,7 +4656,13 @@ impl ApplicationHandler for App {
                                 tw as u32,
                                 th as u32,
                             );
-                            if self.page_cache.as_ref().map(|(k, _)| *k) != Some(key) {
+                            // The roll moves every frame, so the Credits
+                            // page is never served from the page cache.
+                            let animated = page_id == crate::frontend::PageId::Credits;
+                            if animated {
+                                credits_finished = fe.page_credits_advance(elapsed);
+                            }
+                            if animated || self.page_cache.as_ref().map(|(k, _)| *k) != Some(key) {
                                 let converted = fe.page_frame(reveal, overlay, tw, th);
                                 self.page_cache = converted.map(|c| (key, c));
                             }
@@ -4653,6 +4672,11 @@ impl ApplicationHandler for App {
                         };
                         if let Some(v) = f {
                             verts.extend_from_slice(v);
+                        }
+                        if credits_finished {
+                            // The renderer is borrowed here; the pop happens
+                            // in the post-borrow tail.
+                            self.pending_credits_exit = true;
                         }
                     } else {
                         // The HUD is one frame; pack it once per surface
@@ -4774,6 +4798,12 @@ impl ApplicationHandler for App {
                 if self.pending_nis_mix_stop {
                     self.pending_nis_mix_stop = false;
                     self.stop_nis_mix();
+                }
+                // P1-11: the roll's `OUTRO` — back to the Extras page.
+                if self.pending_credits_exit {
+                    self.pending_credits_exit = false;
+                    log::info!("front-end: credits roll finished -> back to extras");
+                    self.enter_page(crate::frontend::PageId::Extras);
                 }
                 // Block 71: the deferred NIS cutscene stop (the
                 // picture ended under the renderer borrow) — state +
@@ -5019,6 +5049,14 @@ impl ApplicationHandler for App {
                                         // (`protodevmenu.gfx`), not a
                                         // port-authored panel.
                                         self.enter_dev();
+                                    } else if btn.name == "Extra" {
+                                        self.play_menu_sound(
+                                            MenuSoundFamily::Main,
+                                            MenuSound::Select,
+                                        );
+                                        // P1-11: retail `GotoExtras` pushes
+                                        // `PROTO_EXTRAS` (`protoextras.gfx`).
+                                        self.enter_page(crate::frontend::PageId::Extras);
                                     } else if btn.name == "Options" {
                                         self.play_menu_sound(
                                             MenuSoundFamily::Main,
@@ -5125,6 +5163,26 @@ impl ApplicationHandler for App {
                                         MenuSound::Back,
                                     );
                                     self.open_menu();
+                                } else if page == crate::frontend::PageId::Extras {
+                                    // `ExitScreen`: `PopScreen` +
+                                    // `SM_MENU_BACK` (`OnExit` stores the
+                                    // selection, which page_select already
+                                    // persisted).
+                                    log::info!("front-end: extras BACK hint -> main menu");
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
+                                    self.open_menu();
+                                } else if page == crate::frontend::PageId::Credits {
+                                    // `OnInput` B: leave the roll and pop back
+                                    // to the Extras page.
+                                    log::info!("front-end: credits BACK hint -> extras");
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
+                                    self.enter_page(crate::frontend::PageId::Extras);
                                 } else {
                                     log::info!(
                                         "front-end: '{}' BACK hint -> options (working values discarded)",
@@ -5142,6 +5200,90 @@ impl ApplicationHandler for App {
                                     );
                                     self.enter_page(crate::frontend::PageId::Options);
                                 }
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
+                            if page == crate::frontend::PageId::Extras {
+                                // P1-11: the two shipped rows
+                                // (`mcBtnCredits` / `mcBtnPromo`).  Two-stage
+                                // like the main menu: the first tap focuses,
+                                // the second runs `GotoCredits` /
+                                // `GotoPromocode`.
+                                if let Some(btn) = hit {
+                                    let row = match btn.placement.as_str() {
+                                        "mcBtnCredits" => Some(0usize),
+                                        "mcBtnPromo" => Some(1),
+                                        _ => None,
+                                    };
+                                    if let Some(row) = row {
+                                        let current = self
+                                            .frontend
+                                            .as_ref()
+                                            .map(|fe| fe.page_selection())
+                                            .unwrap_or(0);
+                                        if row != current {
+                                            if let Some(fe) = self.frontend.as_mut() {
+                                                fe.page_select(row);
+                                            }
+                                            self.page_cache = None;
+                                            self.play_menu_sound(
+                                                MenuSoundFamily::Main,
+                                                MenuSound::Nav,
+                                            );
+                                            log::info!(
+                                                "front-end: extras cursor -> '{}'",
+                                                btn.placement
+                                            );
+                                        } else {
+                                            match row {
+                                                0 => {
+                                                    self.play_menu_sound(
+                                                        MenuSoundFamily::Main,
+                                                        MenuSound::Select,
+                                                    );
+                                                    log::info!(
+                                                        "front-end: extras CREDITS -> shipped protocredits.gfx"
+                                                    );
+                                                    self.enter_page(
+                                                        crate::frontend::PageId::Credits,
+                                                    );
+                                                    return;
+                                                }
+                                                _ => {
+                                                    let confirmed = self
+                                                        .frontend
+                                                        .as_mut()
+                                                        .and_then(|fe| fe.page_confirm_extras());
+                                                    self.play_menu_sound(
+                                                        MenuSoundFamily::Main,
+                                                        MenuSound::Select,
+                                                    );
+                                                    match confirmed {
+                                                        Some((sel, written)) => log::info!(
+                                                            "front-end: extras CHEAT CODE confirmed (selection {sel}, sidecar {}) — the promo-code entry page (protopromocode.gfx) is not wired yet (P1-27 gap)",
+                                                            if written { "written" } else { "write FAILED" }
+                                                        ),
+                                                        None => log::info!(
+                                                            "front-end: extras CHEAT CODE confirmed (no page open)"
+                                                        ),
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    log::debug!(
+                                        "front-end: tap outside the extras rows ({x:.0},{y:.0})"
+                                    );
+                                }
+                                self.touch_stick = None;
+                                self.look_stick = None;
+                                return;
+                            }
+                            if page == crate::frontend::PageId::Credits {
+                                // The sidebar rows are `SetEnabled(false)` on
+                                // this screen; only BACK does anything.
                                 self.touch_stick = None;
                                 self.look_stick = None;
                                 return;
@@ -5440,6 +5582,19 @@ impl ApplicationHandler for App {
                                 log::info!("front-end: ESC 'difficulty' -> main menu");
                                 self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
                                 self.open_menu();
+                            }
+                            // P1-11: Extras was pushed from the main menu
+                            // (`GotoExtras`) and pops straight back there;
+                            // Credits pops back to Extras.
+                            crate::frontend::Screen::Page(crate::frontend::PageId::Extras) => {
+                                log::info!("front-end: ESC 'extras' -> main menu");
+                                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
+                                self.open_menu();
+                            }
+                            crate::frontend::Screen::Page(crate::frontend::PageId::Credits) => {
+                                log::info!("front-end: ESC 'credits' -> extras");
+                                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
+                                self.enter_page(crate::frontend::PageId::Extras);
                             }
                             // A sub-page pops back to the Options overview;
                             // the overview and the dev screen leave to the

@@ -26,6 +26,8 @@ fn page_id(name: &str) -> Option<PageId> {
         "controller" => Some(PageId::Controller),
         "options" => Some(PageId::Options),
         "difficulty" => Some(PageId::Difficulty),
+        "extras" => Some(PageId::Extras),
+        "credits" => Some(PageId::Credits),
         _ => None,
     }
 }
@@ -42,8 +44,25 @@ fn main() {
     let page = page_id(&which).unwrap_or_else(|| panic!("unknown page '{which}'"));
     std::fs::create_dir_all(&out).expect("out dir");
 
-    let mut fe = FrontEnd::load(std::slice::from_ref(&art)).expect("load front-end");
+    // The credit roll reads `scripts\credits_english.txt` out of
+    // `scripts.rcf`, so the preview hands the loader both archives.
+    let scripts = PathBuf::from("/storage/emulated/0/Antigem/scripts.rcf");
+    let mut archives = vec![art.clone()];
+    if scripts.is_file() {
+        archives.push(scripts);
+    }
+    let mut fe = FrontEnd::load(&archives).expect("load front-end");
     fe.open_page(page).expect("open page");
+    if page == PageId::Credits {
+        // The roll is the shipped `credits_english.txt`; `CREDIT_T` scrubs
+        // the playhead so a frame in the middle of the roll can be checked.
+        fe.page_credits_start();
+        let t: f32 = std::env::var("CREDIT_T")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(1.0);
+        fe.page_credits_advance(t);
+    }
     let reveal = std::env::var("REVEAL")
         .ok()
         .and_then(|v| v.parse().ok())

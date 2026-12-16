@@ -281,9 +281,13 @@ impl GfxScreen {
     /// Force one named placement's alpha, at any depth.  Returns false when
     /// the name is not in the movie.
     pub fn set_placement_alpha(&mut self, placement: &str, alpha: u8) -> bool {
-        let exists = self.movie.frames.iter().any(|f| {
-            f.iter().any(|o| o.name.as_deref() == Some(placement))
-        }) || self.movie.sprites.values().any(|sp| {
+        let exists = self
+            .overlay
+            .iter()
+            .any(|o| o.name.as_deref() == Some(placement))
+            || self.movie.frames.iter().any(|f| {
+                f.iter().any(|o| o.name.as_deref() == Some(placement))
+            }) || self.movie.sprites.values().any(|sp| {
             sp.frames
                 .iter()
                 .any(|f| f.iter().any(|o| o.name.as_deref() == Some(placement)))
@@ -614,10 +618,11 @@ impl GfxScreen {
             false
         }
         let parts: Vec<&str> = path.split('.').collect();
-        self.movie
-            .frames
-            .iter()
-            .any(|f| walk(&self.movie, f, &parts))
+        // Synthetic `attachMovie` placements are part of the same display
+        // list at runtime, so a path may start on one of them (the credits
+        // roll adds one `CreditLine` per live line and moves each by name).
+        walk(&self.movie, &self.overlay, &parts)
+            || self.movie.frames.iter().any(|f| walk(&self.movie, f, &parts))
     }
 
     /// Number of synthetic placements currently queued.

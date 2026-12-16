@@ -22,6 +22,12 @@ fn main() {
         println!("  local {local} <- {export} from {url}");
     }
     println!("owned: {} shapes, {} sprites, {} texts, {} images", m.shapes.len(), m.sprites.len(), m.texts.len(), m.images.len());
+    if !m.exports.is_empty() {
+        println!("exports:");
+        for (name, id) in &m.exports {
+            println!("  {name} -> char#{id}");
+        }
+    }
     for (i, list) in m.frames.iter().enumerate() {
         println!("frame {i}:");
         for o in list {

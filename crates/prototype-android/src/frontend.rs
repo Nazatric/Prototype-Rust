@@ -48,7 +48,7 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 47] = [
+const PAGE_TEXT_KEYS: [&str; 50] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
@@ -60,6 +60,12 @@ const PAGE_TEXT_KEYS: [&str; 47] = [
     "DIFFICULTY_1",
     "DIFFICULTY_2",
     "DIFFICULTY_3",
+    // Extras page header (`$EXTRAS` via `mcFrame.setLabel`) and rows
+    // (`protoextras.gfx` `SetLabel($CREDITS)` / `SetLabel($PROMOCODE)`);
+    // the bible spells `$PROMOCODE` "CHEAT CODE".
+    "EXTRAS",
+    "CREDITS",
+    "PROMOCODE",
     // Sub-page navigation hints (`$RESTORE_DEFAULTS`, `$HINT_APPLY`).
     "RESTORE_DEFAULTS",
     "HINT_APPLY",
@@ -134,6 +140,22 @@ pub(crate) const DIFFICULTY_BUTTONS: [(&str, &str, bool, i32, &str); 3] = [
     ("mcButton1", "DIFFICULTY_2", true, 1, "NORMAL"),
     ("mcButton2", "DIFFICULTY_3", false, 2, "HARD"),
 ];
+
+/// One Extras row, matching `protoextras.gfx` `Initialize02`: both rows are
+/// enabled and their selection persists in `EXTRASMENU_CURSELECTION`.
+///
+/// [EVIDENCE: `protoextras.gfx` AVM1 `Initialize02` (`$CREDITS` /
+/// `$PROMOCODE` SetLabel, `AddItem`, `SetOnSelect(GotoCredits/
+/// GotoPromocode)`); retail `Prototype Real Game Images/extras.jpg`
+/// ([CREDITS] bracketed amber, CHEAT CODE red)]
+pub(crate) const EXTRAS_BUTTONS: [(&str, &str, &str); 2] = [
+    ("mcBtnCredits", "CREDITS", "CREDITS"),
+    ("mcBtnPromo", "PROMOCODE", "CHEAT CODE"),
+];
+
+/// Serialized key in the extras sidecar; retail stores the same selection
+/// index under `EXTRASMENU_CURSELECTION` in `gStorage`.
+const EXTRAS_KEY: &str = "EXTRASMENU_CURSELECTION";
 
 /// Serialized key in the difficulty sidecar; the same GameDB name the
 /// shipped AVM1 passes to `db_GetInt`.
@@ -807,6 +829,73 @@ fn difficulty_file(art_archive: &std::path::Path) -> Option<PathBuf> {
         .map(|d| d.join(".proto_rust_cache").join("ui_difficulty.cfg"))
 }
 
+/// P1-11: sidecar for the Extras selection (`EXTRASMENU_CURSELECTION`),
+/// beside `art.rcf`.  The AVM1 keeps it in `gStorage` and writes it from
+/// `OnExit`; the port layers its own cache file over the shipped profile.
+fn extras_file(art_archive: &std::path::Path) -> Option<PathBuf> {
+    art_archive
+        .parent()
+        .map(|d| d.join(".proto_rust_cache").join("ui_extras.cfg"))
+}
+
+/// Parse the Extras sidecar; `None` when it has no valid row index.
+fn parse_extras_sidecar(text: &str) -> Option<usize> {
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, raw)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        if key != EXTRAS_KEY && !key.eq_ignore_ascii_case("extras") {
+            continue;
+        }
+        if let Ok(value) = raw.trim().parse::<usize>() {
+            if value < EXTRAS_BUTTONS.len() {
+                return Some(value);
+            }
+        }
+    }
+    None
+}
+
+fn load_extras_file(art_archive: &std::path::Path) -> usize {
+    let Some(path) = extras_file(art_archive) else {
+        return 0;
+    };
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return 0;
+    };
+    match parse_extras_sidecar(&text) {
+        Some(value) => value,
+        None => {
+            log::warn!(
+                "extras page: {} has no valid {EXTRAS_KEY}; using CREDITS",
+                path.display()
+            );
+            0
+        }
+    }
+}
+
+fn save_extras_file(path: &std::path::Path, value: usize) -> bool {
+    if let Some(parent) = path.parent() {
+        if let Err(e) = std::fs::create_dir_all(parent) {
+            log::warn!("extras page: cannot create {} ({e})", parent.display());
+            return false;
+        }
+    }
+    match std::fs::write(path, format!("{EXTRAS_KEY}={value}\n")) {
+        Ok(()) => true,
+        Err(e) => {
+            log::warn!("extras page: cannot write {} ({e})", path.display());
+            false
+        }
+    }
+}
+
 /// Parse a difficulty sidecar; returns `None` when the file has no valid
 /// `0..=2` entry.
 fn parse_difficulty_sidecar(text: &str) -> Option<i32> {
@@ -953,6 +1042,12 @@ pub enum PageId {
     /// `protoselectdifficulty.gfx` — the NEW-game difficulty page pushed by
     /// the main menu's `GotoNewGame` (`PROTO_SELECTDIFFICULTY`).
     Difficulty,
+    /// `protoextras.gfx` — the EXTRAS page pushed by the main menu's
+    /// `GotoExtras` (`PROTO_EXTRAS`): CREDITS and CHEAT CODE rows.
+    Extras,
+    /// `protocredits.gfx` — the CREDITS page pushed by the Extras row
+    /// (`PROTO_CREDITS`); plays the shipped `credits_english.txt` roll.
+    Credits,
 }
 
 impl PageId {
@@ -964,6 +1059,8 @@ impl PageId {
             PageId::Audio => r"art\hud\protoaudiooption.gfx",
             PageId::Controller => r"art\hud\protocontrolleroption.gfx",
             PageId::Difficulty => r"art\hud\protoselectdifficulty.gfx",
+            PageId::Extras => r"art\hud\protoextras.gfx",
+            PageId::Credits => r"art\hud\protocredits.gfx",
         }
     }
 
@@ -975,6 +1072,8 @@ impl PageId {
             PageId::Audio => "protoaudiooption",
             PageId::Controller => "protocontrolleroption",
             PageId::Difficulty => "protoselectdifficulty",
+            PageId::Extras => "protoextras",
+            PageId::Credits => "protocredits",
         }
     }
 
@@ -1006,7 +1105,7 @@ impl PageId {
     /// `protocontrolleroption.gfx`]
     pub fn nav_row(self) -> Option<usize> {
         match self {
-            PageId::Options | PageId::Difficulty => None,
+            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => None,
             PageId::Video => Some(0),
             PageId::Audio => Some(1),
             PageId::Controller => Some(2),
@@ -1026,6 +1125,10 @@ impl PageId {
     pub fn reveal_placement(self) -> &'static str {
         match self {
             PageId::Difficulty => "mcButtons",
+            // Extras pushes its rows straight into the settled overlay (no
+            // `INTRO` container), and Credits' row container is not animated
+            // at all; `""` means "no reveal to drive".
+            PageId::Extras | PageId::Credits => "",
             _ => "mcOptionButtons",
         }
     }
@@ -1045,7 +1148,7 @@ impl PageId {
     /// option row is a child of it, so dotted paths start here.
     pub fn overlay(self) -> Option<&'static str> {
         match self {
-            PageId::Options | PageId::Difficulty => None,
+            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => None,
             PageId::Video => Some("mcVideoOverlay"),
             PageId::Audio => Some("mcAudioOverlay"),
             PageId::Controller => Some("mcControllerOverlay"),
@@ -1060,6 +1163,8 @@ impl PageId {
             PageId::Audio => "AUDIO",
             PageId::Controller => "PAUSE_CONTROLLER",
             PageId::Difficulty => "DIFFICULTY_SELECT",
+            PageId::Extras => "EXTRAS",
+            PageId::Credits => "CREDITS",
         }
     }
 
@@ -1067,7 +1172,7 @@ impl PageId {
     /// The overview is a plain nav list ([`OPTION_ROWS`]) instead.
     pub(crate) fn rows(self) -> &'static [Row] {
         match self {
-            PageId::Options | PageId::Difficulty => &[],
+            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => &[],
             PageId::Video => &VIDEO_ROWS,
             PageId::Audio => &AUDIO_ROWS,
             PageId::Controller => &CONTROLLER_ROWS,
@@ -1102,7 +1207,7 @@ impl PageId {
     /// them on this platform (or hides them outright).
     pub fn hidden_widgets(self) -> &'static [&'static str] {
         match self {
-            PageId::Options | PageId::Difficulty => &[],
+            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => &[],
             PageId::Video => &VIDEO_HIDDEN,
             PageId::Audio => &AUDIO_HIDDEN,
             PageId::Controller => &CONTROLLER_HIDDEN,
@@ -1277,6 +1382,16 @@ pub struct FrontEnd {
     /// player's previous choice (fresh install: NORMAL, as in retail
     /// `difficulty select.jpg`).
     pub difficulty: i32,
+    /// P1-11: selected Extras row (`EXTRASMENU_CURSELECTION`; 0 CREDITS,
+    /// 1 CHEAT CODE).  Saved when the page exits, like `OnExit`.
+    pub extras_selection: usize,
+    /// `scripts.rcf` path — the shipped `credits_english.txt` lives there,
+    /// not in `art.rcf`.
+    scripts_archive: Option<PathBuf>,
+    /// Display rows for the credit roll, parsed once on first open.
+    credits_text: Option<Vec<String>>,
+    /// Live credit-roll state while `protocredits.gfx` is open.
+    credits: Option<CreditRoll>,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -1497,6 +1612,306 @@ pub fn difficulty_name(difficulty: i32) -> &'static str {
         _ => "UNKNOWN",
     }
 }
+
+/// Paint the Extras page's two rows the way `Initialize02` + `protoButton`
+/// arrive at: the focused row carries `OnHighlight` (frame 1 with the
+/// bracketed amber label), the other row its normal red label (frame 0).
+///
+/// [EVIDENCE: `protoextras.gfx` AVM1 `Initialize02`; `protocontrols.gfx`
+/// `protoButton` (`SetLabel`/`OnHighlight`); retail
+/// `Prototype Real Game Images/extras.jpg`]
+fn paint_extras(screen: &mut GfxScreen, strings: &[(&'static str, String)], selection: usize) {
+    for (i, &(placement, key, fallback)) in EXTRAS_BUTTONS.iter().enumerate() {
+        let text = bible(strings, key).unwrap_or(fallback);
+        let (label, frame) = if i == selection {
+            (option_row_html(&format!("[{text}]"), true), 1u16)
+        } else {
+            (option_row_html(text, false), 0u16)
+        };
+        screen.set_placement_label(placement, label);
+        if !screen.set_sprite_frame(placement, frame) {
+            log::warn!("extras page: '{placement}' has no protoButton sprite");
+        }
+    }
+}
+
+// --- Credits (protocredits.gfx) ------------------------------------------
+
+/// `CREDIT_LINE_SPACING` — the row pitch the shipped roll advances by.
+pub const CREDIT_LINE_SPACING: f32 = 30.0;
+/// `CREDIT_DELTA_PER_SECOND` — scroll speed, stage pixels per second.
+pub const CREDIT_DELTA_PER_SECOND: f32 = 90.0;
+/// Visible text band inside the movie's window.  The shipped roll keeps
+/// `CREDIT_WINDOW_HEIGHT` (490) + 40 after `StartScrolling` and moves
+/// `mcAnchor` to y 604; the authored backdrop (`protocredits__I15.dds`
+/// inside `mcBackdrop`, scaled ×75.5) covers y 23–657.
+///
+/// [EVIDENCE: `protocredits.gfx` AVM1 `StartScrolling`
+/// (`mcAnchor._y += 20`, `CREDIT_WINDOW_HEIGHT += 40`) +
+/// `CREDIT_DELTA_PER_SECOND = 90` / `CREDIT_LINE_SPACING = 30` in
+/// `Initialize01`; root placements `mcBackdrop` and the two border sprites;
+/// retail `Prototype Real Game Images/credits.webp` (970×546)]
+pub const CREDIT_BAND_TOP: f32 = 74.0;
+/// Bottom of the visible text band.
+pub const CREDIT_BAND_BOTTOM: f32 = 640.0;
+/// Where the roll places each `CreditLine` clip: at the `mcAnchor` origin
+/// (authored x 824).  The exported `CreditLine` component holds its
+/// `mcTextWrapper` at the origin and that wrapper's `typeTxt` field at
+/// tx = −416.9, so the first glyph lands at x ≈ 407 — the retail
+/// screenshot's column (px 310/970 = stage 409).
+///
+/// [EVIDENCE: root placement `mcAnchor` tx=824.0 ty=584.1;
+/// `CreditLine` → `mcTextWrapper` (tx 0) → `typeTxt` tx=-416.9;
+/// retail `credits.webp` text column left edge x 310/970 → 409 stage]
+///
+/// Note: `SpawnCreditLine` builds the clip with an initObject
+/// `{_x:-320,_alpha:0}`; the shipped screenshot shows the lines at the
+/// anchor origin (not 824−320), so the port renders the retail column.
+pub const CREDIT_TEXT_X: f32 = 824.0;
+/// Fade ramp at both ends of the band (the AVM1 ramps over ~100 px).
+pub const CREDIT_FADE: f32 = 70.0;
+
+/// One display row of the shipped credits roll: the text and how much
+/// vertical space it consumes (one row for every line, including blanks).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CreditRow {
+    /// The line as the shipped text file spells it (leading spaces kept —
+    /// the names are indented).
+    pub text: String,
+}
+
+/// State of the shipped credit roll: the parsed text rows plus the elapsed
+/// time the AVM1 would have accumulated.  `OnUpdate` advances the lines by
+/// `CREDIT_DELTA_PER_SECOND * deltaTime`; the port recomputes each row's y
+/// from `elapsed` instead of mutating per-line values.
+#[derive(Debug, Clone, Default)]
+pub struct CreditRoll {
+    /// The whole roll, in file order.
+    pub rows: Vec<CreditRow>,
+    /// Cumulative spawn offset per row (stage px), so row `i` sits at
+    /// `CREDIT_BAND_BOTTOM + offset - scroll`.
+    offsets: Vec<f32>,
+    /// Seconds since the roll started scrolling.
+    pub elapsed: f32,
+    /// `mFadingText`: the outro fades the whole text before leaving.
+    pub fading: bool,
+    /// True once the last row has risen past the top of the band.
+    pub finished: bool,
+}
+
+impl CreditRoll {
+    /// Rows the roll consumes, and the scroll offset each row starts at.
+    fn new(text: &[String]) -> Self {
+        let mut rows = Vec::with_capacity(text.len());
+        let mut offsets = Vec::with_capacity(text.len());
+        let mut y = 0.0f32;
+        for line in text {
+            rows.push(CreditRow {
+                text: line.clone(),
+            });
+            offsets.push(y);
+            y += CREDIT_LINE_SPACING;
+        }
+        Self {
+            rows,
+            offsets,
+            elapsed: 0.0,
+            fading: false,
+            finished: false,
+        }
+    }
+
+    fn total_height(&self) -> f32 {
+        self.rows.len() as f32 * CREDIT_LINE_SPACING
+    }
+
+    /// Advance the roll by the page clock; returns true when it has just
+    /// finished (the last row cleared the top of the band).
+    pub fn advance(&mut self, elapsed: f32) -> bool {
+        self.elapsed = elapsed.max(0.0);
+        if !self.finished {
+            // The last row spawns at `CREDIT_BAND_BOTTOM + total_height`
+            // (one spacing below its own top edge); the roll is over once
+            // it has crossed the band.
+            let scroll = self.elapsed * CREDIT_DELTA_PER_SECOND;
+            let end = (CREDIT_BAND_BOTTOM - CREDIT_BAND_TOP) + self.total_height();
+            if scroll > end {
+                self.finished = true;
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Rows that can draw now (`(index, y, alpha)`), in spawn order.
+    fn visible(&self) -> Vec<(usize, f32, u8)> {
+        let mut out = Vec::new();
+        let scroll = self.elapsed * CREDIT_DELTA_PER_SECOND;
+        for i in (0..self.rows.len()).rev() {
+            // Rows spawn from the bottom, so walk backwards and stop at the
+            // first row that has not reached the band yet.
+            let y = CREDIT_BAND_BOTTOM + self.offsets[i] - scroll;
+            if y > CREDIT_BAND_BOTTOM + CREDIT_LINE_SPACING {
+                continue;
+            }
+            if y + CREDIT_LINE_SPACING < CREDIT_BAND_TOP - CREDIT_LINE_SPACING {
+                break;
+            }
+            let mut alpha = 255.0f32;
+            if y > CREDIT_BAND_BOTTOM - CREDIT_FADE {
+                alpha = ((CREDIT_BAND_BOTTOM - y) / CREDIT_FADE * 255.0).clamp(0.0, 255.0);
+            } else if y < CREDIT_BAND_TOP + CREDIT_FADE {
+                alpha = ((y - CREDIT_BAND_TOP) / CREDIT_FADE * 255.0).clamp(0.0, 255.0);
+            }
+            if self.fading {
+                alpha *= 0.5;
+            }
+            out.push((i, y, alpha as u8));
+        }
+        out.reverse();
+        out
+    }
+}
+
+/// Read the shipped `scripts\credits_english.txt` out of `scripts.rcf` and
+/// split it into display rows.
+///
+/// [EVIDENCE: `art.rcf`/`scripts.rcf` member list — the credit roll is the
+/// shipped text, not authored art (`protocredits.gfx` `GetNextCreditLine`
+/// calls `fe_GetCreditLine(i)`)]
+fn load_credits_text(scripts: &std::path::Path) -> Option<Vec<String>> {
+    let mut file = std::fs::File::open(scripts).ok()?;
+    let bytes = read_member(&mut file, r"scripts\credits_english.txt")
+        .ok()
+        .flatten()?;
+    let text = String::from_utf8_lossy(&bytes);
+    let rows = credit_display_rows(&text);
+    log::info!(
+        "credits page: {} bytes of credits text -> {} display rows",
+        bytes.len(),
+        rows.len()
+    );
+    Some(rows)
+}
+
+/// The `CreditLine` component the movie exports (`protocredits.gfx`
+/// `export CreditLine -> char#15`; the offscreen `mcSizeTest` is an instance
+/// of it).
+fn credit_line_character(movie: &prototype_gfx::Movie) -> u16 {
+    movie
+        .exports
+        .iter()
+        .find(|(name, _)| name == "CreditLine")
+        .map(|(_, id)| *id)
+        .unwrap_or(0)
+}
+
+/// Escape the five HTML entities the text-field parser understands, so a
+/// credit line with `&` or `<` cannot corrupt the label markup.
+fn escape_html(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Draw one frame of the credit roll: one synthetic `CreditLine` instance
+/// per live row inside `mcAnchor`, each with its own text and band fade.
+/// The AVM1 attaches these at depth `getNextHighestDepth()` under
+/// `mcAnchor`; here the overlay list is rebuilt every frame from `roll`.
+///
+/// [EVIDENCE: `protocredits.gfx` `SpawnCreditLine`
+/// (`attachMovie("CreditLine", "mcCreditLine"+i, depth, {_x:-320,_alpha:0})`,
+/// `typeTxt.text = creditTxt`, `OnUpdate = CreditLineScrollUpdate`)]
+fn paint_credits_roll(screen: &mut GfxScreen, roll: &CreditRoll, character: u16) {
+    screen.clear_overlay();
+    if character == 0 {
+        return;
+    }
+    for (i, y, alpha) in roll.visible() {
+        let text = roll.rows[i].text.trim_end();
+        if text.is_empty() {
+            continue;
+        }
+        let name = format!("mcCreditLine{i}");
+        if !screen.add_overlay_sprite(&name, character, CREDIT_TEXT_X, y, 1.0, 0) {
+            log::warn!("credits page: CreditLine char#{character} is not a drawable sprite");
+            return;
+        }
+        let path = format!("{name}.mcTextWrapper.typeTxt");
+        let html = format!("<p align=\"left\">{}</p>", escape_html(text));
+        screen.set_path_label(&path, html);
+        screen.set_path_alpha(&path, alpha);
+    }
+}
+
+/// Turn the shipped `credits_english.txt` into display rows the way
+/// `fe_GetCreditLine` + the `CreditLine` field's word wrap do: split the
+/// file on CRLF/LF, split each entry on the literal two-character `\n`
+/// separator, keep blank lines and leading spaces (the names are indented),
+/// and wrap long legal notices at word boundaries.
+///
+/// [EVIDENCE: `protocredits.gfx` `GetNextCreditLine`
+/// (`split("\\n")`, `fe_GetCreditLine(i)`), `SpawnCreditLine`
+/// (`creditTxt.substring(5) == "LOGO:"`); `scripts\credits_english.txt`
+/// (39,686 B, 1,986 CRLF lines)]
+fn credit_display_rows(text: &str) -> Vec<String> {
+    const WRAP_COLUMNS: usize = 56;
+    let mut rows = Vec::new();
+    for raw in text.replace("\r\n", "\n").split('\n') {
+        for part in raw.split("\\n") {
+            let part = part.trim_end();
+            if part.is_empty() {
+                rows.push(String::new());
+                continue;
+            }
+            if part.starts_with("LOGO:") {
+                // The roll attaches a shipped logo movie for these entries;
+                // the port does not play the logo clips yet (honest gap).
+                rows.push(String::new());
+                continue;
+            }
+            let mut line = String::new();
+            for word in part.split_whitespace() {
+                if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > WRAP_COLUMNS
+                {
+                    rows.push(line);
+                    line = String::from("      ");
+                    line.push_str(word);
+                } else {
+                    if !line.is_empty() {
+                        line.push(' ');
+                    } else {
+                        // Preserve the file's indentation: leading spaces in
+                        // the source line set the column.
+                        let indent = part.len() - part.trim_start().len();
+                        for _ in 0..indent {
+                            line.push(' ');
+                        }
+                    }
+                    line.push_str(word);
+                }
+            }
+            if !line.is_empty() {
+                rows.push(line);
+            }
+        }
+    }
+    // The shipped file ends with a newline; the roll's last spacer would
+    // only delay the outro.
+    while rows.last().is_some_and(|r| r.is_empty()) {
+        rows.pop();
+    }
+    rows
+}
+
 
 /// `NavigationHintInit` text (the bar's field is right-aligned).
 fn hint_html(text: &str) -> String {
@@ -2179,6 +2594,10 @@ impl FrontEnd {
             page_strings,
             profile: PageSettings::load(&path),
             difficulty: load_difficulty_file(&path),
+            extras_selection: load_extras_file(&path),
+            scripts_archive: scripts_archive(archives).cloned(),
+            credits_text: None,
+            credits: None,
         };
         if let Some(sidecar) = overrides_file(&path) {
             let n = front_end.profile.load_overrides(&sidecar);
@@ -2366,10 +2785,10 @@ impl FrontEnd {
         // P1-10: the stored difficulty selects the initial focus (fresh
         // profile: NORMAL; the shipped `WaitForQueryComplete` reads
         // `db_GetInt("OLS_Profile_GameDifficulty")`).
-        let selection = if id == PageId::Difficulty {
-            selection_for_difficulty(self.difficulty)
-        } else {
-            id.initial_selection()
+        let selection = match id {
+            PageId::Difficulty => selection_for_difficulty(self.difficulty),
+            PageId::Extras => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
+            _ => id.initial_selection(),
         };
         let settings = self.profile;
         match id {
@@ -2422,6 +2841,65 @@ impl FrontEnd {
                 }
                 paint_difficulty(&mut screen, &self.page_strings, selection);
             }
+            PageId::Extras => {
+                // `Initialize01` hides both rows and `Initialize02` shows
+                // them again after `AddItem`; the header comes from
+                // `mcFrame.setLabel($EXTRAS)`.  Only the BACK hint is
+                // pushed, so the overlay's other three hint bars stay
+                // invisible.
+                for name in ["mcHint2", "mcHint3", "mcHint4"] {
+                    if !screen.hide_placement(name) {
+                        log::warn!("front-end page: '{}' missing from {}", name, id.name());
+                    }
+                }
+                let header = self.page_string("EXTRAS").unwrap_or("EXTRAS");
+                screen.set_placement_label(
+                    "mcScreenName",
+                    format!("<p align=\"left\">{header}</p>"),
+                );
+                if let Some(text) = self.page_string("HINT_BACK") {
+                    screen.set_placement_label("mcHint1", hint_html(text));
+                }
+                paint_extras(&mut screen, &self.page_strings, selection);
+            }
+            PageId::Credits => {
+                // The roll's own transition sprite and the runtime clips
+                // (the `DynamicMovie` anchors behind `USE_COOL_CREDITS`,
+                // the typewriter preview) are not shown; the shipped text
+                // roll replaces them.  Only BACK is pushed.
+                for name in [
+                    "mcStatic",
+                    "mcMovie",
+                    "mcTypewriter",
+                    "mcProtoLogo",
+                    "mcSizeTest",
+                ] {
+                    if !screen.hide_placement(name) {
+                        log::warn!("front-end page: '{}' missing from {}", name, id.name());
+                    }
+                }
+                for name in ["mcHint2", "mcHint3", "mcHint4"] {
+                    let _ = screen.hide_placement(name);
+                }
+                let header = self.page_string("CREDITS").unwrap_or("CREDITS");
+                screen.set_placement_label(
+                    "mcScreenName",
+                    format!("<p align=\"left\">{header}</p>"),
+                );
+                if let Some(text) = self.page_string("HINT_BACK") {
+                    screen.set_placement_label("mcHint1", hint_html(text));
+                }
+                // `OnInitialize01` disables both sidebar rows, then
+                // `OnHighlight`s CREDITS; retail keeps the bracketed amber
+                // row and the dim CHEAT CODE visible behind the roll.
+                screen.set_placement_label(
+                    "mcBtnCredits",
+                    option_row_html("[CREDITS]", true),
+                );
+                screen.set_sprite_frame("mcBtnCredits", 1);
+                screen.set_placement_label("mcBtnPromo", option_row_html("CHEAT CODE", false));
+                screen.set_sprite_frame("mcBtnPromo", 2);
+            }
         }
         if id.is_option_subpage() {
             let baked = bake_slider_meter_fills(&mut screen.movie);
@@ -2431,7 +2909,9 @@ impl FrontEnd {
             );
         }
         let layout = match id {
-            PageId::Options | PageId::Difficulty => RowLayout::default(),
+            PageId::Options | PageId::Difficulty | PageId::Extras | PageId::Credits => {
+                RowLayout::default()
+            }
             _ => RowLayout::measure(&screen, id),
         };
         match id {
@@ -2448,7 +2928,7 @@ impl FrontEnd {
                     screen.set_sprite_frame(placement, if i == selection { 1 } else { 0 });
                 }
             }
-            PageId::Difficulty => {}
+            PageId::Difficulty | PageId::Extras | PageId::Credits => {}
             _ => {
                 let paint = paint_rows(id, &self.page_strings, &settings, selection, &layout);
                 apply_row_paint(&mut screen, &paint);
@@ -2459,14 +2939,19 @@ impl FrontEnd {
             }
         }
         let reveal_placement = id.reveal_placement();
-        screen.set_sprite_frame(reveal_placement, 0);
-        let reveal_frames = character_named(&screen.movie, reveal_placement)
-            .and_then(|c| screen.movie.sprites.get(&c))
-            .map(|s| s.frames.len().saturating_sub(1) as u16)
-            .unwrap_or(0);
+        let reveal_frames = if reveal_placement.is_empty() {
+            0
+        } else {
+            screen.set_sprite_frame(reveal_placement, 0);
+            character_named(&screen.movie, reveal_placement)
+                .and_then(|c| screen.movie.sprites.get(&c))
+                .map(|s| s.frames.len().saturating_sub(1) as u16)
+                .unwrap_or(0)
+        };
         let row_count = match id {
             PageId::Options => OPTION_ROWS.len(),
             PageId::Difficulty => DIFFICULTY_BUTTONS.len(),
+            PageId::Extras => EXTRAS_BUTTONS.len(),
             _ => id.rows().len(),
         };
         log::info!(
@@ -2613,6 +3098,30 @@ impl FrontEnd {
             paint_difficulty(&mut page.screen, &self.page_strings, index);
             return true;
         }
+        if id == PageId::Extras {
+            if index >= EXTRAS_BUTTONS.len() {
+                return false;
+            }
+            let FrontEnd {
+                page,
+                page_strings,
+                art_archive,
+                extras_selection,
+                ..
+            } = self;
+            let Some(page) = page.as_mut() else {
+                return false;
+            };
+            page.selection = index;
+            paint_extras(&mut page.screen, page_strings, index);
+            // `OnExit` stores `EXTRASMENU_CURSELECTION`; persist on every
+            // focus change so a killed app restores the same row.
+            *extras_selection = index;
+            if let Some(path) = extras_file(art_archive) {
+                save_extras_file(&path, index);
+            }
+            return true;
+        }
         if id == PageId::Options {
             if index >= OPTION_ROWS.len() {
                 return false;
@@ -2660,6 +3169,7 @@ impl FrontEnd {
     pub fn page_reset(&mut self) {
         let index = match self.page.as_ref().map(|p| p.id) {
             Some(PageId::Difficulty) => selection_for_difficulty(self.difficulty),
+            Some(PageId::Extras) => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
             Some(id) => id.initial_selection(),
             None => 0,
         };
@@ -2877,6 +3387,63 @@ impl FrontEnd {
         Some(value)
     }
 
+    /// P1-11: the Extras row that would be confirmed (`EXTRASMENU_CURSELECTION`),
+    /// persisted to the sidecar.  The app pushes the matching page
+    /// (`GotoCredits`/`GotoPromocode`) from the returned index.
+    pub fn page_confirm_extras(&mut self) -> Option<(usize, bool)> {
+        let page = self.page.as_ref()?;
+        if page.id != PageId::Extras {
+            return None;
+        }
+        let index = page.selection.min(EXTRAS_BUTTONS.len() - 1);
+        self.extras_selection = index;
+        let written = extras_file(&self.art_archive)
+            .map(|path| save_extras_file(&path, index))
+            .unwrap_or(false);
+        Some((index, written))
+    }
+
+    /// Start the shipped credit roll: read `scripts\credits_english.txt`
+    /// once (it lives in `scripts.rcf`) and reset the playhead.
+    pub fn page_credits_start(&mut self) {
+        if self.page.as_ref().map(|p| p.id) != Some(PageId::Credits) {
+            return;
+        }
+        if self.credits_text.is_none() {
+            self.credits_text = self
+                .scripts_archive
+                .as_deref()
+                .and_then(load_credits_text);
+            if self.credits_text.is_none() {
+                log::warn!(
+                    "credits page: scripts.rcf / scripts\\credits_english.txt missing; the roll stays empty"
+                );
+            }
+        }
+        let rows = self.credits_text.clone().unwrap_or_default();
+        let roll = CreditRoll::new(&rows);
+        log::info!(
+            "credits page: roll started with {} rows ({} stage px)",
+            roll.rows.len(),
+            roll.total_height()
+        );
+        self.credits = Some(roll);
+    }
+
+    /// Advance the roll to `elapsed` seconds and report whether it has
+    /// finished (the last line cleared the top of the window).
+    pub fn page_credits_advance(&mut self, elapsed: f32) -> bool {
+        match self.credits.as_mut() {
+            Some(roll) => roll.advance(elapsed),
+            None => false,
+        }
+    }
+
+    /// The live roll, for tests and the page log.
+    pub fn credit_roll(&self) -> Option<&CreditRoll> {
+        self.credits.as_ref()
+    }
+
     /// The difficulty value of the currently focused **enabled** row, if
     /// the Difficulty page is open.
     fn selected_difficulty(&self) -> Option<i32> {
@@ -2902,13 +3469,22 @@ impl FrontEnd {
     /// `overlay` is the imported `StdOverlay` timeline (use
     /// [`PAGE_OVERLAY_SETTLED`] for the settled border).
     pub fn page_frame(&mut self, reveal: u16, overlay: usize, w: f32, h: f32) -> Option<GfxFrame> {
-        let page = self.page.as_mut()?;
+        let FrontEnd { page, credits, .. } = self;
+        let page = page.as_mut()?;
         let reveal = if page.skip_reveal {
             page.reveal_frames
         } else {
             reveal.min(page.reveal_frames)
         };
-        page.screen.set_sprite_frame(page.id.reveal_placement(), reveal);
+        if !page.id.reveal_placement().is_empty() {
+            page.screen.set_sprite_frame(page.id.reveal_placement(), reveal);
+        }
+        if page.id == PageId::Credits {
+            if let Some(roll) = credits.as_ref() {
+                let character = credit_line_character(&page.screen.movie);
+                paint_credits_roll(&mut page.screen, roll, character);
+            }
+        }
         // The page movie stops on its own last authored frame
         // (`protooptions.gfx`: root frame 2 of 3), not frame 0.
         let root = page.screen.movie.stop_frame.unwrap_or(0);
@@ -3526,6 +4102,259 @@ mod tests {
         assert_eq!(fe.page_confirm_difficulty_to(&scratch2), Some(1));
         assert_eq!(fe.difficulty, 1);
         let _ = std::fs::remove_file(&scratch2);
+    }
+
+    /// P1-11: `protoextras.gfx` opens with its two shipped rows
+    /// (`mcBtnCredits` focused/amber, `mcBtnPromo` red "CHEAT CODE"), the
+    /// bible header EXTRAS and only the BACK hint — exactly the retail
+    /// `extras.jpg` frame.
+    #[test]
+    fn the_extras_page_loads_on_demand_with_shipped_rows_and_focus() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.extras_selection = 0;
+        fe.open_page(PageId::Extras).expect("open extras");
+        assert_eq!(fe.page_id(), Some(PageId::Extras));
+        assert_eq!(fe.page_selection(), 0, "fresh profile focuses CREDITS");
+        assert_eq!(fe.page_reveal_frames(), 0, "Extras has no INTRO container");
+
+        let page = fe.page.as_ref().expect("page loaded");
+        let screen = &page.screen;
+        for name in ["mcHint2", "mcHint3", "mcHint4"] {
+            assert!(screen.is_hidden(name), "{name} must be hidden");
+        }
+        let label = |placement: &str| {
+            screen
+                .button_labels
+                .get(placement)
+                .map(String::as_str)
+                .unwrap_or("")
+        };
+        assert!(label("mcBtnCredits").contains("[CREDITS]"));
+        assert!(label("mcBtnCredits").contains("#ffa448"));
+        assert!(label("mcBtnPromo").contains("CHEAT CODE"));
+        assert!(label("mcBtnPromo").contains("#c80000"));
+        assert!(!label("mcBtnPromo").contains('['));
+        assert!(label("mcScreenName").contains("EXTRAS"));
+        assert!(label("mcHint1").contains("BACK"));
+        assert!(!screen.is_hidden("mcBtnCredits"), "the CREDITS row stays visible");
+        assert!(!screen.is_hidden("mcBtnPromo"), "the CHEAT CODE row stays visible");
+
+        let frame = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("extras frame");
+        for name in ["mcBtnCredits", "mcBtnPromo", "mcHint1", "mcScreenName"] {
+            assert!(
+                frame.rects.contains_key(name),
+                "{name} missing from {:?}",
+                frame.rects.keys().collect::<Vec<_>>()
+            );
+        }
+        let mut rows: Vec<&str> = frame
+            .buttons
+            .iter()
+            .map(|b| b.placement.as_str())
+            .filter(|p| p.starts_with("mcBtn"))
+            .collect();
+        rows.sort_unstable();
+        assert_eq!(rows, vec!["mcBtnCredits", "mcBtnPromo"]);
+
+        // The two buttons are separate targets below the header, matching
+        // the movie's authored placements (stage 275.9, 244.2 / 273.4).
+        let credits_rect = frame.rects.get("mcBtnCredits").copied().expect("credits rect");
+        let promo_rect = frame.rects.get("mcBtnPromo").copied().expect("promo rect");
+        assert!(credits_rect[3] <= promo_rect[1], "{credits_rect:?} vs {promo_rect:?}");
+        let centre = |r: [f32; 4]| ((r[0] + r[2]) * 0.5, (r[1] + r[3]) * 0.5);
+        let (cx, cy) = centre(credits_rect);
+        assert_eq!(
+            prototype_render::gfx_ui::hit_button(&frame, cx, cy)
+                .map(|b| b.placement.as_str()),
+            Some("mcBtnCredits")
+        );
+        let (px, py) = centre(promo_rect);
+        assert_eq!(
+            prototype_render::gfx_ui::hit_button(&frame, px, py)
+                .map(|b| b.placement.as_str()),
+            Some("mcBtnPromo")
+        );
+
+        // `SetSelectedByIndex`: focus moves and both labels re-colour.
+        assert!(fe.page_select(1));
+        assert_eq!(fe.page_selection(), 1);
+        let page = fe.page.as_ref().expect("page loaded");
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcBtnPromo")
+            .is_some_and(|l| l.contains("[CHEAT CODE]") && l.contains("#ffa448")));
+        assert!(page
+            .screen
+            .button_labels
+            .get("mcBtnCredits")
+            .is_some_and(|l| l.contains("CREDITS") && !l.contains('[')));
+        assert!(!fe.page_select(2), "only two rows exist");
+        // Not an option sub-page: no edits/defaults/apply.
+        assert!(matches!(
+            fe.page_edit_row(0, None),
+            PageEdit::None | PageEdit::NotEditable(_)
+        ));
+        assert!(!fe.page_restore_defaults());
+        assert!(!fe.page_apply());
+        assert!(!fe.page_revert());
+        // Confirm reports the row that would run `GotoCredits`.
+        let (index, _) = fe.page_confirm_extras().expect("extras confirm");
+        assert_eq!(index, 1);
+    }
+
+    /// P1-11: `EXTRASMENU_CURSELECTION` round-trips through the sidecar, and
+    /// the page restores it on open.
+    #[test]
+    fn extras_selection_persists_to_the_sidecar_and_restores_focus() {
+        assert_eq!(parse_extras_sidecar("EXTRASMENU_CURSELECTION=1\n"), Some(1));
+        assert_eq!(parse_extras_sidecar("extras=0\n"), Some(0));
+        assert_eq!(parse_extras_sidecar("EXTRASMENU_CURSELECTION=9\n"), None);
+        assert_eq!(parse_extras_sidecar(""), None);
+        let scratch = std::env::temp_dir().join(format!(
+            "prototype-extras-{}.cfg",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_file(&scratch);
+        assert!(save_extras_file(&scratch, 1));
+        let text = std::fs::read_to_string(&scratch).expect("sidecar written");
+        assert!(text.contains("EXTRASMENU_CURSELECTION=1"), "{text:?}");
+        let _ = std::fs::remove_file(&scratch);
+
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.extras_selection = 1;
+        fe.open_page(PageId::Extras).expect("open extras");
+        assert_eq!(fe.page_selection(), 1, "stored CHEAT CODE restores focus");
+    }
+
+    /// P1-11: the credit roll is the shipped `credits_english.txt` text
+    /// (in `scripts.rcf`), laid out with the decoded constant spacing.
+    #[test]
+    fn the_credit_roll_reads_the_shipped_text_and_scrolls() {
+        // The parser keeps indentation, drops `LOGO:` markers and wraps
+        // long legal lines.
+        let rows = credit_display_rows(
+            "EXECUTIVE PRODUCER\r\n      Tim Bennison\r\n\r\nLOGO:AlienwareLogo\r\n",
+        );
+        // Trailing blank rows (the file's final newline) are trimmed.
+        assert_eq!(rows, vec!["EXECUTIVE PRODUCER", "      Tim Bennison"]);
+        let long = "A".repeat(10);
+        let line = (0..8).map(|_| long.as_str()).collect::<Vec<_>>().join(" ");
+        let wrapped = credit_display_rows(&line);
+        assert!(wrapped.len() > 1, "56-column wrap: {wrapped:?}");
+
+        let mut roll = CreditRoll::new(&rows);
+        assert_eq!(roll.rows.len(), 2);
+        assert!((roll.total_height() - 60.0).abs() < 0.001);
+        // At t=0 the rows sit at the bottom edge (alpha 0 — the spawn
+        // edge), so nothing is visible yet even though both are attached.
+        let start = roll.visible();
+        assert_eq!(start.len(), 2, "{start:?}");
+        assert_eq!(start[0].0, 0);
+        assert!(start.iter().all(|(_, _, a)| *a == 0), "{start:?}");
+        // One second in, 90 px of scroll: the first line is fully lit and
+        // the second row has just entered the band.
+        assert!(!roll.advance(1.0));
+        let mid = roll.visible();
+        assert_eq!(mid.len(), 2, "{mid:?}");
+        assert_eq!(mid[0].0, 0);
+        assert_eq!(mid[0].2, 255);
+        // The whole roll clears the top after ~(band + total)/90 s.
+        assert!(roll.advance(60.0));
+        assert!(roll.visible().is_empty());
+
+        // The real text, when the archive is on this machine.
+        let Some(path) = retail_art() else {
+            eprintln!("skipping the archive half: no retail art.rcf here");
+            return;
+        };
+        let scripts = path.with_file_name("scripts.rcf");
+        if !scripts.is_file() {
+            eprintln!("skipping the archive half: no scripts.rcf");
+            return;
+        }
+        let text = load_credits_text(&scripts).expect("credits_english.txt in scripts.rcf");
+        assert!(text.len() > 500, "{} rows", text.len());
+        assert_eq!(text[0].trim(), "EXECUTIVE PRODUCER");
+        assert!(text.iter().any(|r| r.trim() == "Tim Bennison"));
+    }
+
+    /// P1-11: `protocredits.gfx` opens as the CREDITS page — header, BACK
+    /// hint, the two dimmed sidebar rows from `extras`, and the live roll
+    /// painted as synthetic `CreditLine` instances over the window.
+    #[test]
+    fn the_credits_page_draws_the_shipped_sidebar_and_the_roll() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Credits).expect("open credits");
+        assert_eq!(fe.page_id(), Some(PageId::Credits));
+        // Preload synthetic rows so the test does not depend on scripts.rcf.
+        fe.credits_text = Some(vec![
+            "EXECUTIVE PRODUCER".to_string(),
+            "      Tim Bennison".to_string(),
+        ]);
+        fe.page_credits_start();
+        let roll = fe.credit_roll().expect("roll started");
+        assert_eq!(roll.rows.len(), 2);
+
+        let page = fe.page.as_ref().expect("page loaded");
+        let screen = &page.screen;
+        for name in ["mcStatic", "mcMovie", "mcTypewriter", "mcProtoLogo", "mcSizeTest"] {
+            assert!(screen.is_hidden(name), "{name} must be hidden");
+        }
+        let label = |placement: &str| {
+            screen
+                .button_labels
+                .get(placement)
+                .map(String::as_str)
+                .unwrap_or("")
+        };
+        assert!(label("mcScreenName").contains("CREDITS"));
+        assert!(label("mcHint1").contains("BACK"));
+        assert!(label("mcBtnCredits").contains("[CREDITS]"));
+        assert!(label("mcBtnPromo").contains("CHEAT CODE"));
+
+        // The roll's first line is attached under the anchor and its text
+        // field carries the shipped wording.
+        let mut fe = fe;
+        fe.page_credits_advance(1.0);
+        let frame = fe
+            .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("credits frame");
+        for name in ["mcCreditLine0", "mcCreditLine1"] {
+            assert!(
+                frame.rects.contains_key(name),
+                "{name} missing from {:?}",
+                frame.rects.keys().collect::<Vec<_>>()
+            );
+        }
+        let screen = &fe.page.as_ref().expect("page").screen;
+        assert_eq!(screen.overlay_len(), 2, "one CreditLine per live row");
+        assert!(screen
+            .path_label("mcCreditLine0.mcTextWrapper.typeTxt")
+            .is_some_and(|l| l.contains("EXECUTIVE PRODUCER")));
+        assert!(screen
+            .path_label("mcCreditLine1.mcTextWrapper.typeTxt")
+            .is_some_and(|l| l.contains("Tim Bennison")));
+        // The roll ends by itself.
+        assert!(fe.page_credits_advance(60.0));
+        assert!(fe.credit_roll().expect("roll").finished);
+        // BACK clears nothing on this page; the app pops to Extras.
+        let _ = fe.open_page(PageId::Extras);
+        assert_eq!(fe.page_id(), Some(PageId::Extras));
     }
 
     /// P1-26: the red focus band and the ◀ ▶ chevrons are Flash

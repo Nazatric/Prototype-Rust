@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-15",
+  "updated": "2026-12-16",
   "baseline_block": 107,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -10,10 +10,10 @@
     "ue5": "/storage/emulated/0/Antigem/Always Use this/Prototype UE 5.9"
   },
   "baselines": {
-    "android_lib": "188 passed / 1 ignored",
+    "android_lib": "194 passed / 1 ignored",
     "gfx_lib": "52 passed",
     "render_lib": "173 passed (default); 192 passed with --features render-wgpu",
-    "apk": "apk107/prototype-rs-p126.apk (P1-26, device-verified)"
+    "apk": "apk107/prototype-rs-p128.apk (P1-11, device-verified)"
   },
   "tasks": [
     {
@@ -246,13 +246,17 @@
       "id": "P1-11",
       "phase": 1,
       "title": "Extras and Credits pages",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
         "game_data/art.rcf protoextras.gfx @ 35710976",
-        "protocredits.gfx @ 34394112 (602375 B)"
+        "protocredits.gfx @ 34394112 (602375 B)",
+        "SPECS/boot_and_menus.md #6.8, #6.9",
+        "scripts\\credits_english.txt (scripts.rcf)",
+        "Prototype Real Game Images/extras.jpg, credits.webp",
+        "crates/prototype-android/src/frontend.rs (4 new tests)"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Credits movie carries the shipped credits text path from scripts.rcf credits_english.txt."
+      "notes": "Device-verified on apk107/prototype-rs-p128.apk: main menu Extra -> protoextras.gfx (CREDITS / CHEAT CODE, two-stage focus, BACK), CREDITS -> protocredits.gfx with shipped credits_english.txt roll at retail column/pitch scrolling, BACK -> Extras, CHEAT CODE confirm stays on Extras and logs P1-27 gap, selection persisted to <art parent>/.proto_rust_cache/ui_extras.cfg (EXTRASMENU_CURSELECTION=N), BACK -> main menu. Honest gaps: no AVM1 (P1-08), typewriter intro / LOGO: movie attachments / hold-A 5x speed missing, promo-code entry page is P1-27."
     },
     {
       "id": "P1-12",
@@ -878,6 +882,19 @@
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Decode-time vertical flip of UI bank DDS rows; HudVertex 48 B with bias, HUD_WGSL texel*color+bias; flat-tint dedupe drops the duplicate focus-band pass; OPTION_ROW_PITCH=32 with 5-row window scroll=min(focus,n-5); PageId::initial_selection -> VIDEO 1. Previews catalogs/p126/*.png match retail (band r=79 vs 80). Device verification pending on apk107/prototype-rs-p126.apk. Device-verified on apk107/prototype-rs-p126.apk: choose_surface_format prefers non-sRGB Rgba8Unorm, fixing double-gamma (photo 134->61 vs retail 58; band 139->72-79 vs retail 80-90)."
+    },
+    {
+      "id": "P1-27",
+      "phase": 1,
+      "title": "Promo-code (CHEAT CODE) page protopromocode.gfx",
+      "status": "todo",
+      "evidence_refs": [
+        "art.rcf protopromocode.gfx",
+        "protoextras.gfx AVM1 GotoPromocode",
+        "re_notes/protopromocode.actions.txt"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Extras CHEAT CODE row is wired and logs the gap; entry/success/fail cards and code persistence are not decoded yet."
     }
   ]
 }

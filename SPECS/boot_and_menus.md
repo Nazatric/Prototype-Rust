@@ -550,6 +550,113 @@ therefore only offers the fresh-profile three.  There is still no AVM1: the
 labels, disable state, reveal and focus are Rust equivalents of the movie's
 actions, and the storage-save backdrop is never shown.
 
+### 6.8 Extras page (P1-11)
+
+The main menu's `EXTRA` row calls retail `GotoExtras`, pushing
+`protoextras.gfx` (`art.rcf` @ 35710976; 1280×720, 3 root frames, 60 fps;
+imports `gfxfontlib.swf`, `protocontrols.swf` (`protoButton`) and
+`stdoverlay.swf`; exports `CreditLine -> char#6` and the button/hint
+components).  Root placements: backdrop sprite #12 at tx=162.3 ty=354.4
+sx=1.0 sy=1.125, `mcBtnCredits` #13 at (275.9, 244.2), `mcBtnPromo` #13 at
+(275.9, 273.4), `mcOverlay` #14 at (49.0, 17.9).  Preview rects:
+`mcBtnCredits` [123.85,232.7,211.95,247.4], `mcBtnPromo`
+[124.0,258.75,272.55,279.9], `mcOverlay` [63.05,168.4,1047.55,666.05],
+`mcScreenName` [107.9,168.4,193.2,185.9].
+
+`Initialize02` builds the two rows from the text bible keys `$CREDITS`
+(fallback `CREDITS`) and `$PROMOCODE` (fallback `CHEAT CODE`), both enabled
+on the shipped profile (`AddItem` / `SetOnSelect(GotoCredits /
+GotoPromocode)`).  The focused row is bracketed amber and the other stays its
+authored red label (frame 1 / frame 0), matching retail
+`Prototype Real Game Images/extras.jpg` (frame-index address: `extras.jpg`
+2712×1220 amber selection px x 485..633, y 384..420 = our `mcBtnCredits`
+scene rect under the device stage mapping `x*1.6944+271.56, y*1.6944` =
+[481..631, 394..419]).
+
+Selection persistence: the AVM1 stores `EXTRASMENU_CURSELECTION` in
+`gStorage`; the port writes the same key to
+`<art parent>/.proto_rust_cache/ui_extras.cfg` on every focus change and on
+confirm (`page_select` / `page_confirm_extras`), and restores it in
+`FrontEnd::load` / `page_reset`.  Taps are two-stage (focus, then activate).
+CREDITS activates `enter_page(PageId::Credits)`; CHEAT CODE is wired through
+the confirm path and logs that the shipped promo-code page
+(`protopromocode.gfx`) is not implemented (`P1-27`); it never silently
+vanishes.  BACK (`mcHint1`) / `Escape` pop to the main menu with
+`SM_MENU_BACK`.  Keyboard/internal state: `PageId::Extras`,
+`EXTRAS_BUTTONS`, `paint_extras`, `extras_file`/`load_extras_file`/
+`save_extras_file`, `parse_extras_sidecar`.
+
+### 6.9 Credits roll (P1-11)
+
+`GotoCredits` pushes `protocredits.gfx` (`art.rcf` @ 34394112, 602375 B;
+1280×720, 3 root frames, 60 fps; imports `gfxfontlib`, `protocontrols`,
+`stdoverlay`, `stdframe`, `protostatictransition`; exports
+`CreditLine -> char#15`).  Root placements: `mcBackdrop` #17
+(715.1,339.9, sx 80.349 sy 75.520), border rails #19 at x 529/1213,
+`mcMovie` #20 (640,360), sidebar sprite #23 (162.3,354.4),
+`mcBtnCredits`/`mcBtnPromo` #24 (275.9,244.2 / 275.9,273.4),
+`mcProtoLogo` #33 (714.5,338.8), `mcAnchor` #34 (824.0,584.1),
+`mcTypewriter` #35 (981.0,308.0), `mcSizeTest` char#15 offscreen
+(746.3,779.5), `mcStatic` #36 (695.0,361.9), `mcOverlay` #37 (49.0,17.9).
+The `CreditLine` export is `mcTextWrapper` (char#12, tx 0) containing the
+text field `typeTxt` (char#11, tx −416.9, ty 1.0, box 623.8×121, font 10,
+height 400, amber #ffa472) and a shadow text (char#14, box width 893.5,
+tx −417.5).  Sidebar `mcScreenName` preview rect [107.9,168.4,198.5,185.9];
+retail `credits.webp` (970×546) "CREDITS" header box stage-equivalent
+px x 96..161, y 172..187 matches the header; the bracketed `[CREDITS]` and
+dim `CHEAT CODE` rows stay painted at the Extras button positions, and the
+credit text column left edge is retail px 310/970 → stage 409.
+
+The roll content is the shipped `scripts\credits_english.txt` read from
+`scripts.rcf` (39,686 B, 1,986 CRLF lines), NOT authored art:
+`fe_GetCreditLine(i)` + `GetNextCreditLine` split on the literal two-char
+`\n`, and `SpawnCreditLine` drops `LOGO:` entries (the logo clip movies are
+not shipped/played — honest gap).  `credit_display_rows` keeps leading
+spaces (indented names) and blank lines and wraps long legal lines at 56
+columns.  Timing constants: `CREDIT_DELTA_PER_SECOND=90` stage px/s,
+`CREDIT_LINE_SPACING=30`, `CREDIT_BAND_TOP=74`, `CREDIT_BAND_BOTTOM=640`,
+`CREDIT_FADE=70` (alpha ramp at both ends of the band).  Rows spawn from
+the bottom (`CREDIT_BAND_BOTTOM + offset − elapsed*90`); the last row
+finishing past the band ends the roll (`OUTRO`) and the app pops back to
+Extras.
+
+Column calibration: `SpawnCreditLine` uses an initObject `{_x:-320,
+_alpha:0}`, but the shipped retail screenshot contradicts a −320 offset:
+`CREDIT_TEXT_X` places each `CreditLine` clip at the `mcAnchor` origin
+x=824.0; with `typeTxt` tx −416.9 the glyph column lands at stage ≈407 (+2
+field inset = 409), matching retail.  An earlier value of
+`824−320−416.9=87.1` rendered the roll off-screen left; fixed in
+`frontend.rs` with the evidence comment above.  Rendering is synthetic:
+`clear_overlay()` + one `add_overlay_sprite("mcCreditLine{i}", char#15,
+CREDIT_TEXT_X, y, …)` per visible row, `set_path_label` on
+`mcCreditLine{i}.mcTextWrapper.typeTxt` with HTML-escaped text and
+`set_path_alpha` for the band fade; the Credits page is excluded from
+`page_cache` and advances every frame (`page_credits_advance`).  BACK /
+Escape pop to Extras; taps on the non-interactive sidebar rows do nothing
+(the movie `SetEnabled(false)`s them).
+
+**Device-verified** on `apk107/prototype-rs-p128.apk` (POCO X7 Pro,
+Mali-G720, 2712×1220), observed 2026-12-16: main menu `[EXTRAS]` tap →
+Extras page (header `EXTRAS`, `[CREDITS]` bracketed amber, red `CHEAT
+CODE`, BACK) → CREDITS tap → `protocredits.gfx` page (sidebar `CREDITS`,
+`[CREDITS]`/dim `CHEAT CODE`, framed amber credit column, first row
+`EXECUTIVE PRODUCER / Tim Bonnison` at bottom band) → 4 s later the roll
+had scrolled to `LEAD PROGRAMMERS / Bryan Brandt …` and `PROGRAMMERS` with
+indented names at the retail column/pitch → BACK → Extras → CHEAT CODE
+focus + confirm stayed on Extras (P1-27 gap) and wrote
+`EXTRASMENU_CURSELECTION=1` to `ui_extras.cfg` → BACK → main menu with
+`[EXTRAS]` focused.  (Device screenshots were viewed in-session; ADB
+`exec-out screencap` was unavailable at the time, so no
+`catalogs/device-p111-*.png` files were captured.)
+
+**Honest gaps.**  No AVM1 (`P1-08`): reveals, labels, focus, disable state
+and the scroll are Rust equivalents of the movie's actions.  The typewriter
+intro, `LOGO:` movie attachments and hold-A 5× speed are not implemented
+(the full roll runs at 90 px/s).  The sidebar selection highlight and
+`mcStatic`/`mcProtoLogo` idle behaviours are the movie's own frames.
+`protopromocode.gfx` (CHEAT CODE / promo-code entry, success and fail
+cards) is not decoded or wired (`P1-27`).
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
@@ -564,9 +671,9 @@ actions, and the storage-save backdrop is never shown.
   moving between rows (`CustomOnSelectItem`) and changing a value
   (`OnApplySetting`) need real AVM1, as does `ProtoList.Initialize`'s row
   layout — that layout is also why the video page's gradient band is hidden
-  (§6.1). Extras/SaveLoad/Credits/Difficulty movies exist but are not opened
-  yet (`P1-10`…`P1-12`), and `mcHint2`/`mcHint3` (DEFAULTS/APPLY) are painted
-  but inert.
+  (§6.1). Extras and Credits are wired (§6.8, §6.9); the CHEAT CODE row's
+  promo-code page is `P1-27` and SaveLoad is `P1-12`, and `mcHint2`/`mcHint3`
+  (DEFAULTS/APPLY) are painted but inert.
 * **VIDEO preview photo + frame rails are device-verified** (p123): the box
   shows the shipped Manhattan street photo and the left/right rails (§6.2,
   §6.3).  Device screenshots `catalogs/device-7.png`, log
