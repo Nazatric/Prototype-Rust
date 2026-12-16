@@ -863,7 +863,7 @@ pub struct App {
     /// Cached converted page frame, keyed by page, reveal frame, overlay
     /// frame, selected row and surface size.
     page_cache: Option<(
-        (crate::frontend::PageId, u16, u16, usize, u32, u32),
+        (crate::frontend::PageId, u16, u16, usize, u64, u32, u32),
         prototype_render::gfx_ui::GfxFrame,
     )>,
     /// Block 97: `protohud.gfx` packed for the GPU, cached for this
@@ -4653,6 +4653,7 @@ impl ApplicationHandler for App {
                                 reveal,
                                 overlay as u16,
                                 fe.page_selection(),
+                                fe.page_revision(),
                                 tw as u32,
                                 th as u32,
                             );

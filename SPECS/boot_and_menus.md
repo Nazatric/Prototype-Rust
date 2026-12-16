@@ -297,35 +297,34 @@ settled, with `[VIDEO]` bracketed and the preview photo drawn
 (`catalogs/device-video-page-p124` capture); the log shows one page conversion
 per entry (`page 'protovideooption' -> screen=Page`).
 
-### 6.5 Slider meter bars (P1-24)
+### 6.5 Slider meter bars (P1-24, corrected by P1-28)
 
 `protoslider` (in `protolist.gfx`) draws its ten-tick meter as shape 30 — a
-200×1280 twip bar filled with the flat **black** bitmap
-`protolist__I1D.dds`, placed by sprite 31 inside sprite 34.  The lit/selected
-colours do **not** live in the bitmap: sprite 34's three frames give the bar
-placement a colour transform `mul = 0` plus `add = (25,0,0)` (off),
-`(175,0,0)` (on) and `(255,204,153)` (highlight).  The port's renderers are
-`texture * mul + add`-in-shader only for straight alpha, and the CPU/UI path
-samples `texture * tint`, so a black texture stays black in every frame — the
-AUDIO meters were black rectangles on the dark page.
+200×1280 twip bar filled with the bitmap `protolist__I1D.dds` (8×64 DXT5).
+The bitmap is not flat black: its **alpha channel** is the compact lit band in
+the middle with transparent ends, and its RGB is black.  Sprite 34's three
+frames give the bar placement a colour transform `mul = 0` plus
+`add = (25,0,0)` (off), `(175,0,0)` (on) and `(255,204,153)` (highlight), so
+the overlay shader (`texel * mul + bias`, §6.7) paints the alpha-masked band
+in the add colour.
 
 [EVIDENCE: `protolist.gfx` `refs_probe` — shape 30 bounds (-100,-640,100,640),
 1 bitmap fill `protolist__I1D.dds`; sprite 31 places char#30; sprite 34 frames
 0/1/2 place char#31 with `mul=[0,0,0,256]` and `add=[25,0,0,0] / [175,0,0,0] /
-[255,204,153,0]` (`meter_probe` example)
+[255,204,153,0]` (`meter_probe` example); `protolist__I1D.dds` alpha ramp
+lo<32 hi>200; retail `audio menu.jpg` ten compact ticks per MUSIC / SOUND FX /
+DIALOGUE row]
 
-`bake_slider_meter_fills` replaces only fills whose bitmap leaf name is
-`protolist__I1D.dds` with white; the colour transform's `add` then *is* the
-pixel, which is how the dev-menu red bar is already drawn.  No other shape
-references that bitmap (`refs_probe`: shape 30 ← sprite 31 ← sprite 34 only),
-so nothing else is recoloured.  Covered by
-`the_audio_slider_meters_are_baked_so_their_add_tint_shows`.
-
-**Device-verified** on p124 (`catalogs/device-audio-page.png`): SOUND FX,
-MUSIC and DIALOGUE each show ten red ticks with the selected tick in the
-`(255,204,153)` highlight, and the log reports
-`1 slider meter bar fill(s) baked to white for the add tint` on entry to both
-the VIDEO and AUDIO pages.
+**Correction (P1-28):** the P1-24 `bake_slider_meter_fills` pass replaced the
+bitmap fill with opaque solid white, which turned every tick into a
+full-height red block overflowing its row.  The bake is deleted.  The meter
+stays a `Bitmap` fill pointing at `protolist__I1D.dds`, and the rendered tick
+vertices keep a non-white UV plus the `25/175/255` red bias (highlight adds
+`204/153` in g/b).  Covered by
+`the_audio_slider_meters_keep_their_alpha_mask_and_add_tint` (asserts the DDS
+alpha ramp, the bitmap fill, no white bake, non-WHITE UVs and the bias
+values).  The p124 device screenshot remains valid for visibility but its
+blocky tick shape was the bake bug, fixed in p130.
 
 ### 6.6 Interactive option rows, DEFAULTS / APPLY (P1-25)
 
@@ -360,6 +359,19 @@ immediately (`SetSound` in `protoaudiooption`'s `CustomInitialize02`).
   save, so overrides live in `<data>/.proto_rust_cache/ui_options.cfg` and are
   layered over `profile.bin` at boot (`PageSettings::load_overrides`).
   [UNVERIFIED_HYPOTHESIS: the sidecar file; only `db_SetInt` is certain]
+
+**APPLY hint visibility (P1-28).**  The shipped `UpdateApplyHint` sets
+`mcHint3` to `$HINT_APPLY` and calls
+`mcOverlay.SetNavigationHintVisible(2, NeedsApply())`, where `NeedsApply()`
+tests the **focused** row's working value against its committed GameDB value
+(`GetGameDBValue(i) != GetSelectedValue()`).  A freshly opened pristine AUDIO
+page therefore shows only BACK and DEFAULTS (retail `audio menu.jpg`), an
+edited focused row reveals APPLY with a hit rectangle, moving focus to a clean
+row hides it again, and APPLY/BACK (revert) or editing back to the committed
+value hides it.  Implemented in `FrontEnd::update_page_hints` via
+`set_placement_alpha("mcHint3", 0/255)`; `FrontEnd::page_revision` is part of
+the app page-frame cache key so a hint or edit change is never served a stale
+frame.  Covered by `the_apply_hint_follows_the_focused_rows_dirty_state`.
 
 **Row edits.**
 
@@ -763,24 +775,54 @@ records the P1-13 gap (no `sgm_LoadGame` world load yet).  [EVIDENCE:
 `app.rs` `Screen::Menu` Continue arm + `Screen::Page(SaveLoad)` handlers;
 `examples/subpage_preview.rs saveload`]
 
+### 6.11 P1-28 option-page parity: compact AUDIO meters, VIDEO layout, dynamic APPLY, dim left-nav siblings, retail audit
+
+**What changed (uncommitted fix, gates save 38 / android 196+1 / render 173 /
+gfx 52).**
+
+* **AUDIO meter ticks compact:** `bake_slider_meter_fills` removed; the ten
+  ticks per slider are the DDS alpha mask painted by full CXFORM (`texel *
+  mul + bias`, §6.5/§6.7) — 9 red/bias ticks + 1 `(255,204,153)` highlight,
+  arrows drawn, red focus band, clean `32ms` latency value.
+* **VIDEO layout:** the gamma gradient strip sits above the 5 rows
+  RESOLUTION / ANTI-ALIAS / VSYNC / SHADOWS / GRAPHIC QUALITY with the red
+  focus band on RESOLUTION; APPLY hidden while pristine.
+* **CONTROLS hints:** BACK + DEFAULTS on a pristine page (EDIT parity is
+  queued, §7).
+* **Left-nav siblings visible on all sub-pages:** all three `mcOptionBtn0..2`
+  exist in the rendered frame; the active page is bracketed amber frame 1
+  (`#ffa448`), its two siblings are dim red frame 2 (`#c80000`) instead of
+  being dropped.
+* **Dynamic APPLY:** `page_apply_hint_visible()` follows focused-row
+  NeedsApply (§6.6); the rendered frame includes/omits `mcHint3` rect
+  accordingly.
+
+**Retail parity audit (2026-12-16, `Prototype Real Game Images/`):**
+
+| Area | Retail evidence | Port state / task |
+| --- | --- | --- |
+| CONTROLS rows & order | `controls menu.jpg`: row 1 `KEYBOARD MAPPING` (focused red band, `btnKeyMap`), then `INVERT X AXIS - ALEX OFF`, `INVERT Y AXIS - ALEX OFF`, `INVERT Y AXIS - ARMOR OFF`, `INVERT Y AXIS - HELI OFF`, `INVERT MOUSE WHEEL - HELI OFF`, `TARGET TOGGLE DISABLED`, `VIBRATION DISABLED` (visible), `DEFAULT CONTROLLER Keyboard + Mouse`, `MOUSE SENSITIVITY SLOW - 8`; bottom hints `BACK` / `DEFAULTS` / `EDIT` | port currently lists invert rows first, `btnKeyMap` last, hides `tglRumble` (VIBRATION), leaves DEFAULT CONTROLLER empty, shows TARGET TOGGLE as ON/OFF, hint 3 APPLY instead of EDIT → **P1-29** |
+| CREDITS | `credits.webp`: header `CREDITS` with `[CREDITS]` amber + dim `CHEAT CODE` sibling; left roll column; `[PROTOTYPE]™` logo line and spacing not matched | **P1-30** |
+| Main-menu music & UI SFX | `main menu.jpg` shows main menu; port maps `fe_music` to `e02m02_ambient` and binds `ui_fe_*` via DESIGN clip table because `audio\global.p3d` patch bodies are not decoded | cue investigation → **P1-31** |
+| Save picker / QUIT | `save game select.jpg` is `storage.gfx` "Select entry to load" list with dim QUIT; `quit.jpg` modal | P1-12 wired only the `protosaveload.gfx` load screen; interactive picker + dim QUIT → **P1-12b**, QUIT modal → **P1-32** |
+| Boot / loading | `loading.jpg`, `loading2.jpg`, `game load when opened.png`, `enter starting.jpg` | boot sequence parity **P1-33**, mission loading screen **P1-34** |
+| CHEAT CODE | `protoextras` CHEAT CODE row opens promo-code page | still log-only → **P1-27** (queued after picker/QUIT) |
+
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
 * **No AVM1 interpreter.** Menu text/selection and the dev-menu highlight are
   applied by Rust equivalents of the movie's own functions. The highlight
   alpha is baked 90/256; the retail sweep is ActionScript. The Options
   overlay/reveal are likewise frame stepping, not bytecode.
-* **Option sub-page polish (device observations, 2026-12-14):** opening
-  VIDEO briefly paints CONTROLS/AUDIO in the left nav before the reveal
-  settles on `[VIDEO]` (`P1-23`), and the AUDIO page's ten-step meter bars
-  next to MUSIC / SOUND FX / DIALOGUE are still invisible (`P1-24`).
-* **Option sub-pages open but cannot be navigated.** First row is focused;
-  moving between rows (`CustomOnSelectItem`) and changing a value
-  (`OnApplySetting`) need real AVM1, as does `ProtoList.Initialize`'s row
-  layout — that layout is also why the video page's gradient band is hidden
-  (§6.1). Extras and Credits are wired (§6.8, §6.9); the CHEAT CODE row's
-  promo-code page is `P1-27`; the Save/Load page is wired (§6.10) but its
-  `sgm_LoadGame` / Continue behaviour is `P1-13`, and `mcHint2`/`mcHint3`
-  (DEFAULTS/APPLY) are painted but inert.
+* **Option sub-page polish:** nav flash and invisible meters fixed
+  (`P1-23`, `P1-24`); P1-28 removes the meter bake, restores compact DDS-alpha
+  ticks, paints VIDEO's 5-row layout + red band, dims left-nav siblings, and
+  makes APPLY hint follow the focused row's dirty state (§6.5, §6.6, §6.11).
+  Row navigation, slider/toggle edits and DEFAULTS/APPLY are wired via Rust
+  equivalents (no AVM1 `P1-08`); CONTROLS exact row order/labels/hints remain
+  **P1-29**.  Extras/Credits are wired (§6.8, §6.9); CHEAT CODE promo-code
+  page is `P1-27`; Save/Load page is wired (§6.10) but interactive picker +
+  dim QUIT is `P1-12b` and `sgm_LoadGame`/Continue/Quit is `P1-13`.
 * **VIDEO preview photo + frame rails are device-verified** (p123): the box
   shows the shipped Manhattan street photo and the left/right rails (§6.2,
   §6.3).  Device screenshots `catalogs/device-7.png`, log
@@ -789,14 +831,21 @@ records the P1-13 gap (no `sgm_LoadGame` world load yet).  [EVIDENCE:
   implemented; hints show plain `BACK` / `CONFIRM` text.
 * **Continue / Quit behaviours are unimplemented.** The Save/Load screen
   (`protosaveload.gfx`) and the `slot-A..T.bin` / `profile.bin` mapping are
-  wired (§6.10); `sgm_LoadGame` loading the newest slot into the world and a
-  clean activity exit for QUIT remain `P1-13`.
+  wired (§6.10) but the shipped movie is the **load-in-progress** screen; the
+  interactive `storage.gfx` "Select entry to load" picker with dim QUIT is
+  `P1-12b`, the QUIT confirmation modal is `P1-32`, and `sgm_LoadGame` world
+  loading / clean exit remain `P1-13`.
 * `mcHint1..4` share one `DefineEditText` (id 32772), so per-slot hint text
   needs a synthetic field.
 * Menu music and UI SFX: the frontend bed (`fe_music`) and the shipped
-  Main/HighTech nav families now play through the Android `AudioTrack`
-  edge (`SPECS/audio.md`, P1-15); patch-object bindings and audio-focus
-  loss handling remain open.
+  Main/HighTech nav families play through the Android `AudioTrack` edge
+  (`SPECS/audio.md`, P1-15), but the main-menu cue currently plays
+  `e02m02_ambient` instead of the retail menu music and the `ui_fe_*` clip
+  binding is a DESIGN fallback (`P1-31`); patch-object bindings and
+  audio-focus loss handling remain open.
+* Missing retail sequence pages: QUIT confirmation modal (`P1-32`), retail
+  boot sequence (`P1-33`), mission loading screen (`P1-34`); CREDITS
+  `[PROTOTYPE]™` logo/spacing parity (`P1-30`).
 * HUD health-bar scale (design-time ≈1230 px vs retail ≈220 px at 1024) is
   not recovered.
 * The frame border with corner dots in the reference screenshots is in none of

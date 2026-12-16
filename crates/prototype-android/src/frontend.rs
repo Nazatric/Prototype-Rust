@@ -1300,6 +1300,11 @@ pub struct LoadedPage {
     /// Where the runtime list puts each row: measured when the page opened,
     /// reused by every later repaint (focus, slider drag, APPLY, BACK).
     pub layout: RowLayout,
+    /// Whether the third navigation hint (`mcHint3`) is currently shown.
+    /// The shipped option pages compute this from the focused row's
+    /// `NeedsApply()` (working value differs from the committed profile)
+    /// and call `mcOverlay.SetNavigationHintVisible(2, bool)`.
+    pub hint3_visible: bool,
 }
 
 impl Screen {
@@ -1446,6 +1451,11 @@ pub struct FrontEnd {
     credits_text: Option<Vec<String>>,
     /// Live credit-roll state while `protocredits.gfx` is open.
     credits: Option<CreditRoll>,
+    /// Bumped whenever the loaded page's painted state changes (open,
+    /// focus, slider/toggle edit, restore defaults, APPLY, BACK, hint
+    /// visibility).  The app includes it in its page-frame cache key so an
+    /// edit or hint change can never be served a stale rasterisation.
+    page_revision: u64,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -2312,53 +2322,6 @@ fn apply_row_paint(screen: &mut GfxScreen, paint: &[RowPaint]) {
     }
 }
 
-/// The shipped `protoslider` meter bar is a 200x1280 twip shape filled with
-/// a flat **black** bitmap (`protolist__I1D.dds`); the lit / selected colours
-/// come entirely from the bar placement's colour transform
-/// (`mul = 0`, `add = (25,0,0)` off / `(175,0,0)` on / `(255,204,153)`
-/// highlight).  The port's renderers multiply the sampled texture by the
-/// transformed colour and cannot add after the multiply, so a black texture
-/// stays black.  The device-side fix is the same one the dev-menu red bar
-/// already uses: replace the flat fill with white, so the transform's add is
-/// exactly the pixel.
-///
-/// Only the bar shape carries that bitmap file, and it is placed solely by
-/// `protolist` sprite 34's meter frames (verified with `refs_probe`: shape 30
-/// <- sprite 31 <- sprite 34; nothing else references it), so this cannot
-/// recolour unrelated art.
-///
-/// [EVIDENCE: `protolist.gfx` sprite 34 frames 0/1/2 place char#31 with
-/// `mul=[0,0,0,256] add=[25,0,0,0] / [175,0,0,0] / [255,204,153,0]`;
-/// sprite 31 places shape 30 (fill bitmap `protolist__I1D.dds`)]
-fn bake_slider_meter_fills(movie: &mut prototype_gfx::Movie) -> usize {
-    let bars: std::collections::BTreeSet<u16> = movie
-        .images
-        .values()
-        .filter(|im| {
-            im.file
-                .rsplit(|c| c == '\\' || c == '/')
-                .next()
-                .is_some_and(|leaf| leaf.eq_ignore_ascii_case("protolist__I1D.dds"))
-        })
-        .map(|im| im.id)
-        .collect();
-    if bars.is_empty() {
-        return 0;
-    }
-    let mut n = 0;
-    for shape in movie.shapes.values_mut() {
-        for fill in shape.fills.iter_mut() {
-            if let prototype_gfx::FillKind::Bitmap { bitmap_id, .. } = &fill.style {
-                if bars.contains(bitmap_id) {
-                    fill.style = prototype_gfx::FillKind::Solid([255, 255, 255, 255]);
-                    n += 1;
-                }
-            }
-        }
-    }
-    n
-}
-
 /// Placement name -> character id, at the root or one level inside a sprite.
 fn character_named(movie: &prototype_gfx::Movie, name: &str) -> Option<u16> {
     movie
@@ -2683,6 +2646,7 @@ impl FrontEnd {
             scripts_archive: scripts_archive(archives).cloned(),
             credits_text: None,
             credits: None,
+            page_revision: 0,
         };
         if let Some(sidecar) = overrides_file(&path) {
             let n = front_end.profile.load_overrides(&sidecar);
@@ -3037,13 +3001,6 @@ impl FrontEnd {
                 }
             }
         }
-        if id.is_option_subpage() {
-            let baked = bake_slider_meter_fills(&mut screen.movie);
-            log::info!(
-                "front-end page: {} slider meter bar fill(s) baked to white for the add tint",
-                baked
-            );
-        }
         let layout = match id {
             PageId::Options
             | PageId::Difficulty
@@ -3111,8 +3068,65 @@ impl FrontEnd {
             committed: settings,
             skip_reveal: false,
             layout,
+            hint3_visible: false,
         });
+        self.update_page_hints();
+        self.page_revision = self.page_revision.wrapping_add(1);
         Ok(())
+    }
+
+    /// Revision counter for the page-frame cache (see [`Self::page_revision`]).
+    pub fn page_revision(&self) -> u64 {
+        self.page_revision
+    }
+
+    /// Whether `mcHint3` is currently drawn on the open option sub-page
+    /// (`page_apply_hint_visible`, AVM1 `UpdateApplyHint`).
+    pub fn page_apply_hint_visible(&self) -> bool {
+        self.page.as_ref().is_some_and(|p| p.hint3_visible)
+    }
+
+    /// The shipped `UpdateApplyHint` (protoaudiooption / protovideooption /
+    /// protocontrolleroption): set hint 3 to `$BJU_SYMBOL + $HINT_APPLY`
+    /// and show it only while the **focused** row needs a commit.
+    ///
+    /// `mOptions[mcOptionsList.GetCurSelectedIndex()].NeedsApply()` is true
+    /// when the focused row's working value differs from the committed
+    /// GameDB value (`GetGameDBValue(i) != GetSelectedValue()`).  Thus a
+    /// freshly opened pristine AUDIO page shows only BACK and DEFAULTS
+    /// (retail `audio menu.jpg`), while an edited row brings APPLY up.
+    ///
+    /// [EVIDENCE: `protoaudiooption.gfx` `UpdateApplyHint` @ dump lines
+    /// 1111-1150; `NeedsApply` in `protolist.gfx` @ protoaudiooption
+    /// action dump ~5806; retail `audio menu.jpg` (BACK/DEFAULTS only) and
+    /// `video option menu.jpg` (APPLY visible)]
+    fn update_page_hints(&mut self) {
+        let Some(id) = self.page.as_ref().map(|p| p.id) else {
+            return;
+        };
+        if !id.is_option_subpage() {
+            return;
+        }
+        let apply_html = self.page_string("HINT_APPLY").map(hint_html);
+        let visible = match self.page.as_ref() {
+            Some(page) => id
+                .rows()
+                .get(page.selection)
+                .is_some_and(|row| page.settings.value(row) != page.committed.value(row)),
+            None => false,
+        };
+        if let Some(page) = self.page.as_mut() {
+            if let Some(html) = apply_html {
+                page.screen.set_placement_label("mcHint3", html);
+            }
+            if !page.screen.set_placement_alpha("mcHint3", if visible { 255 } else { 0 }) {
+                log::warn!(
+                    "front-end page: 'mcHint3' missing from {}",
+                    id.name()
+                );
+            }
+            page.hint3_visible = visible;
+        }
     }
 
     /// Everything a sub-page gets from its own `Initialize01` (and the
@@ -3249,6 +3263,7 @@ impl FrontEnd {
             };
             page.selection = SAVELOAD_CONTINUE_ROW;
             paint_saveload(&mut page.screen, &self.page_strings);
+            self.page_revision = self.page_revision.wrapping_add(1);
             return true;
         }
         if id == PageId::Difficulty {
@@ -3263,6 +3278,7 @@ impl FrontEnd {
             };
             page.selection = index;
             paint_difficulty(&mut page.screen, &self.page_strings, index);
+            self.page_revision = self.page_revision.wrapping_add(1);
             return true;
         }
         if id == PageId::Extras {
@@ -3287,6 +3303,7 @@ impl FrontEnd {
             if let Some(path) = extras_file(art_archive) {
                 save_extras_file(&path, index);
             }
+            self.page_revision = self.page_revision.wrapping_add(1);
             return true;
         }
         if id == PageId::Options {
@@ -3310,6 +3327,7 @@ impl FrontEnd {
                 page.screen
                     .set_sprite_frame(placement, if i == index { 1 } else { 0 });
             }
+            self.page_revision = self.page_revision.wrapping_add(1);
             return true;
         }
         let rows = id.rows();
@@ -3328,6 +3346,10 @@ impl FrontEnd {
         };
         page.selection = index;
         apply_row_paint(&mut page.screen, &paint);
+        // `OnFocusItem` -> `UpdateApplyHint`: APPLY belongs to the focused
+        // row's dirty state, so moving focus shows/hides `mcHint3`.
+        self.update_page_hints();
+        self.page_revision = self.page_revision.wrapping_add(1);
         true
     }
 
@@ -3366,6 +3388,8 @@ impl FrontEnd {
         self.profile.music = settings.music;
         self.profile.sfx = settings.sfx;
         self.profile.dialogue = settings.dialogue;
+        self.update_page_hints();
+        self.page_revision = self.page_revision.wrapping_add(1);
     }
 
     /// P1-25: tap one row of the open sub-page.
@@ -3496,6 +3520,8 @@ impl FrontEnd {
         if let Some(page) = self.page.as_mut() {
             page.committed = settings;
         }
+        self.update_page_hints();
+        self.page_revision = self.page_revision.wrapping_add(1);
         match settings.save_overrides(path) {
             Ok(()) => {
                 log::info!("option pages: APPLY committed to {}", path.display());
@@ -3522,9 +3548,7 @@ impl FrontEnd {
         }
         let committed = page.committed;
         self.profile = committed;
-        if let Some(page) = self.page.as_mut() {
-            page.settings = committed;
-        }
+        self.repaint_subpage(committed);
         true
     }
 
@@ -4634,49 +4658,304 @@ mod tests {
         assert_eq!(fe.page_selection(), 1);
     }
 
-    /// P1-24: the `protoslider` meter bar is a flat black 200x1280 shape
-    /// whose lit colours come from `mul = 0` + `add`; the port's texture
-    /// multiply cannot apply the add, so the bar fill is baked to white.
-    /// Without that, the AUDIO page's MUSIC / SOUND FX / DIALOGUE meters are
-    /// black on black.
+    /// P1-28: the `protoslider` meter bar is a 200×1280 twip shape filled
+    /// with the shipped `protolist__I1D.dds` alpha mask (an 8×64 DXT5 with
+    /// a compact lit band in the middle and transparent ends).  Its colours
+    /// come from the placement's full Flash colour transform
+    /// (`mul = [0,0,0,256]`, `add = [25|175|255,0|0|204,0|0|153,0]`), which
+    /// the overlay vertex shader applies as `texel * mul + bias`.  The old
+    /// `bake_slider_meter_fills` pass replaced this fill with opaque solid
+    /// white, turning each tick into a full-height red block that overflowed
+    /// its row.  The fill must stay a bitmap sample and the rendered tick
+    /// vertices must keep a non-white UV plus the red bias.
+    ///
+    /// [EVIDENCE: `protolist.gfx` sprite 34 frames 0/1/2 place char#31
+    /// with `mul=[0,0,0,256]` and `add=[25,0,0,0] / [175,0,0,0] /
+    /// [255,204,153,0]`; `protolist__I1D.dds` alpha ramp; retail
+    /// `audio menu.jpg` ten compact ticks per MUSIC/SOUND FX/DIALOGUE row]
     #[test]
-    fn the_audio_slider_meters_are_baked_so_their_add_tint_shows() {
+    fn the_audio_slider_meters_keep_their_alpha_mask_and_add_tint() {
         let Some(path) = retail_art() else {
             eprintln!("skipping: no retail art.rcf on this machine");
             return;
         };
         let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        let bar_art = fe
+            .atlas
+            .entry("protolist__I1D.dds")
+            .expect("meter bar bitmap in the atlas");
+        let (w, h) = (bar_art.width as f32, bar_art.height as f32);
+        let (mut lo, mut hi) = (255u8, 0u8);
+        for row in 0..bar_art.height {
+            for col in 0..bar_art.width {
+                let px = fe
+                    .atlas
+                    .sample(
+                        "protolist__I1D.dds",
+                        (col as f32 + 0.5) / bar_art.width as f32 * w,
+                        (row as f32 + 0.5) / bar_art.height as f32 * h,
+                    )
+                    .expect("texel");
+                lo = lo.min(px[3]);
+                hi = hi.max(px[3]);
+            }
+        }
+        assert!(
+            lo < 32 && hi > 200,
+            "the meter bar must retain its compact alpha ramp, got {lo}..{hi}"
+        );
+
         fe.open_page(PageId::Audio).expect("audio");
         let screen = &fe.page.as_ref().expect("page").screen;
         let bar = screen
             .movie
             .shapes
             .values()
-            .find(|s| s.bounds == (-100, -640, 100, 640) && s.fills.len() == 1)
-            .expect("the 200x1280 twip meter bar shape");
+            .find(|s| {
+                s.bounds == (-100, -640, 100, 640)
+                    && s.fills.len() == 1
+                    && matches!(s.fills[0].style, prototype_gfx::FillKind::Bitmap { .. })
+            })
+            .expect("the 200x1280 twip bitmap-filled meter bar shape");
+        let prototype_gfx::FillKind::Bitmap { bitmap_id, .. } = bar.fills[0].style else {
+            unreachable!();
+        };
+        let image = screen
+            .movie
+            .images
+            .get(&bitmap_id)
+            .expect("meter bar image entry");
         assert!(
-            matches!(bar.fills[0].style, prototype_gfx::FillKind::Solid([255, 255, 255, 255])),
-            "meter bar fill is {:?}",
-            bar.fills[0].style
+            image.file.ends_with("protolist__I1D.dds"),
+            "meter bar fill is {}",
+            image.file
         );
-        // Nothing still samples the flat black bar bitmap.
-        for shape in screen.movie.shapes.values() {
-            for fill in &shape.fills {
-                if let prototype_gfx::FillKind::Bitmap { bitmap_id, .. } = &fill.style {
-                    let name = screen
-                        .movie
-                        .images
-                        .get(bitmap_id)
-                        .map(|im| im.file.as_str())
-                        .unwrap_or("");
-                    assert!(
-                        !name.ends_with("protolist__I1D.dds"),
-                        "shape {} still draws the black bar bitmap",
-                        shape.shape_id
-                    );
+        // Nothing baked the fill to opaque white.
+        assert!(
+            !screen.movie.shapes.values().any(|s| s.fills.iter().any(|f| {
+                matches!(f.style, prototype_gfx::FillKind::Solid([255, 255, 255, 255]))
+                    && s.bounds == (-100, -640, 100, 640)
+            })),
+            "the meter bar must not be baked to opaque white"
+        );
+
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("audio frame");
+        let ticks: Vec<_> = frame
+            .verts
+            .iter()
+            .filter(|v| {
+                v.color[0] == 0.0
+                    && v.color[1] == 0.0
+                    && v.color[2] == 0.0
+                    && v.bias[0] > 0.0
+            })
+            .collect();
+        assert!(!ticks.is_empty(), "the audio meters drew no tinted ticks");
+        assert!(
+            ticks.iter().all(|v| v.uv != prototype_gfx::WHITE_UV),
+            "a meter tick fell back to the solid white texel instead of the DDS alpha mask"
+        );
+        // Lit ticks carry add 175/256; the selected tick carries 255/204/153.
+        assert!(
+            ticks
+                .iter()
+                .any(|v| (v.bias[0] - 175.0 / 256.0).abs() < 0.01),
+            "no lit (175/256 red) meter tick"
+        );
+        assert!(
+            ticks.iter().any(|v| {
+                (v.bias[0] - 255.0 / 256.0).abs() < 0.02
+                    && (v.bias[1] - 204.0 / 256.0).abs() < 0.02
+            }),
+            "no highlighted (255,204,153) meter tick"
+        );
+    }
+
+    /// P1-28: `UpdateApplyHint` (protoaudiooption / protovideooption /
+    /// protocontrolleroption) shows `mcHint3` only while the **focused**
+    /// row's working value differs from the committed GameDB value
+    /// (`NeedsApply()`).  A pristine AUDIO page shows BACK + DEFAULTS only
+    /// (retail `audio menu.jpg`); editing the focused row reveals APPLY,
+    /// moving focus to a clean row hides it again, and APPLY or BACK
+    /// (revert) hides it.  The three nav rows and BACK/DEFAULTS hints stay
+    /// drawn on all three sub-pages.
+    #[test]
+    fn the_apply_hint_follows_the_focused_rows_dirty_state() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+
+        for (page, nav_sel) in [
+            (PageId::Video, 0usize),
+            (PageId::Audio, 1),
+            (PageId::Controller, 2),
+        ] {
+            fe.open_page(page).expect("open sub-page");
+            fe.page_skip_intro();
+            assert!(
+                !fe.page_apply_hint_visible(),
+                "{} opens pristine with APPLY hidden",
+                page.name()
+            );
+            let frame = fe
+                .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+                .expect("page frame");
+            let screen = &fe.page.as_ref().expect("page").screen;
+            let label = |name: &str| screen.button_labels.get(name).map(String::as_str).unwrap_or("");
+            assert!(label("mcHint1").contains("BACK"), "{}: {:?}", page.name(), label("mcHint1"));
+            assert!(
+                label("mcHint2").contains("DEFAULT"),
+                "{}: {:?}",
+                page.name(),
+                label("mcHint2")
+            );
+            assert!(label("mcHint3").contains("APPLY"));
+            assert!(frame.rects.contains_key("mcHint1"), "{} BACK hint not drawn", page.name());
+            assert!(frame.rects.contains_key("mcHint2"), "{} DEFAULTS hint not drawn", page.name());
+            assert!(
+                !frame.rects.contains_key("mcHint3"),
+                "{} pristine APPLY hint must not draw a hit target",
+                page.name()
+            );
+            // Left-nav: all three rows draw; the current page is bracketed
+            // amber (frame 1), the siblings are dim red frame 2.
+            for i in 0..3 {
+                let name = format!("mcOptionBtn{i}");
+                assert!(
+                    frame.rects.contains_key(&name),
+                    "{}: sibling/row {name} not drawn (rects {:?})",
+                    page.name(),
+                    frame.rects.keys().collect::<Vec<_>>()
+                );
+                let text = label(&name);
+                assert_eq!(
+                    screen.forced_sprite_frame(&name),
+                    Some(if i == nav_sel { 1 } else { 2 }),
+                    "{}: {name} frame",
+                    page.name()
+                );
+                if i == nav_sel {
+                    assert!(text.contains('[') && text.contains(']') && text.contains("#ffa448"), "{}: {name} {text}", page.name());
+                } else {
+                    assert!(!text.contains('[') && text.contains("#c80000"), "{}: {name} {text}", page.name());
                 }
             }
         }
+
+        // The VIDEO focus band stays drawn on the focused RESOLUTION row.
+        fe.open_page(PageId::Video).expect("video");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("video frame");
+        assert!(
+            frame
+                .verts
+                .iter()
+                .any(|v| v.color[0] == 0.0 && v.color[1] == 0.0 && v.bias[0] > 0.7),
+            "VIDEO's red focus band is missing"
+        );
+
+        // AUDIO: row 3 (`tglSubs`) is pristine.  Editing it dirties the
+        // focused row -> APPLY appears (with a hit rect); moving to a clean
+        // row hides it; moving back shows it; editing it back to the
+        // committed value hides it again.
+        fe.open_page(PageId::Audio).expect("audio");
+        assert!(fe.page_select(3));
+        let rev = fe.page_revision();
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 0
+            }
+        );
+        assert!(fe.page_revision() > rev, "an edit bumps the frame revision");
+        assert!(fe.page_apply_hint_visible(), "editing the focused row reveals APPLY");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("dirty audio frame");
+        assert!(
+            frame.rects.contains_key("mcHint3"),
+            "dirty APPLY hint has no hit rect: {:?}",
+            frame.rects.keys().collect::<Vec<_>>()
+        );
+        assert!(fe.page_select(0));
+        assert!(!fe.page_apply_hint_visible(), "clean focused row hides APPLY");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("clean-focus frame");
+        assert!(!frame.rects.contains_key("mcHint3"));
+        assert!(fe.page_select(3));
+        assert!(fe.page_apply_hint_visible(), "returning to the dirty row shows APPLY again");
+        // Toggle back to the committed value -> clean.
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 1
+            }
+        );
+        assert!(
+            !fe.page_apply_hint_visible(),
+            "editing the row back to its committed value hides APPLY"
+        );
+
+        // APPLY commits the working copy and hides APPLY.
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 0
+            }
+        );
+        assert!(fe.page_apply_hint_visible());
+        let dir = std::env::temp_dir().join(format!("proto_rs_p127_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("scratch dir");
+        let file = dir.join("ui_options.cfg");
+        assert!(fe.page_apply_to(&file));
+        assert!(
+            !fe.page_apply_hint_visible(),
+            "APPLY turns the working copy into the committed one"
+        );
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("post-apply frame");
+        assert!(!frame.rects.contains_key("mcHint3"));
+        std::fs::remove_file(&file).ok();
+
+        // BACK (revert) restores the committed profile and hides APPLY.
+        // The APPLY above committed 0, so cycling 0 -> 1 dirties the row.
+        assert_eq!(
+            fe.page_edit_row(3, None),
+            PageEdit::Changed {
+                placement: "tglSubs",
+                value: 1
+            }
+        );
+        assert!(fe.page_apply_hint_visible());
+        let rev = fe.page_revision();
+        assert!(fe.page_revert());
+        assert!(fe.page_revision() > rev);
+        assert!(
+            !fe.page_apply_hint_visible(),
+            "BACK discards the edit and hides APPLY"
+        );
+        assert_eq!(
+            fe.page.as_ref().expect("page").settings.subtitles,
+            fe.page.as_ref().expect("page").committed.subtitles
+        );
+
+        // RENDER DEFAULTS computes the focused row's dirtiness against the
+        // committed profile exactly like any other edit.
+        assert!(fe.page_select(3));
+        fe.page_restore_defaults();
+        let page = fe.page.as_ref().expect("page");
+        let expect_dirty = page.settings.subtitles != page.committed.subtitles;
+        assert_eq!(fe.page_apply_hint_visible(), expect_dirty);
     }
 
     /// P1-25: a slider tap maps the press position onto the meter tick,
