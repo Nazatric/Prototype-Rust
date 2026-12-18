@@ -948,14 +948,20 @@
       "id": "P1-29",
       "phase": 1,
       "title": "CONTROLS page exact retail parity: row order, labels, VIBRATION row, EDIT hint",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
         "Prototype Real Game Images/controls menu.jpg",
-        "protocontrolleroption.gfx AVM1 + display tree",
-        "SPECS/boot_and_menus.md §6.11"
+        "protocontrolleroption.gfx CustomInitialize02 push order + CustomRefreshLabels SetSupported + CustomOnFocusItem $HINT_EDIT",
+        "protolist.gfx protoListButton.SetLabel/OnHighlight + prototoggle.SetSupported $DISABLED",
+        "re/analysis/textbible.tsv RUMBLE_OPTIONS/DISABLED/KEYBOARD_MOUSE/HINT_EDIT",
+        "SPECS/boot_and_menus.md §6.12",
+        "tests the_controls_page_matches_retail_row_order_values_and_edit_hint, the_apply_hint_follows_the_focused_rows_dirty_state",
+        "previews ~/projects/p132/{after,dirty}/page-controller-reveal31.png",
+        "APK apk107/prototype-rs-p132.apk (3,244,485 B, md5 f043d8495fe5028af0a63275a17d9d74)",
+        "device verification 2026-12-18 POCO X7 Pro: 10 rows in retail order, EDIT hint, tglInvertX -> 1 + APPLY, tglTargetToggle DISABLED input ignored, EDIT gap log; screenshots ~/projects/p132/device-p132-controls-{fresh,dirty}.png"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Retail row order: KEYBOARD MAPPING (btnKeyMap) first with focus band, then INVERT X AXIS - ALEX, INVERT Y AXIS - ALEX, INVERT Y AXIS - ARMOR, INVERT Y AXIS - HELI, INVERT MOUSE WHEEL - HELI (all OFF), TARGET TOGGLE DISABLED, VIBRATION DISABLED (row must be visible, currently tglRumble hidden), DEFAULT CONTROLLER Keyboard + Mouse (currently empty), MOUSE SENSITIVITY SLOW - 8; bottom hints BACK / DEFAULTS / EDIT (hint 3 is EDIT not APPLY on this page)."
+      "notes": "Verified on device 2026-12-18 with p132 installed via adb (POCO X7 Pro). Fixed CONTROLLER_ROWS to 10 rows in AVM1 push order (btnKeyMap KEYBOARD MAPPING focused first, five invert rows OFF, tglTargetToggle/tglRumble DISABLED, tglDefaultController Keyboard + Mouse via $KEYBOARD_MOUSE, mcMouseSenSlider SLOW - 8); removed tglRumble from CONTROLLER_HIDDEN; rows use pale focused #ffcc99 / amber unfocused #ffa448; added RowValue::Disabled/PageEdit::Disabled (focus moves, input ignored); mcHint3 is $HINT_EDIT while btnKeyMap focused (always visible, page_hint3_is_edit) and APPLY only for dirty non-keymap rows; app routes EDIT to logged keyboard-mapping gap without committing; CONTROLS list_window 145.2 + 32px pitch x 10 visible rows; regression test added and existing APPLY/label tests updated. Gates: save 38, android 199 passed/1 ignored, render 173, gfx 52. Device: fresh page shows all 10 rows + BACK/DEFAULTS/EDIT; tap tglInvertX logged row 'tglInvertX' -> 1 and showed APPLY; tap btnKeyMap restored EDIT; tap tglTargetToggle logged DISABLED input ignored; tap EDIT logged keyboard mapping gap; screenshots ~/projects/p132/device-p132-controls-{fresh,dirty}.png. Next queued: P1-30 CREDITS logo/spacing."
     },
     {
       "id": "P1-30",

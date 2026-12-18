@@ -48,7 +48,7 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 54] = [
+const PAGE_TEXT_KEYS: [&str; 58] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
@@ -73,9 +73,11 @@ const PAGE_TEXT_KEYS: [&str; 54] = [
     "EXTRAS",
     "CREDITS",
     "PROMOCODE",
-    // Sub-page navigation hints (`$RESTORE_DEFAULTS`, `$HINT_APPLY`).
+    // Sub-page navigation hints (`$RESTORE_DEFAULTS`, `$HINT_APPLY`,
+    // `$HINT_EDIT` on the CONTROLS key-map row).
     "RESTORE_DEFAULTS",
     "HINT_APPLY",
+    "HINT_EDIT",
     // `$VIDEO` option rows.
     "GAMMA_OPTIONS",
     "VIDEO_RES_OPTIONS",
@@ -96,12 +98,16 @@ const PAGE_TEXT_KEYS: [&str; 54] = [
     "INVERT_Y_OPTIONS_HELI",
     "INVERT_WHEEL_OPTIONS_HELI",
     "TARGET_TOGGLE_OPTIONS",
+    "RUMBLE_OPTIONS",
     "DEFAULT_CONTROLLER",
+    "KEYBOARD_MOUSE",
     "MOUSE_SENSITIVITY",
     "VIEW_KEYBOARD_OPTION",
-    // Toggle element labels.
+    // Toggle element labels (`$DISABLED` for unsupported controller rows;
+    // `protoListButton.SetLabel` in the key-mapping button).
     "ON",
     "OFF",
+    "DISABLED",
     "HIGH",
     "MED",
     "LOW",
@@ -274,6 +280,10 @@ pub enum PageEdit {
     /// The row is drawn but has no edit path in this port yet
     /// (`tglResolution`, the controller key-map button, …).
     NotEditable(&'static str),
+    /// The row is deliberately unsupported/disabled on this profile
+    /// (`tglTargetToggle`/`tglRumble` after `SetSupported(false)`), so input
+    /// is ignored exactly like `prototoggle.HandleInput`.
+    Disabled(&'static str),
 }
 
 /// How a row renders its value; every variant cites the ActionScript that
@@ -291,12 +301,17 @@ pub(crate) enum RowValue {
         base: i32,
         ticks: Option<usize>,
     },
-    /// A `protoButton` row with no value column (`btnKeyMap`).
+    /// A `protoListButton` row with no value column (`btnKeyMap`).
     Button,
     /// The engine's own display-mode list (`rm_GetNumAvailableResolutions`).
     Resolution,
-    /// `fe_GetControllerName` list; empty when no pad is connected.
+    /// `fe_GetControllerName` list; on the PC build the only connected
+    /// controller is the keyboard + mouse (`$KEYBOARD_MOUSE`).
     DefaultController,
+    /// A `prototoggle` with `SetSupported(false)` (`$DISABLED`): the row is
+    /// visible and focusable but ignores input (`HandleInput` returns when
+    /// `!mSupported`).
+    Disabled,
     /// The 20-element `mcMouseSenSlider` toggle.
     MouseSensitivity,
 }
@@ -402,21 +417,34 @@ const VIDEO_ROWS: [Row; 6] = [
     },
 ];
 
-/// `$PAUSE_CONTROLLER` rows on the PC build.
+/// `$PAUSE_CONTROLLER` rows on the PC build, top to bottom.
 ///
-/// `btnKeyMap` and `tglInvertWheelHeli` are added inside
-/// `PLATFORM == RAD_WIN32` blocks, `tglRumble` only inside a
-/// `PLATFORM == RAD_PS3_PPU` one, and `btnControllerMap` is hidden when
-/// `fe_IsGamepadAvailable` is false.
+/// The push order matches the retail screen: `btnKeyMap` first (focused red
+/// band, no brackets), then the five invert rows, `tglTargetToggle` and
+/// `tglRumble` (both `$DISABLED` — `CustomRefreshLabels` calls
+/// `tglTargetToggle.SetSupported(db_GetInt(SettingsDefaultController) >= 2)`
+/// and `tglRumble.SetSupported(fe_SupportsVibration())`, both false on the
+/// keyboard + mouse PC profile), `tglDefaultController` (`$KEYBOARD_MOUSE`),
+/// and `mcMouseSenSlider`.  `btnControllerMap` stays hidden (no gamepad).
 ///
-/// [EVIDENCE: `protocontrolleroption.gfx` pushes: `$VIEW_KEYBOARD_OPTION`/
-/// `btnKeyMap`, `$INVERT_X_OPTIONS`/`tglInvertX`, `$INVERT_Y_OPTIONS`/
-/// `tglInvertY`, `$INVERT_Y_OPTIONS_TANK`/`tglInvertYTank`,
+/// [EVIDENCE: `protocontrolleroption.gfx` `CustomInitialize02` push order
+/// (`mControllerOptions`): `$VIEW_KEYBOARD_OPTION`/`btnKeyMap`,
+/// `$INVERT_X_OPTIONS`/`tglInvertX`, `$INVERT_Y_OPTIONS`/`tglInvertY`,
+/// `$INVERT_Y_OPTIONS_TANK`/`tglInvertYTank`,
 /// `$INVERT_Y_OPTIONS_HELI`/`tglInvertYHeli`, `$INVERT_WHEEL_OPTIONS_HELI`/
 /// `tglInvertWheelHeli`, `$TARGET_TOGGLE_OPTIONS`/`tglTargetToggle`,
 /// `$RUMBLE_OPTIONS`/`tglRumble`, `$DEFAULT_CONTROLLER`/
-/// `tglDefaultController`, `$MOUSE_SENSITIVITY`/`mcMouseSenSlider`]
-const CONTROLLER_ROWS: [Row; 9] = [
+/// `tglDefaultController`, `$MOUSE_SENSITIVITY`/`mcMouseSenSlider`;
+/// `CustomRefreshLabels` `SetSupported` logic; `protolist.gfx`
+/// `prototoggle.SetSupported` writes `$DISABLED`; text bible
+/// `KEYBOARD_MOUSE` = `Keyboard + Mouse`, `RUMBLE_OPTIONS` = `VIBRATION`;
+/// retail `Prototype Real Game Images/controls menu.jpg`]
+const CONTROLLER_ROWS: [Row; 10] = [
+    Row {
+        placement: "btnKeyMap",
+        label: "VIEW_KEYBOARD_OPTION",
+        value: RowValue::Button,
+    },
     Row {
         placement: "tglInvertX",
         label: "INVERT_X_OPTIONS",
@@ -445,7 +473,12 @@ const CONTROLLER_ROWS: [Row; 9] = [
     Row {
         placement: "tglTargetToggle",
         label: "TARGET_TOGGLE_OPTIONS",
-        value: RowValue::Toggle(&[("ON", 1), ("OFF", 0)]),
+        value: RowValue::Disabled,
+    },
+    Row {
+        placement: "tglRumble",
+        label: "RUMBLE_OPTIONS",
+        value: RowValue::Disabled,
     },
     Row {
         placement: "tglDefaultController",
@@ -456,11 +489,6 @@ const CONTROLLER_ROWS: [Row; 9] = [
         placement: "mcMouseSenSlider",
         label: "MOUSE_SENSITIVITY",
         value: RowValue::MouseSensitivity,
-    },
-    Row {
-        placement: "btnKeyMap",
-        label: "VIEW_KEYBOARD_OPTION",
-        value: RowValue::Button,
     },
 ];
 
@@ -479,7 +507,9 @@ const CONTROLLER_ROWS: [Row; 9] = [
 /// `video option menu.jpg` band at y 660–712 px = 389.5–420.2 stage]
 const VIDEO_HIDDEN: [&str; 1] = ["mcList"];
 const AUDIO_HIDDEN: [&str; 5] = ["mcList", "tglTHX", "tglSpeaker", "tglBuffer", "tglMixType"];
-const CONTROLLER_HIDDEN: [&str; 3] = ["mcList", "btnControllerMap", "tglRumble"];
+// Retail PC keeps `tglRumble` (VIBRATION) visible with `$DISABLED`; only
+// the scrolling `mcList` and the no-gamepad `btnControllerMap` stay hidden.
+const CONTROLLER_HIDDEN: [&str; 2] = ["mcList", "btnControllerMap"];
 
 /// `$VIDEO_RES_OPTIONS` element labels ActionScript hardcodes as its
 /// fallback before `rm_GetNumAvailableResolutions` rebuilds the list.  The
@@ -2068,9 +2098,22 @@ fn row_value_text(
                 .unwrap_or("")
                 .to_string(),
         ),
-        // No pad is connected, so `fe_GetNumController` yields nothing and
-        // the element array is empty — the field draws blank.
-        RowValue::DefaultController => Some(String::new()),
+        // On the PC build the one connected controller is keyboard + mouse;
+        // retail `controls menu.jpg` shows `Keyboard + Mouse`.
+        // [EVIDENCE: retail `controls menu.jpg`; text bible `KEYBOARD_MOUSE`;
+        // `protocontrolleroption.gfx` `CustomInitialize02` connectedController
+        // table]
+        RowValue::DefaultController => Some(
+            bible(strings, "KEYBOARD_MOUSE")
+                .unwrap_or("Keyboard + Mouse")
+                .to_string(),
+        ),
+        // `prototoggle.SetSupported(false)` writes the `$DISABLED` symbol to
+        // the value field instead of the selected element label.
+        // [EVIDENCE: `protolist.gfx` `prototoggle.SetSupported` /
+        // `SetSelectedByIndex`; retail `controls menu.jpg` TARGET TOGGLE /
+        // VIBRATION `DISABLED`]
+        RowValue::Disabled => Some(bible(strings, "DISABLED").unwrap_or("DISABLED").to_string()),
         RowValue::Slider { .. } | RowValue::Button => None,
     }
 }
@@ -2124,15 +2167,23 @@ pub const OPTION_ROWS_VISIBLE: usize = 5;
 /// authored y 389.0–421.0 stage) sits in the 660–712 px band of the
 /// screenshot → 389.5–420.2 stage, i.e. immediately above the window.
 ///
-/// `None` pages keep the movie's authored row stack: their geometry has not
-/// been measured yet (CONTROLS still needs the same treatment).
-fn list_window(id: PageId) -> Option<f32> {
+/// CONTROLS has no gamma image above its list: all ten rows fit in the panel
+/// from the top.  Retail `controls menu.jpg` (2712×1220) puts the
+/// KEYBOARD MAPPING focus band top at y 246 px → 246 / 1.69444 = 145.2 stage,
+/// then rows at 54.25 px = 32 stage pitch down to MOUSE SENSITIVITY.
+///
+/// `None` pages keep the movie's authored row stack.
+fn list_window(id: PageId) -> Option<(f32, usize)> {
     match id {
-        PageId::Video => Some(420.8),
-        PageId::Audio => Some(209.5),
+        PageId::Video => Some((420.8, OPTION_ROWS_VISIBLE)),
+        PageId::Audio => Some((209.5, OPTION_ROWS_VISIBLE)),
+        PageId::Controller => Some((145.2, CONTROLLER_ROWS_VISIBLE)),
         _ => None,
     }
 }
+
+/// CONTROLS shows all ten rows at once (retail `controls menu.jpg`).
+const CONTROLLER_ROWS_VISIBLE: usize = 10;
 
 /// The authored top edge of each row's art, so a row can be moved to its
 /// slot in the runtime list without guessing where its shape starts.
@@ -2143,18 +2194,22 @@ pub struct RowLayout {
     authored_tops: Vec<f32>,
     /// Top of the first slot, stage px.
     window_top: Option<f32>,
+    /// How many rows the list window shows at once (5 on VIDEO/AUDIO, 10 on
+    /// CONTROLS).
+    visible_rows: usize,
 }
 
 impl RowLayout {
     /// Measure the page's rows out of the loaded movie.
     fn measure(screen: &GfxScreen, id: PageId) -> Self {
-        let window_top = list_window(id);
+        let window = list_window(id);
         let Some(overlay) = id.overlay() else {
             return Self::default();
         };
-        if window_top.is_none() {
+        let Some((window_top, visible_rows)) = window else {
             return Self::default();
-        }
+        };
+        let window_top = Some(window_top);
         let root = screen
             .movie
             .frames
@@ -2187,6 +2242,7 @@ impl RowLayout {
         Self {
             authored_tops,
             window_top,
+            visible_rows,
         }
     }
 
@@ -2205,9 +2261,10 @@ impl RowLayout {
         if !authored.is_finite() {
             return (0.0, 255);
         }
-        let last = rows.saturating_sub(OPTION_ROWS_VISIBLE);
+        let visible_rows = self.visible_rows.max(1);
+        let last = rows.saturating_sub(visible_rows);
         let top = selection.min(last);
-        let visible = index >= top && index < top + OPTION_ROWS_VISIBLE;
+        let visible = index >= top && index < top + visible_rows;
         let target = window_top + (index as f32 - top as f32) * OPTION_ROW_PITCH;
         (target - authored, if visible { 255 } else { 0 })
     }
@@ -2228,12 +2285,13 @@ fn paint_rows(
             let text = bible(strings, row.label).unwrap_or(row.label);
             let focused = i == selection;
             let (dy, alpha) = layout.slot(i, selection, page.rows().len());
-            let label = match row.value {
-                // `protoButton` rows bracket their label and use the
-                // component's own red/amber pair.
-                RowValue::Button => option_row_html(text, focused),
-                _ => row_text_html(text, "left", focused),
-            };
+            // Every option row (including `protoListButton` `btnKeyMap`, which
+            // writes its label straight into `mcLabel.txtLabel.text` and never
+            // brackets it) uses the pale focused / amber unfocused pair.
+            // [EVIDENCE: `protolist.gfx` `protoListButton.SetLabel` /
+            // `OnHighlight`; retail `controls menu.jpg` focused KEYBOARD
+            // MAPPING is plain pale text on the red band]
+            let label = row_text_html(text, "left", focused);
             let slider = match row.value {
                 RowValue::Slider { base, ticks } => Some((settings.value(row), base, ticks)),
                 _ => None,
@@ -3080,9 +3138,15 @@ impl FrontEnd {
         self.page_revision
     }
 
-    /// Whether `mcHint3` is currently drawn on the open option sub-page
-    /// (`page_apply_hint_visible`, AVM1 `UpdateApplyHint`).
+    /// Whether `mcHint3` is currently drawn as APPLY on the open option
+    /// sub-page (`UpdateApplyHint`).  CONTROLS' `$HINT_EDIT` on `btnKeyMap`
+    /// is tracked separately by [`Self::page_hint3_is_edit`].
     pub fn page_apply_hint_visible(&self) -> bool {
+        self.page.as_ref().is_some_and(|p| p.hint3_visible) && !self.page_hint3_is_edit()
+    }
+
+    /// Whether `mcHint3` is currently drawn with any label (EDIT or APPLY).
+    pub fn page_hint3_visible(&self) -> bool {
         self.page.as_ref().is_some_and(|p| p.hint3_visible)
     }
 
@@ -3107,16 +3171,33 @@ impl FrontEnd {
         if !id.is_option_subpage() {
             return;
         }
-        let apply_html = self.page_string("HINT_APPLY").map(hint_html);
-        let visible = match self.page.as_ref() {
-            Some(page) => id
-                .rows()
-                .get(page.selection)
-                .is_some_and(|row| page.settings.value(row) != page.committed.value(row)),
-            None => false,
+        let (key, visible) = match self.page.as_ref() {
+            Some(page) => {
+                let row = id.rows().get(page.selection);
+                // `protocontrolleroption.CustomOnFocusItem`: when the focused
+                // row is `btnKeyMap`, hint 3 becomes `$HINT_EDIT` (through
+                // `$BJU_SYMBOL`) and `SetNavigationHintVisible(2, true)` —
+                // always visible, independent of `NeedsApply`.  Every other
+                // row falls through to the shared `UpdateApplyHint`
+                // (focused row dirty -> APPLY).
+                // [EVIDENCE: `protocontrolleroption.gfx` `CustomOnFocusItem`
+                // lines 2098-2122 (`$HINT_EDIT`, hint slot 2); retail
+                // `controls menu.jpg` bottom hints BACK / DEFAULTS / EDIT]
+                let edit_action = id == PageId::Controller
+                    && matches!(row.map(|r| &r.value), Some(RowValue::Button));
+                if edit_action {
+                    ("HINT_EDIT", true)
+                } else {
+                    let dirty = row
+                        .is_some_and(|r| page.settings.value(r) != page.committed.value(r));
+                    ("HINT_APPLY", dirty)
+                }
+            }
+            None => ("HINT_APPLY", false),
         };
+        let html = self.page_string(key).map(hint_html);
         if let Some(page) = self.page.as_mut() {
-            if let Some(html) = apply_html {
+            if let Some(html) = html {
                 page.screen.set_placement_label("mcHint3", html);
             }
             if !page.screen.set_placement_alpha("mcHint3", if visible { 255 } else { 0 }) {
@@ -3127,6 +3208,24 @@ impl FrontEnd {
             }
             page.hint3_visible = visible;
         }
+    }
+
+    /// True when `mcHint3` is the CONTROLS EDIT action (`btnKeyMap` focused)
+    /// rather than the shared APPLY action.  The caller must route it to the
+    /// keyboard-mapping screen instead of committing the working copy.
+    ///
+    /// [EVIDENCE: `protocontrolleroption.gfx` `CustomOnFocusItem` /
+    /// `OnEdit` `GoToKeyboardMapping`]
+    pub fn page_hint3_is_edit(&self) -> bool {
+        let Some(page) = self.page.as_ref() else {
+            return false;
+        };
+        page.id == PageId::Controller
+            && page
+                .id
+                .rows()
+                .get(page.selection)
+                .is_some_and(|r| matches!(r.value, RowValue::Button))
     }
 
     /// Everything a sub-page gets from its own `Initialize01` (and the
@@ -3472,6 +3571,7 @@ impl FrontEnd {
                 };
                 base + tick
             }
+            RowValue::Disabled => return PageEdit::Disabled(row.placement),
             RowValue::Resolution | RowValue::DefaultController | RowValue::Button => {
                 return PageEdit::NotEditable(row.placement);
             }
@@ -4828,14 +4928,35 @@ mod tests {
                 page.name(),
                 label("mcHint2")
             );
-            assert!(label("mcHint3").contains("APPLY"));
+            if page == PageId::Controller {
+                // P1-29: CONTROLS opens focused on `btnKeyMap`, so `mcHint3`
+                // is `$HINT_EDIT` (always visible), not APPLY.
+                assert!(
+                    label("mcHint3").contains("EDIT"),
+                    "{}: {:?}",
+                    page.name(),
+                    label("mcHint3")
+                );
+                assert!(
+                    frame.rects.contains_key("mcHint3"),
+                    "{} EDIT hint must draw a hit target",
+                    page.name()
+                );
+                assert!(
+                    !fe.page_apply_hint_visible(),
+                    "{}: EDIT is not the APPLY hint",
+                    page.name()
+                );
+            } else {
+                assert!(label("mcHint3").contains("APPLY"));
+                assert!(
+                    !frame.rects.contains_key("mcHint3"),
+                    "{} pristine APPLY hint must not draw a hit target",
+                    page.name()
+                );
+            }
             assert!(frame.rects.contains_key("mcHint1"), "{} BACK hint not drawn", page.name());
             assert!(frame.rects.contains_key("mcHint2"), "{} DEFAULTS hint not drawn", page.name());
-            assert!(
-                !frame.rects.contains_key("mcHint3"),
-                "{} pristine APPLY hint must not draw a hit target",
-                page.name()
-            );
             // Left-nav: all three rows draw; the current page is bracketed
             // amber (frame 1), the siblings are dim red frame 2.
             for i in 0..3 {
@@ -5596,7 +5717,7 @@ mod tests {
             .path_label("mcControllerOverlay.mcMouseSenSlider.mcOption")
             .is_some_and(|l| l.contains("SLOW - 8")));
         assert!(label("btnKeyMap")
-            .is_some_and(|l| l.contains("KEYBOARD MAPPING") && l.contains("#c80000")));
+            .is_some_and(|l| { l.contains("KEYBOARD MAPPING") && l.contains("#ffcc99") }));
         assert!(screen
             .path_label("mcControllerOverlay.btnKeyMap.mcOption")
             .is_none());
@@ -5944,6 +6065,190 @@ mod tests {
             !frame.rects.contains_key("tglGraphicQuality"),
             "the sixth option leaves the window when the focus returns"
         );
+    }
+
+    /// P1-29: CONTROLS retail parity (`Prototype Real Game Images/controls
+    /// menu.jpg`).  `btnKeyMap` is row 0 with the focus band, all ten rows
+    /// draw at the retail 32-stage-px pitch, `tglRumble` (VIBRATION) is
+    /// visible with `$DISABLED`, `tglDefaultController` reads `Keyboard +
+    /// Mouse`, and `mcHint3` is `$HINT_EDIT` while `btnKeyMap` is focused
+    /// (turning into `$HINT_APPLY` only for a dirty non-keymap row).
+    #[test]
+    fn the_controls_page_matches_retail_row_order_values_and_edit_hint() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Controller).expect("open CONTROLS");
+        fe.page_skip_intro();
+        assert_eq!(
+            fe.page_selection(),
+            0,
+            "CONTROLS opens focused on btnKeyMap"
+        );
+
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("CONTROLS frame");
+        {
+            let page = fe.page.as_ref().expect("page");
+            let screen = &page.screen;
+            let label = |placement: &str| {
+                screen
+                    .path_label(&format!("mcControllerOverlay.{placement}.mcLabel"))
+                    .unwrap_or("")
+            };
+            let option = |placement: &str| {
+                screen
+                    .path_label(&format!("mcControllerOverlay.{placement}.mcOption"))
+                    .unwrap_or("")
+            };
+            let rows: [(&str, &str, Option<&str>); 10] = [
+                ("btnKeyMap", "KEYBOARD MAPPING", None),
+                ("tglInvertX", "INVERT X AXIS - ALEX", Some("OFF")),
+                ("tglInvertY", "INVERT Y AXIS - ALEX", Some("OFF")),
+                ("tglInvertYTank", "INVERT Y AXIS - ARMOR", Some("OFF")),
+                ("tglInvertYHeli", "INVERT Y AXIS - HELI", Some("OFF")),
+                (
+                    "tglInvertWheelHeli",
+                    "INVERT MOUSE WHEEL - HELI",
+                    Some("OFF"),
+                ),
+                ("tglTargetToggle", "TARGET TOGGLE", Some("DISABLED")),
+                ("tglRumble", "VIBRATION", Some("DISABLED")),
+                (
+                    "tglDefaultController",
+                    "DEFAULT CONTROLLER",
+                    Some("Keyboard + Mouse"),
+                ),
+                ("mcMouseSenSlider", "MOUSE SENSITIVITY", Some("SLOW - 8")),
+            ];
+            for (placement, label_text, value_text) in rows {
+                let l = label(placement);
+                assert!(
+                    l.contains(label_text),
+                    "{placement} label {l:?} missing {label_text:?}"
+                );
+                match value_text {
+                    Some(v) => assert!(
+                        option(placement).contains(v),
+                        "{placement} value {:?} missing {v:?}",
+                        option(placement)
+                    ),
+                    None => assert!(
+                        page.screen
+                            .path_label(&format!("mcControllerOverlay.{placement}.mcOption"))
+                            .is_none(),
+                        "btnKeyMap must have no value column"
+                    ),
+                }
+            }
+            assert!(!screen.is_hidden("tglRumble"), "VIBRATION stays visible");
+            assert!(
+                screen.is_hidden("btnControllerMap"),
+                "no-gamepad button hidden"
+            );
+            // Focused `protoListButton` is pale; the other rows are amber.
+            assert!(label("btnKeyMap").contains("#ffcc99"));
+            assert!(label("tglInvertX").contains("#ffa448"));
+        }
+
+        // All ten rows draw inside the panel at the retail 32-stage-px pitch.
+        let mut tops = Vec::new();
+        for placement in [
+            "btnKeyMap",
+            "tglInvertX",
+            "tglInvertY",
+            "tglInvertYTank",
+            "tglInvertYHeli",
+            "tglInvertWheelHeli",
+            "tglTargetToggle",
+            "tglRumble",
+            "tglDefaultController",
+            "mcMouseSenSlider",
+        ] {
+            let r = frame.rects.get(placement).copied().unwrap_or_else(|| {
+                panic!(
+                    "{placement} not drawn: {:?}",
+                    frame.rects.keys().collect::<Vec<_>>()
+                )
+            });
+            assert!(
+                r[1] >= 0.0 && r[3] <= 720.0 && r[0] >= 0.0 && r[2] <= 1280.0,
+                "{placement} outside the stage: {r:?}"
+            );
+            tops.push(r[1]);
+        }
+        for pair in tops.windows(2) {
+            assert!(
+                (pair[1] - pair[0] - 32.0).abs() < 6.0,
+                "CONTROLS row pitch is off: {tops:?}"
+            );
+        }
+        assert!(frame.rects.contains_key("mcHint3"), "EDIT hint must draw");
+
+        // `CustomOnFocusItem`: btnKeyMap -> `$HINT_EDIT` visible; any other
+        // row -> `$HINT_APPLY` only when that focused row is dirty.
+        assert!(fe.page_hint3_is_edit());
+        assert!(fe.page_hint3_visible());
+        assert!(!fe.page_apply_hint_visible());
+        let hint3 = fe
+            .page
+            .as_ref()
+            .unwrap()
+            .screen
+            .button_labels
+            .get("mcHint3")
+            .cloned()
+            .unwrap_or_default();
+        assert!(hint3.contains("EDIT"), "hint3 {hint3:?}");
+
+        assert!(fe.page_select(1));
+        assert!(!fe.page_hint3_is_edit());
+        assert!(!fe.page_hint3_visible(), "pristine invert row hides APPLY");
+        let before = fe.page.as_ref().unwrap().settings.invert_x;
+        let edit = fe.page_edit_row(1, None);
+        assert!(
+            matches!(
+                edit,
+                PageEdit::Changed {
+                    placement: "tglInvertX",
+                    ..
+                }
+            ),
+            "invert X edit: {edit:?}"
+        );
+        assert_ne!(fe.page.as_ref().unwrap().settings.invert_x, before);
+        assert!(
+            fe.page_apply_hint_visible(),
+            "dirty non-keymap row shows APPLY"
+        );
+        assert!(!fe.page_hint3_is_edit());
+        let hint3 = fe
+            .page
+            .as_ref()
+            .unwrap()
+            .screen
+            .button_labels
+            .get("mcHint3")
+            .cloned()
+            .unwrap_or_default();
+        assert!(hint3.contains("APPLY"), "hint3 {hint3:?}");
+
+        // Moving focus back to btnKeyMap swaps APPLY back to EDIT.
+        assert!(fe.page_select(0));
+        assert!(fe.page_hint3_is_edit());
+        assert!(fe.page_hint3_visible());
+        assert!(!fe.page_apply_hint_visible());
+
+        // TARGET TOGGLE / VIBRATION are focusable but `SetSupported(false)`
+        // makes their taps no-ops (`prototoggle.HandleInput`).
+        for (row, placement) in [(6usize, "tglTargetToggle"), (7, "tglRumble")] {
+            assert_eq!(fe.page_edit_row(row, None), PageEdit::Disabled(placement));
+            assert_eq!(fe.page_selection(), row, "tap still focuses {placement}");
+            assert!(!fe.page_apply_hint_visible(), "{placement} stays clean");
+        }
     }
 
     /// P1-12: `protosaveload.gfx` opens as the shipped load screen — header

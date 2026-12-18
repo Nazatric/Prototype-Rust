@@ -5430,25 +5430,47 @@ impl ApplicationHandler for App {
                                 return;
                             }
                             if subpage && apply {
-                                let saved = self
+                                let edit_hint = self
                                     .frontend
-                                    .as_mut()
-                                    .map(|fe| fe.page_apply())
-                                    .unwrap_or(false);
-                                self.play_menu_sound(
-                                    MenuSoundFamily::Main,
-                                    MenuSound::Select,
-                                );
-                                log::info!(
-                                    "front-end: '{}' APPLY -> {} (back to options)",
-                                    page.name(),
-                                    if saved {
-                                        "committed + persisted"
-                                    } else {
-                                        "committed in memory, sidecar write FAILED"
-                                    }
-                                );
-                                self.enter_page(crate::frontend::PageId::Options);
+                                    .as_ref()
+                                    .is_some_and(|fe| fe.page_hint3_is_edit());
+                                let visible = self
+                                    .frontend
+                                    .as_ref()
+                                    .is_some_and(|fe| fe.page_apply_hint_visible());
+                                if edit_hint {
+                                    // P1-29: `mcHint3` on CONTROLS with
+                                    // `btnKeyMap` focused is `$HINT_EDIT`
+                                    // (`CustomOnFocusItem`), whose shipped
+                                    // `OnEdit` handler calls
+                                    // `GoToKeyboardMapping`.  Never commit
+                                    // the working copy here; the mapping
+                                    // screen itself is still a gap.
+                                    log::info!(
+                                        "front-end: '{}' EDIT -> keyboard mapping screen not wired yet (gap)",
+                                        page.name()
+                                    );
+                                } else if visible {
+                                    let saved = self
+                                        .frontend
+                                        .as_mut()
+                                        .map(|fe| fe.page_apply())
+                                        .unwrap_or(false);
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Select,
+                                    );
+                                    log::info!(
+                                        "front-end: '{}' APPLY -> {} (back to options)",
+                                        page.name(),
+                                        if saved {
+                                            "committed + persisted"
+                                        } else {
+                                            "committed in memory, sidecar write FAILED"
+                                        }
+                                    );
+                                    self.enter_page(crate::frontend::PageId::Options);
+                                }
                                 return;
                             }
                             if let Some(btn) = hit {
@@ -5536,6 +5558,16 @@ impl ApplicationHandler for App {
                                         self.page_cache = None;
                                         log::info!(
                                             "front-end: '{}' row '{placement}' has no edit path yet (gap)",
+                                            page.name()
+                                        );
+                                    }
+                                    crate::frontend::PageEdit::Disabled(placement) => {
+                                        // `prototoggle.HandleInput` returns
+                                        // immediately when `!mSupported`; the
+                                        // tap only moved focus onto the row.
+                                        self.page_cache = None;
+                                        log::info!(
+                                            "front-end: '{}' row '{placement}' is DISABLED (input ignored)",
                                             page.name()
                                         );
                                     }

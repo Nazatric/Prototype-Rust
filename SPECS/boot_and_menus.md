@@ -814,8 +814,8 @@ LATENCY value, siblings dim, APPLY hidden.  Log line `1797562231.865
   `subpage_rows_nav_siblings_and_latency_value_render_once` checks all five
   rows fit the stage and the phone surface; label/value positions are intact
   in the preview and p130 device screenshots.
-* **CONTROLS hints:** BACK + DEFAULTS on a pristine page (EDIT parity is
-  queued, §7 / P1-29).
+* **CONTROLS hints:** BACK + DEFAULTS on a pristine page at p131; P1-29
+  restores the retail EDIT hint (§6.12).
 * **Left-nav siblings visible on all sub-pages:** all three `mcOptionBtn0..2`
   exist in the rendered frame; the active page is bracketed amber frame 1
   (`#ffa448`), its two siblings are dim red frame 2 (`#c80000`) instead of
@@ -860,12 +860,87 @@ log `1797491779–1797491792` shows taps on `tglResolution`/`tglAntiAlias`/
 
 | Area | Retail evidence | Port state / task |
 | --- | --- | --- |
-| CONTROLS rows & order | `controls menu.jpg`: row 1 `KEYBOARD MAPPING` (focused red band, `btnKeyMap`), then `INVERT X AXIS - ALEX OFF`, `INVERT Y AXIS - ALEX OFF`, `INVERT Y AXIS - ARMOR OFF`, `INVERT Y AXIS - HELI OFF`, `INVERT MOUSE WHEEL - HELI OFF`, `TARGET TOGGLE DISABLED`, `VIBRATION DISABLED` (visible), `DEFAULT CONTROLLER Keyboard + Mouse`, `MOUSE SENSITIVITY SLOW - 8`; bottom hints `BACK` / `DEFAULTS` / `EDIT` | port currently lists invert rows first, `btnKeyMap` last, hides `tglRumble` (VIBRATION), leaves DEFAULT CONTROLLER empty, shows TARGET TOGGLE as ON/OFF, hint 3 APPLY instead of EDIT → **P1-29** |
+| CONTROLS rows & order | `controls menu.jpg`: row 1 `KEYBOARD MAPPING` (focused red band, `btnKeyMap`), then `INVERT X AXIS - ALEX OFF`, `INVERT Y AXIS - ALEX OFF`, `INVERT Y AXIS - ARMOR OFF`, `INVERT Y AXIS - HELI OFF`, `INVERT MOUSE WHEEL - HELI OFF`, `TARGET TOGGLE DISABLED`, `VIBRATION DISABLED` (visible), `DEFAULT CONTROLLER Keyboard + Mouse`, `MOUSE SENSITIVITY SLOW - 8`; bottom hints `BACK` / `DEFAULTS` / `EDIT` | **fixed in P1-29 (§6.12)**, device-verified on p132 |
 | CREDITS | `credits.webp`: header `CREDITS` with `[CREDITS]` amber + dim `CHEAT CODE` sibling; left roll column; `[PROTOTYPE]™` logo line and spacing not matched | **P1-30** |
 | Main-menu music & UI SFX | `main menu.jpg` shows main menu; port maps `fe_music` to `e02m02_ambient` and binds `ui_fe_*` via DESIGN clip table because `audio\global.p3d` patch bodies are not decoded | cue investigation → **P1-31** |
 | Save picker / QUIT | `save game select.jpg` is `storage.gfx` "Select entry to load" list with dim QUIT; `quit.jpg` modal | P1-12 wired only the `protosaveload.gfx` load screen; interactive picker + dim QUIT → **P1-12b**, QUIT modal → **P1-32** |
 | Boot / loading | `loading.jpg`, `loading2.jpg`, `game load when opened.png`, `enter starting.jpg` | boot sequence parity **P1-33**, mission loading screen **P1-34** |
 | CHEAT CODE | `protoextras` CHEAT CODE row opens promo-code page | still log-only → **P1-27** (queued after picker/QUIT) |
+
+### 6.12 P1-29 CONTROLS retail parity: row order, labels, VIBRATION/DISABLED, EDIT hint, 10-row list
+
+**Status: `verified` on device 2026-12-18 — APK
+`apk107/prototype-rs-p132.apk` (3,244,485 B, md5
+`f043d8495fe5028af0a63275a17d9d74`, v2/v3 signed).**  Gates: save **38**,
+android **199 passed / 1 ignored**, render **173**, gfx **52**.
+
+**What changed.**
+
+* **Rows in `protocontrolleroption.gfx` push order** (§6.5/§6.11 retail
+  audit): `CONTROLLER_ROWS` is now 10 rows: `btnKeyMap` (`$VIEW_KEYBOARD_OPTION`
+  → `KEYBOARD MAPPING`, focused on open, no value column), `tglInvertX`,
+  `tglInvertY`, `tglInvertYTank`, `tglInvertYHeli`, `tglInvertWheelHeli`
+  (all `OFF`), `tglTargetToggle` (`TARGET TOGGLE` / `DISABLED`),
+  `tglRumble` (`VIBRATION` / `DISABLED`, no longer in
+  `CONTROLLER_HIDDEN`), `tglDefaultController` (`DEFAULT CONTROLLER` /
+  `Keyboard + Mouse`, text bible `KEYBOARD_MOUSE`), `mcMouseSenSlider`
+  (`MOUSE SENSITIVITY` / `SLOW - 8`).  [EVIDENCE: `protocontrolleroption.gfx`
+  `CustomInitialize02` `mControllerOptions` push order; `CustomRefreshLabels`
+  `tglTargetToggle.SetSupported(SettingsDefaultController >= 2)` false on the
+  PC keyboard+mouse profile and `tglRumble.SetSupported(fe_SupportsVibration())`;
+  `protolist.gfx` `prototoggle.SetSupported` writes `$DISABLED`; text bible
+  `RUMBLE_OPTIONS`=`VIBRATION`, `DISABLED`=`DISABLED`,
+  `KEYBOARD_MOUSE`=`Keyboard + Mouse`; retail `Prototype Real Game Images/controls
+  menu.jpg`.]
+* **`RowValue::Disabled` / `PageEdit::Disabled`:** disabled toggles are
+  visible and focusable but taps only move focus and are ignored
+  (`prototoggle.HandleInput` returns on `!mSupported`); `app.rs` logs
+  `row '<placement>' is DISABLED (input ignored)` and drops the cached frame.
+* **Focused `protoListButton` label:** `btnKeyMap` uses the same pale focused
+  / amber unfocused row text pair as the other rows (`#ffcc99` focused,
+  `#ffa448` unfocused) instead of the old bracketed red `protoButton` style;
+  retail shows plain `KEYBOARD MAPPING` on the red band.
+  [EVIDENCE: `protolist.gfx` `protoListButton.SetLabel` / `OnHighlight`;
+  retail `controls menu.jpg`]
+* **`$HINT_EDIT` on `mcHint3`:** `CustomOnFocusItem` sets hint 3 to
+  `$HINT_EDIT` and shows it whenever `btnKeyMap` is focused, independent of
+  `NeedsApply`; all other rows fall back to the shared `UpdateApplyHint`
+  (`$HINT_APPLY` only when the focused row is dirty).  `page_apply_hint_visible`
+  now reports APPLY only; `page_hint3_is_edit` / `page_hint3_visible` expose
+  the EDIT state.  `app.rs` routes a tap on EDIT to a logged gap
+  (`keyboard mapping screen not wired yet (gap)`) and never commits the
+  working copy; APPLY taps are gated on visibility.  [EVIDENCE:
+  `protocontrolleroption.gfx` `CustomOnFocusItem` lines ~2098-2122, `OnEdit`
+  `GoToKeyboardMapping`; text bible `HINT_EDIT`=`EDIT`; retail
+  `controls menu.jpg` bottom hints BACK / DEFAULTS / EDIT]
+* **10-row CONTROLS list geometry:** `list_window(Controller)` = 145.2 stage
+  top + 32-stage-px pitch with all 10 rows visible (`CONTROLLER_ROWS_VISIBLE`),
+  matching retail `controls menu.jpg` focus band y 246-297 px → 145.2 stage and
+  row pitch 54.25 px = 32.0 stage (§6.11).  `RowLayout` carries `visible_rows`.
+* **Tests:** `the_controls_page_matches_retail_row_order_values_and_edit_hint`
+  checks all 10 labels/values, VIBRATION visible / btnControllerMap hidden,
+  `#ffcc99` focused label, stage bounds + pitch, EDIT/APPLY transitions, and
+  disabled-row taps; existing APPLY/label tests updated for the new order and
+  focused label colour.
+* **Previews:** `~/projects/p132/after/page-controller-reveal31.png`
+  (fresh, EDIT visible) and `~/projects/p132/dirty/page-controller-reveal31.png`
+  (`SELECT=1 EDIT_ROW=1`, row 2 focused ON + APPLY), visually/pixel checked
+  against retail `controls menu.jpg`.
+
+**Device verification (POCO X7 Pro, p132 installed via adb 2026-12-18):**
+relaunched fresh and navigated MAIN MENU → OPTIONS → CONTROLS (two taps each):
+all 10 rows in retail order, `KEYBOARD MAPPING` focused red band, `DISABLED`
+on TARGET TOGGLE and VIBRATION, `Keyboard + Mouse`, `SLOW - 8`, bottom hints
+BACK / DEFAULTS / EDIT.  Tapping `INVERT X AXIS - ALEX` logged
+`08:39:22.159 'protocontrolleroption' row 'tglInvertX' -> 1`, focused that row
+with arrows + `ON`, and swapped EDIT → APPLY; tapping `btnKeyMap` logged
+`row 'btnKeyMap' has no edit path yet (gap)` and restored EDIT; tapping
+`tglTargetToggle` logged `08:41:48.363 row 'tglTargetToggle' is DISABLED
+(input ignored)`; tapping EDIT logged `08:41:39.925 'protocontrolleroption'
+EDIT -> keyboard mapping screen not wired yet (gap)`; DEFAULTS logged
+`RESTORE DEFAULTS`.  Screenshots
+`~/projects/p132/device-p132-controls-fresh.png` and
+`~/projects/p132/device-p132-controls-dirty.png`.
 
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 
@@ -879,8 +954,9 @@ log `1797491779–1797491792` shows taps on `tglResolution`/`tglAntiAlias`/
   APPLY hint follow the focused row's dirty state, and focuses the tapped row
   before editing (§6.5, §6.6, §6.11), device-verified on p131.
   Row navigation, slider/toggle edits and DEFAULTS/APPLY are wired via Rust
-  equivalents (no AVM1 `P1-08`); CONTROLS exact row order/labels/hints remain
-  **P1-29**.  Extras/Credits are wired (§6.8, §6.9); CHEAT CODE promo-code
+  equivalents (no AVM1 `P1-08`); CONTROLS row order/labels/VIBRATION/EDIT
+  hint are fixed and device-verified on p132 (§6.12); the key-mapping screen
+  behind EDIT is still unwired.  Extras/Credits are wired (§6.8, §6.9); CHEAT CODE promo-code
   page is `P1-27`; Save/Load page is wired (§6.10) but interactive picker +
   dim QUIT is `P1-12b` and `sgm_LoadGame`/Continue/Quit is `P1-13`.
 * **VIDEO preview photo + frame rails are device-verified** (p123): the box
