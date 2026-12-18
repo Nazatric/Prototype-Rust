@@ -371,10 +371,18 @@ row hides it again, and APPLY/BACK (revert) or editing back to the committed
 value hides it.  Implemented in `FrontEnd::update_page_hints` via
 `set_placement_alpha("mcHint3", 0/255)`; `FrontEnd::page_revision` is part of
 the app page-frame cache key so a hint or edit change is never served a stale
-frame.  Covered by `the_apply_hint_follows_the_focused_rows_dirty_state`.
+frame.  A tap lands on the row under the finger and focuses it first
+(`page_edit_row` calls `page_select` for **every** tapped row, including
+`NotEditable` rows such as `tglResolution`); without that, tapping a
+non-focused row edited its value while focus/APPLY stayed on the old row.
+Covered by `the_apply_hint_follows_the_focused_rows_dirty_state` and
+`tapping_a_non_focused_row_focuses_it_and_updates_apply`.
 
 **Row edits.**
 
+* A tap first moves focus to the tapped row (`page_select`), then applies
+  the edit; the app also drops its cached page frame on `NotEditable` so the
+  focus highlight and hit rects update.
 * Toggle rows cycle their own shipped element list
   (`SetSelectedByValue` walks the same array), wrapping at the end; the
   latency toggle therefore maps 0 → 6 because its list is descending.
@@ -777,25 +785,76 @@ records the P1-13 gap (no `sgm_LoadGame` world load yet).  [EVIDENCE:
 
 ### 6.11 P1-28 option-page parity: compact AUDIO meters, VIDEO layout, dynamic APPLY, dim left-nav siblings, retail audit
 
-**What changed (uncommitted fix, gates save 38 / android 196+1 / render 173 /
-gfx 52).**
+**Status: `verified` on device 2026-12-18 — APK
+`apk107/prototype-rs-p131.apk` (3,244,485 B, md5
+`bb4c51f744b8913be8ef11814fb40db9`, v2/v3 signed).**  Gates: save **38**,
+android **198 passed / 1 ignored**, render **173**, gfx **52**.
+
+**Device verification (POCO X7 Pro, p131 installed over p130 via adb
+2026-12-18):** opened OPTIONS → VIDEO: RESOLUTION focused with red band,
+all 5 rows intact, APPLY hidden, dim-nav siblings drawn; tapping
+ANTI-ALIAS LEVEL focused that row, cycled NONE → 4x, and revealed APPLY
+(`mcHint3`); tapping RESOLUTION moved focus back and hid APPLY again.
+AUDIO: 9 red + 1 cream compact ticks per slider, single crisp `32ms`
+LATENCY value, siblings dim, APPLY hidden.  Log line `1797562231.865
+'protovideooption' row 'tglAntiAlias' -> 2`; screenshots
+`~/projects/p131/device-p131-{audio,video-dirty}.png`.
+
+**What changed (p130 + p131 tap-focus fix).**
 
 * **AUDIO meter ticks compact:** `bake_slider_meter_fills` removed; the ten
   ticks per slider are the DDS alpha mask painted by full CXFORM (`texel *
   mul + bias`, §6.5/§6.7) — 9 red/bias ticks + 1 `(255,204,153)` highlight,
-  arrows drawn, red focus band, clean `32ms` latency value.
+  arrows drawn, red focus band, clean single `32ms` latency value.
 * **VIDEO layout:** the gamma gradient strip sits above the 5 rows
   RESOLUTION / ANTI-ALIAS / VSYNC / SHADOWS / GRAPHIC QUALITY with the red
-  focus band on RESOLUTION; APPLY hidden while pristine.
+  focus band on RESOLUTION at the 420.8 window top; APPLY hidden while
+  pristine.  Device reports of RESOLUTION clipping were not reproduced on
+  full-res p130 screenshots or the preview; regression test
+  `subpage_rows_nav_siblings_and_latency_value_render_once` checks all five
+  rows fit the stage and the phone surface; label/value positions are intact
+  in the preview and p130 device screenshots.
 * **CONTROLS hints:** BACK + DEFAULTS on a pristine page (EDIT parity is
-  queued, §7).
+  queued, §7 / P1-29).
 * **Left-nav siblings visible on all sub-pages:** all three `mcOptionBtn0..2`
   exist in the rendered frame; the active page is bracketed amber frame 1
   (`#ffa448`), its two siblings are dim red frame 2 (`#c80000`) instead of
-  being dropped.
+  being dropped.  Preview pixel check: active amber `(255,164,72)`, dim
+  siblings `(50,0,0)` red strokes over clear `(12,16,24)`; the test also
+  checks each sibling has one hit target inside the stage, and the CREDITS
+  sidebar (`mcBtnCredits`/`mcBtnPromo`) is checked the same way.
 * **Dynamic APPLY:** `page_apply_hint_visible()` follows focused-row
   NeedsApply (§6.6); the rendered frame includes/omits `mcHint3` rect
-  accordingly.
+  accordingly.  p131 fixes the tap-focus defect: `page_edit_row` focuses the
+  tapped row before editing (all rows, including `NotEditable`), and
+  `app.rs` drops the cached page frame on `NotEditable`.  Covered by
+  `tapping_a_non_focused_row_focuses_it_and_updates_apply` (VIDEO opens on
+  RESOLUTION, tap ANTI-ALIAS focuses it / cycles value / reveals APPLY, tap
+  RESOLUTION moves focus back and hides APPLY) and the existing APPLY test.
+* **AUDIO meter colour rule reconciled (2026-12-17):** a user note asked for
+  filled ticks `0..level` bright white and unfilled `level..10` dark red
+  "matching retail".  The shipped AVM1 and retail screenshot contradict
+  that wording: `protoslider.SetValueInternal` maps ticks `< selected` to
+  `"on"` (`add 175,0,0` red, or `"off"` for `FillSlider`), tick `== selected`
+  to `"highlight"` (`add 255,204,153` cream), and ticks `> selected` to
+  `"off"` (`add 25,0,0` dark red); retail `audio menu.jpg` at value 10 shows
+  ticks 0..8 red `max≈(175,14,11)` and tick 9 cream `max≈(255,204,157)`; the
+  p130 device screenshot matches.  The port therefore keeps the shipped
+  AVM1/CXFORM mapping; the existing `the_audio_slider_meters_keep_their_alpha_mask_and_add_tint`
+  test asserts red bias 175 and highlight 255/204/153.  Preview pixel check:
+  ticks 0..8 `(174,0,0)`, tick 9 `(254,203,152)`.
+* **Previews regenerated** `~/projects/p131/after/page-{video,audio,credits}-reveal*.png`
+  plus dirty `~/projects/p131/dirty/page-video-reveal31.png` (`EDIT_ROW=2`
+  support added to `subpage_preview`), visually inspected and 2x crops
+  checked for RESOLUTION/LATENCY/meter/nav RGB.
+
+**Earlier device evidence (POCO X7 Pro, p130 / 2026-12-17):** fresh p130 run
+at 01:46 showed intact VIDEO RESOLUTION, visible dim siblings, crisp single
+`32ms`, and 9 red + 1 cream AUDIO ticks; the user's 01:29 screen recording
+(low-scale letterboxed) showed the same.  Only APPLY hidden reproduced live:
+log `1797491779–1797491792` shows taps on `tglResolution`/`tglAntiAlias`/
+`tglShadows`/`tglGraphicQuality`/`tglVsync` with no focus move and no
+`mcHint3`; p131 fixed that path and was re-verified on device above.
 
 **Retail parity audit (2026-12-16, `Prototype Real Game Images/`):**
 
@@ -816,8 +875,9 @@ gfx 52).**
   overlay/reveal are likewise frame stepping, not bytecode.
 * **Option sub-page polish:** nav flash and invisible meters fixed
   (`P1-23`, `P1-24`); P1-28 removes the meter bake, restores compact DDS-alpha
-  ticks, paints VIDEO's 5-row layout + red band, dims left-nav siblings, and
-  makes APPLY hint follow the focused row's dirty state (§6.5, §6.6, §6.11).
+  ticks, paints VIDEO's 5-row layout + red band, dims left-nav siblings, makes
+  APPLY hint follow the focused row's dirty state, and focuses the tapped row
+  before editing (§6.5, §6.6, §6.11), device-verified on p131.
   Row navigation, slider/toggle edits and DEFAULTS/APPLY are wired via Rust
   equivalents (no AVM1 `P1-08`); CONTROLS exact row order/labels/hints remain
   **P1-29**.  Extras/Credits are wired (§6.8, §6.9); CHEAT CODE promo-code

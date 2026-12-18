@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-16",
+  "updated": "2026-12-17",
   "baseline_block": 107,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -926,7 +926,7 @@
       "id": "P1-28",
       "phase": 1,
       "title": "Option sub-page parity: compact AUDIO meters (DDS alpha + CXFORM), VIDEO 5-row layout, dim left-nav siblings, dynamic APPLY hint",
-      "status": "needs_device_test",
+      "status": "verified",
       "evidence_refs": [
         "SPECS/boot_and_menus.md §6.5, §6.6, §6.11",
         "protolist__I1D.dds alpha ramp low<32 high>200; protolist.gfx sprite 34 add 25/175/255,204,153",
@@ -934,10 +934,15 @@
         "Prototype Real Game Images/audio menu.jpg, video option menu.jpg, controls menu.jpg",
         "tests the_audio_slider_meters_keep_their_alpha_mask_and_add_tint, the_apply_hint_follows_the_focused_rows_dirty_state",
         "previews ~/projects/p130/after/page-{audio,video,controller}-reveal31.png",
-        "APK apk107/prototype-rs-p130.apk"
+        "APK apk107/prototype-rs-p130.apk",
+        "tests tapping_a_non_focused_row_focuses_it_and_updates_apply, subpage_rows_nav_siblings_and_latency_value_render_once",
+        "previews ~/projects/p131/after/page-{video,audio,credits}-reveal*.png + ~/projects/p131/dirty/page-video-reveal31.png",
+        "APK apk107/prototype-rs-p131.apk (3,244,485 B, md5 bb4c51f744b8913be8ef11814fb40db9)",
+        "device log 1797491779-1797491792 (APPLY stayed hidden tapping non-focused rows); screenshots 2026-12-17 01:46",
+        "device-verified 2026-12-18 on p131: VIDEO RESOLUTION focused/APPLY hidden -> tap ANTI-ALIAS focuses 4x + APPLY visible -> tap RESOLUTION focus back/APPLY hidden; AUDIO 9 red + 1 cream compact ticks + single 32ms; screenshots ~/projects/p131/device-p131-{audio,video-dirty}.png; log 1797562231.865 row tglAntiAlias -> 2"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Removed bake_slider_meter_fills so AUDIO meters keep the DDS alpha mask and full CXFORM bias (compact 10 ticks, highlight 255/204/153); VIDEO shows gamma strip above RESOLUTION/ANTI-ALIAS/VSYNC/SHADOWS/GRAPHIC QUALITY with red focus band; all mcOptionBtn0..2 siblings render (active frame 1 #ffa448, siblings frame 2 #c80000); APPLY (mcHint3) visibility follows focused-row NeedsApply with alpha 0/255 and page_revision in app page cache key. Previews visually verified; gates save 38, android 196 passed/1 ignored, render 173, gfx 52. Device check pending (ADB disconnected): install p130, open AUDIO/VIDEO/CONTROLS, verify compact meters, layout, dim siblings, APPLY appears only on dirty focused row."
+      "notes": "Verified on device 2026-12-18 (p131 installed over p130 via adb, POCO X7 Pro). p130: removed bake_slider_meter_fills so AUDIO meters keep the DDS alpha mask and full CXFORM bias (compact 10 ticks, 9 red + 1 cream highlight; retail/AVM1 mapping kept over the conflicting literal white/red wording); VIDEO 5 rows with gamma strip and RESOLUTION band at 420.8; all mcOptionBtn0..2 siblings render (active frame 1 #ffa448, dim siblings frame 2 #c80000); APPLY (mcHint3) follows focused-row NeedsApply. p130 device check found only APPLY-hidden reproduced (log 1797491779-1797491792 taps on non-focused rows without focus move). p131 fix: page_edit_row focuses tapped row first for all rows (including NotEditable); app.rs drops page_cache on NotEditable; new tests tapping_a_non_focused_row_focuses_it_and_updates_apply and subpage_rows_nav_siblings_and_latency_value_render_once; subpage_preview SELECT/EDIT_ROW hooks; previews p131 after/dirty regenerated and pixel/crop checked; gates save 38, android 198 passed/1 ignored, render 173, gfx 52. Device verification 2026-12-18: VIDEO RESOLUTION focused intact + APPLY hidden; tap ANTI-ALIAS -> focused 4x + APPLY visible; tap RESOLUTION -> focus back + APPLY hidden; AUDIO compact 9 red + 1 cream ticks + single 32ms; log 1797562231.865 row tglAntiAlias -> 2; screenshots ~/projects/p131/device-p131-{audio,video-dirty}.png. APK apk107/prototype-rs-p131.apk (3,244,485 B, md5 bb4c51f744b8913be8ef11814fb40db9, v2/v3 signed). Next queued: P1-29 CONTROLS parity."
     },
     {
       "id": "P1-29",

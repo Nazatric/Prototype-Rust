@@ -54,6 +54,17 @@ fn main() {
     }
     let mut fe = FrontEnd::load(&archives).expect("load front-end");
     fe.open_page(page).expect("open page");
+    // Preview dirty/focused states too: `SELECT=2 EDIT_ROW=2` focuses row 2
+    // and taps it (the page's normal tap path).
+    if let Ok(sel) = std::env::var("SELECT") {
+        let sel: usize = sel.trim().parse().unwrap_or(0);
+        fe.page_select(sel);
+    }
+    if let Ok(row) = std::env::var("EDIT_ROW") {
+        let row: usize = row.trim().parse().unwrap_or(0);
+        let res = fe.page_edit_row(row, None);
+        println!("edit row {row}: {res:?}, selection {}", fe.page_selection());
+    }
     if page == PageId::Credits {
         // The roll is the shipped `credits_english.txt`; `CREDIT_T` scrubs
         // the playhead so a frame in the middle of the roll can be checked.

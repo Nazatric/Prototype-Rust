@@ -5529,6 +5529,11 @@ impl ApplicationHandler for App {
                                         );
                                     }
                                     crate::frontend::PageEdit::NotEditable(placement) => {
+                                        // The tap still moved focus to this
+                                        // row (page_edit_row focuses first),
+                                        // so drop the cached frame and its
+                                        // hit rects.
+                                        self.page_cache = None;
                                         log::info!(
                                             "front-end: '{}' row '{placement}' has no edit path yet (gap)",
                                             page.name()

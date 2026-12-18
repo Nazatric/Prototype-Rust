@@ -3420,6 +3420,15 @@ impl FrontEnd {
         let Some(row) = rows.get(index) else {
             return PageEdit::None;
         };
+        // P1-28: a tap lands on the row under the finger, so that row becomes
+        // the focused row (`protolist.HandleOnPress` selects before acting),
+        // even when the row is not editable or the edit is a no-op.  Without
+        // this, tapping a non-focused row edited it but left the highlight
+        // and `UpdateApplyHint` on the previously focused row, so the dirty
+        // row never revealed APPLY.
+        if self.page.as_ref().is_some_and(|p| p.selection != index) {
+            self.page_select(index);
+        }
         let mut settings = match self.page.as_ref() {
             Some(p) => p.settings,
             None => return PageEdit::None,
@@ -4526,11 +4535,17 @@ mod tests {
         let frame = fe
             .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
             .expect("credits frame");
-        for name in ["mcCreditLine0", "mcCreditLine1"] {
+        for name in ["mcCreditLine0", "mcCreditLine1", "mcBtnCredits", "mcBtnPromo"] {
+            let r = frame
+                .rects
+                .get(name)
+                .copied()
+                .unwrap_or_else(|| panic!("{name} missing from {:?}", frame.rects.keys().collect::<Vec<_>>()));
             assert!(
-                frame.rects.contains_key(name),
-                "{name} missing from {:?}",
-                frame.rects.keys().collect::<Vec<_>>()
+                r[2] > r[0] && r[3] > r[1]
+                    && r[0] >= 0.0 && r[1] >= 0.0
+                    && r[2] <= 1280.0 && r[3] <= 720.0,
+                "{name} outside the stage: {r:?}"
             );
         }
         let screen = &fe.page.as_ref().expect("page").screen;
@@ -4956,6 +4971,227 @@ mod tests {
         let page = fe.page.as_ref().expect("page");
         let expect_dirty = page.settings.subtitles != page.committed.subtitles;
         assert_eq!(fe.page_apply_hint_visible(), expect_dirty);
+    }
+
+    /// P1-28 regression: device reports flagged VIDEO's RESOLUTION row as
+    /// clipped, the left-nav siblings as missing and the AUDIO LATENCY value
+    /// as doubled.  The rendered frames keep every row and all three nav
+    /// siblings inside the stage, RESOLUTION starts at the list window top
+    /// (below the gamma strip), and LATENCY carries one `32ms` value label.
+    #[test]
+    fn subpage_rows_nav_siblings_and_latency_value_render_once() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        for page in [PageId::Video, PageId::Audio, PageId::Controller] {
+            fe.open_page(page).expect("open sub-page");
+            let frame = fe
+                .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+                .expect("page frame");
+            for i in 0..3 {
+                let name = format!("mcOptionBtn{i}");
+                let r = frame
+                    .rects
+                    .get(&name)
+                    .copied()
+                    .unwrap_or_else(|| panic!("{}: {name} not drawn", page.name()));
+                assert!(
+                    r[2] > r[0] && r[3] > r[1]
+                        && r[0] >= 0.0 && r[1] >= 0.0
+                        && r[2] <= 1280.0 && r[3] <= 720.0,
+                    "{}: {name} outside the stage: {r:?}",
+                    page.name()
+                );
+                assert_eq!(
+                    frame
+                        .buttons
+                        .iter()
+                        .filter(|b| b.placement == name)
+                        .count(),
+                    1,
+                    "{}: {name} hit target count",
+                    page.name()
+                );
+            }
+        }
+
+        // VIDEO: all five rows inside the stage and ordered by the 32 px
+        // slot pitch; RESOLUTION starts at the window top (420.8), not
+        // clipped against the top of the stage.
+        fe.open_page(PageId::Video).expect("video");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("video frame");
+        let rows = [
+            "tglResolution",
+            "tglAntiAlias",
+            "tglVsync",
+            "tglShadows",
+            "tglGraphicQuality",
+        ];
+        let mut previous_bottom = f32::NEG_INFINITY;
+        for name in rows {
+            let r = frame
+                .rects
+                .get(name)
+                .copied()
+                .unwrap_or_else(|| panic!("VIDEO: {name} not drawn"));
+            assert!(
+                r[2] > r[0] && r[3] > r[1]
+                    && r[1] >= 0.0 && r[3] <= 720.0
+                    && r[0] >= 0.0 && r[2] <= 1280.0,
+                "VIDEO: {name} outside the stage: {r:?}"
+            );
+            assert!(
+                r[1] >= previous_bottom - 0.01,
+                "VIDEO: {name} overlaps/moves above the previous row ({r:?})"
+            );
+            previous_bottom = r[3];
+        }
+        let resolution = frame.rects["tglResolution"];
+        assert!(
+            (resolution[1] - 420.8).abs() < 0.5,
+            "RESOLUTION top is {} (expected the 420.8 list window top)",
+            resolution[1]
+        );
+        // The same layout at the phone's surface size (hairline top row
+        // reported clipped on device).
+        let device = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 2712.0, 1220.0)
+            .expect("device video frame");
+        for name in rows {
+            let r = device
+                .rects
+                .get(name)
+                .copied()
+                .unwrap_or_else(|| panic!("device VIDEO: {name} not drawn"));
+            assert!(
+                r[2] > r[0] && r[3] > r[1]
+                    && r[0] >= 0.0 && r[1] >= 0.0
+                    && r[2] <= 2712.0 && r[3] <= 1220.0,
+                "device VIDEO: {name} outside the surface: {r:?}"
+            );
+        }
+
+        // AUDIO: LATENCY (row 4) has one value label (`32ms`), not a doubled
+        // label, and its row rect is drawn inside the stage.
+        fe.open_page(PageId::Audio).expect("audio");
+        assert!(fe.page_select(4));
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("audio latency frame");
+        let latency = frame.rects.get("tglLatency").copied().expect("LATENCY row rect");
+        assert!(
+            latency[2] > latency[0]
+                && latency[3] > latency[1]
+                && latency[1] >= 0.0
+                && latency[3] <= 720.0,
+            "LATENCY row outside the stage: {latency:?}"
+        );
+        let screen = &fe.page.as_ref().expect("page").screen;
+        let value = screen
+            .path_label("mcAudioOverlay.tglLatency.mcOption")
+            .expect("LATENCY value label");
+        assert!(value.contains("32"), "LATENCY value is {value:?}");
+        assert_eq!(
+            value.matches("32").count(),
+            1,
+            "LATENCY value must be drawn once: {value:?}"
+        );
+        let label = screen
+            .path_label("mcAudioOverlay.tglLatency.mcLabel")
+            .expect("LATENCY row label");
+        assert!(label.to_uppercase().contains("LATENCY"), "label {label:?}");
+    }
+
+    /// P1-28: tapping a row focuses it before editing, even if it was not
+    /// focused and even when the row has no edit path.  VIDEO opens on
+    /// RESOLUTION (row 1); a tap on ANTI-ALIAS (row 2) must move focus there,
+    /// cycle the value, and show APPLY (`mcHint3`) because the newly focused
+    /// row is now dirty.  Tapping RESOLUTION moves focus to that clean row
+    /// and hides APPLY again.
+    #[test]
+    fn tapping_a_non_focused_row_focuses_it_and_updates_apply() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        assert_eq!(fe.page_selection(), 1, "VIDEO opens on RESOLUTION");
+        assert!(!fe.page_apply_hint_visible(), "pristine VIDEO hides APPLY");
+
+        let before = fe
+            .page
+            .as_ref()
+            .expect("page")
+            .settings
+            .anti_alias;
+        let expected = match before {
+            2 => 1,
+            1 => 0,
+            _ => 2,
+        };
+        let rev = fe.page_revision();
+        assert_eq!(
+            fe.page_edit_row(2, None),
+            PageEdit::Changed {
+                placement: "tglAntiAlias",
+                value: expected
+            }
+        );
+        assert_eq!(
+            fe.page_selection(),
+            2,
+            "tapping a non-focused row must focus it"
+        );
+        assert!(fe.page_revision() > rev);
+        assert!(
+            fe.page_apply_hint_visible(),
+            "the newly focused dirty row reveals APPLY"
+        );
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("dirty video frame");
+        assert!(
+            frame.rects.contains_key("mcHint3"),
+            "dirty APPLY hint has no hit rect: {:?}",
+            frame.rects.keys().collect::<Vec<_>>()
+        );
+
+        // A non-editable row still takes focus; moving to the clean
+        // RESOLUTION row hides APPLY (UpdateApplyHint follows focus).
+        assert_eq!(
+            fe.page_edit_row(1, None),
+            PageEdit::NotEditable("tglResolution")
+        );
+        assert_eq!(fe.page_selection(), 1, "RESOLUTION took focus");
+        assert!(
+            !fe.page_apply_hint_visible(),
+            "a clean focused row hides APPLY even while another row is dirty"
+        );
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("clean-focus video frame");
+        assert!(!frame.rects.contains_key("mcHint3"));
+
+        // Returning to the dirty ANTI-ALIAS row shows APPLY again.
+        let next = match expected {
+            2 => 1,
+            1 => 0,
+            _ => 2,
+        };
+        assert_eq!(
+            fe.page_edit_row(2, None),
+            PageEdit::Changed {
+                placement: "tglAntiAlias",
+                value: next
+            }
+        );
+        assert_eq!(fe.page_selection(), 2);
+        assert!(fe.page_apply_hint_visible());
     }
 
     /// P1-25: a slider tap maps the press position onto the meter tick,
