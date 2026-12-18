@@ -326,6 +326,18 @@ alpha ramp, the bitmap fill, no white bake, non-WHITE UVs and the bias
 values).  The p124 device screenshot remains valid for visibility but its
 blocky tick shape was the bake bug, fixed in p130.
 
+**Cumulative fill override (P1-28 Bug C, §6.13):** the shipped AVM1 mapping
+above paints ticks `< selected` with `on` (`add 175,0,0`), only the selected
+tick with `highlight` (`add 255,204,153`), and the rest `off` (`add 25,0,0`).
+The user explicitly overrode that retail behaviour for the port: every
+filled tick `0..level` must be bright white (frame 2 `highlight`,
+`add 255,204,153`) and only unfilled ticks `level..10` dark red (frame 0
+`off`, `add 25,0,0`), focused or unfocused; frame 1 `on` is unused.
+`set_slider_value_in` now writes `frame = if i < num { 2 } else { 0 }`.
+Regression test `audio_slider_meters_fill_cumulatively_bright_white_then_dark_red`
+sets SOUND FX to level 7 and asserts ticks 0..7 carry `(255,204,153)`, ticks
+7..10 carry `(25,0,0)`; the old `175/256` assertion was removed.
+
 ### 6.6 Interactive option rows, DEFAULTS / APPLY (P1-25)
 
 The three bottom hint bars exist on every sub-page and are named
@@ -377,6 +389,14 @@ frame.  A tap lands on the row under the finger and focuses it first
 non-focused row edited its value while focus/APPLY stayed on the old row.
 Covered by `the_apply_hint_follows_the_focused_rows_dirty_state` and
 `tapping_a_non_focused_row_focuses_it_and_updates_apply`.
+
+**APPLY-hint nuance.** `UpdateApplyHint` inspects **only the focused row**.
+If a page has a dirty row (working copy differs from committed) and focus
+moves to a clean or disabled row (for example CONTROLS `tglTargetToggle`),
+`mcHint3` shows APPLY hidden even though the page still has uncommitted
+edits.  The dirty edit remains in the working copy; focusing the dirty row
+again reveals APPLY, and BACK still reverts the working copy.  This matches
+retail AVM1 and is intentional (documented, not a bug).
 
 **Row edits.**
 
@@ -801,6 +821,9 @@ LATENCY value, siblings dim, APPLY hidden.  Log line `1797562231.865
 `~/projects/p131/device-p131-{audio,video-dirty}.png`.
 
 **What changed (p130 + p131 tap-focus fix).**
+_This section records the p130/p131 state; the P1-28b follow-up (§6.13)
+supersedes it for VIDEO window 423.7, cumulative AUDIO ticks (7/3 at level
+7), and frame-0 visible-red nav siblings._
 
 * **AUDIO meter ticks compact:** `bake_slider_meter_fills` removed; the ten
   ticks per slider are the DDS alpha mask painted by full CXFORM (`texel *
@@ -809,20 +832,19 @@ LATENCY value, siblings dim, APPLY hidden.  Log line `1797562231.865
 * **VIDEO layout:** the gamma gradient strip sits above the 5 rows
   RESOLUTION / ANTI-ALIAS / VSYNC / SHADOWS / GRAPHIC QUALITY with the red
   focus band on RESOLUTION at the 420.8 window top; APPLY hidden while
-  pristine.  Device reports of RESOLUTION clipping were not reproduced on
-  full-res p130 screenshots or the preview; regression test
+  pristine.  (P1-28b moved the window top to 423.7 so the strip clears the
+  band and label; see §6.13.)  Regression test
   `subpage_rows_nav_siblings_and_latency_value_render_once` checks all five
-  rows fit the stage and the phone surface; label/value positions are intact
-  in the preview and p130 device screenshots.
+  rows fit the stage and the phone surface.
 * **CONTROLS hints:** BACK + DEFAULTS on a pristine page at p131; P1-29
   restores the retail EDIT hint (§6.12).
-* **Left-nav siblings visible on all sub-pages:** all three `mcOptionBtn0..2`
-  exist in the rendered frame; the active page is bracketed amber frame 1
-  (`#ffa448`), its two siblings are dim red frame 2 (`#c80000`) instead of
-  being dropped.  Preview pixel check: active amber `(255,164,72)`, dim
-  siblings `(50,0,0)` red strokes over clear `(12,16,24)`; the test also
-  checks each sibling has one hit target inside the stage, and the CREDITS
-  sidebar (`mcBtnCredits`/`mcBtnPromo`) is checked the same way.
+* **Left-nav siblings visible on all sub-pages (p131 state, superseded by
+  §6.13):** all three `mcOptionBtn0..2` exist in the rendered frame; p131
+  used dim frame 2 (`#c80000` → ~50,0,0 on device).  P1-28b switches
+  unselected siblings to frame 0 so they render ≈200,0,0 like the Options
+  overview.  The test checks each sibling has one hit target inside the
+  stage, and the CREDITS sidebar (`mcBtnCredits`/`mcBtnPromo`) is checked
+  the same way.
 * **Dynamic APPLY:** `page_apply_hint_visible()` follows focused-row
   NeedsApply (§6.6); the rendered frame includes/omits `mcHint3` rect
   accordingly.  p131 fixes the tap-focus defect: `page_edit_row` focuses the
@@ -839,10 +861,12 @@ LATENCY value, siblings dim, APPLY hidden.  Log line `1797562231.865
   to `"highlight"` (`add 255,204,153` cream), and ticks `> selected` to
   `"off"` (`add 25,0,0` dark red); retail `audio menu.jpg` at value 10 shows
   ticks 0..8 red `max≈(175,14,11)` and tick 9 cream `max≈(255,204,157)`; the
-  p130 device screenshot matches.  The port therefore keeps the shipped
-  AVM1/CXFORM mapping; the existing `the_audio_slider_meters_keep_their_alpha_mask_and_add_tint`
-  test asserts red bias 175 and highlight 255/204/153.  Preview pixel check:
-  ticks 0..8 `(174,0,0)`, tick 9 `(254,203,152)`.
+  p130 device screenshot matches.  p130/p131 kept that mapping; P1-28b
+  (§6.13) later overrode it to cumulative fill (ticks 0..level highlight
+  frame 2, unfilled frame 0) per explicit user direction.  The existing
+  `the_audio_slider_meters_keep_their_alpha_mask_and_add_tint` test now
+  asserts highlight bias and no frame-1 175/256 vertex; the level-7
+  cumulative test is `audio_slider_meters_fill_cumulatively_bright_white_then_dark_red`.
 * **Previews regenerated** `~/projects/p131/after/page-{video,audio,credits}-reveal*.png`
   plus dirty `~/projects/p131/dirty/page-video-reveal31.png` (`EDIT_ROW=2`
   support added to `subpage_preview`), visually inspected and 2x crops
@@ -941,6 +965,60 @@ EDIT -> keyboard mapping screen not wired yet (gap)`; DEFAULTS logged
 `RESTORE DEFAULTS`.  Screenshots
 `~/projects/p132/device-p132-controls-fresh.png` and
 `~/projects/p132/device-p132-controls-dirty.png`.
+
+### 6.13 P1-28b visual follow-up: VIDEO strip gap, LATENCY single run, cumulative AUDIO meters, visible-red nav siblings
+
+**Status: `needs_device_test` (code/tests/previews/APK ready; ADB disconnected
+during the session, so on-device screenshots of p133 are still pending).**
+APK `apk107/prototype-rs-p133.apk` (3,248,581 B, md5
+`59bd39c6cb0e1f9cacfed514126c2358`, v2/v3 signed), built by
+`~/projects/build-apk-p133.sh`.  Gates: save **38**, android **203 passed /
+1 ignored**, render **173**, gfx **52**.
+
+**Fixes.**
+
+* **A — VIDEO gamma strip vs RESOLUTION:** `list_window(PageId::Video)` top
+  moved 420.8 → **423.7** stage px.  Retail ground truth
+  (`video option menu.jpg`): gamma strip bright rows end 420.2, red focus
+  band starts 423.7, RESOLUTION glyph top 431.4 (~3 px gap).  Our strip bottom
+  is 421.0; the band top is now 423.7 and label glyph top ~433.9.
+  Regression test `video_gamma_strip_clears_the_resolution_focus_band_and_label`
+  rasterises the frame and asserts gamma-strip bottom Y < focus-band top Y and
+  < RESOLUTION glyph top Y, with at least 3 clear rows between strip and band.
+* **B — AUDIO LATENCY value:** the value renders once on
+  `mcAudioOverlay.tglLatency.mcOption` (no duplicate/overlapping placement);
+  the row label contains no `ms`.  New accessor
+  `GfxScreen::path_labels_with_prefix`; regression test
+  `audio_latency_value_draws_one_clean_non_overlapping_glyph_run` rasterises
+  the focused row and checks `32ms` and `96ms` produce exactly four separated
+  glyph clusters inside `mcOption`, no touching clusters, no blobs >18 px.
+* **C — cumulative AUDIO meters:** `set_slider_value_in` paints ticks
+  `0..level` with highlight frame 2 (bright `add 255,204,153`) and levels
+  `level..10` with off frame 0 (dark red `add 25,0,0`), overriding the shipped
+  AVM1 tip-only mapping per user direction (§6.5).  Test
+  `audio_slider_meters_fill_cumulatively_bright_white_then_dark_red` sets
+  SOUND FX to level 7 and asserts ticks 0..7 bright and 7..10 dark red; the
+  default-level-10 meter test now asserts no `175/256` frame-1 vertex remains.
+* **D — unselected left-nav siblings:** `setup_subpage` now uses
+  `protoButton` frame 0 (normal) for non-current pages instead of AS
+  `SetEnabled(false)` frame 2 (whose CXFORM dims `#c80000` to ~50,0,0); the
+  CREDITS branch uses `mcBtnPromo` frame 0 too.  Focused row stays frame 1
+  bracketed amber.  Test `subpage_left_nav_siblings_stay_visible_unselected_red`
+  rasterises OPTIONS (reference unselected red ≈200,0,0) and VIDEO/AUDIO/
+  CONTROLS/CREDITS siblings, asserting visible red glyph pixels comparable to
+  the Options overview.
+
+**Previews regenerated (HEAD, offline CPU raster):**
+`~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/`
+checked: VIDEO strip/band gap visible, AUDIO clean single `32ms`, cumulative
+bright meters, CREDITS `CHEAT CODE` visible red.
+
+**Device verification pending:** `android_get_status` reports
+`shell_access: "ADB (not connected)"` and `android_install_apk` fails with
+"ADB is not connected".  Once reconnected (AntiGem → Settings → ADB Connect),
+install `apk107/prototype-rs-p133.apk`, capture native 2712×1220 screenshots
+of VIDEO, AUDIO (ideally level 7 to show 7 bright + 3 dark-red ticks) and
+CREDITS proving A/B/C/D, then update this section and mark `P1-28b` verified.
 
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 

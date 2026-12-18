@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-17",
+  "updated": "2026-12-18",
   "baseline_block": 107,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -10,10 +10,11 @@
     "ue5": "/storage/emulated/0/Antigem/Always Use this/Prototype UE 5.9"
   },
   "baselines": {
-    "android_lib": "196 passed / 1 ignored",
+    "android_lib": "203 passed / 1 ignored (winit-app)",
     "gfx_lib": "52 passed",
     "render_lib": "173 passed (default); 192 passed with --features render-wgpu",
-    "apk": "apk107/prototype-rs-p130.apk (P1-28, device check pending)"
+    "save_lib": "38 passed",
+    "apk": "apk107/prototype-rs-p133.apk (P1-28b, device check pending; p132 last device-verified)"
   },
   "tasks": [
     {
@@ -962,6 +963,22 @@
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Verified on device 2026-12-18 with p132 installed via adb (POCO X7 Pro). Fixed CONTROLLER_ROWS to 10 rows in AVM1 push order (btnKeyMap KEYBOARD MAPPING focused first, five invert rows OFF, tglTargetToggle/tglRumble DISABLED, tglDefaultController Keyboard + Mouse via $KEYBOARD_MOUSE, mcMouseSenSlider SLOW - 8); removed tglRumble from CONTROLLER_HIDDEN; rows use pale focused #ffcc99 / amber unfocused #ffa448; added RowValue::Disabled/PageEdit::Disabled (focus moves, input ignored); mcHint3 is $HINT_EDIT while btnKeyMap focused (always visible, page_hint3_is_edit) and APPLY only for dirty non-keymap rows; app routes EDIT to logged keyboard-mapping gap without committing; CONTROLS list_window 145.2 + 32px pitch x 10 visible rows; regression test added and existing APPLY/label tests updated. Gates: save 38, android 199 passed/1 ignored, render 173, gfx 52. Device: fresh page shows all 10 rows + BACK/DEFAULTS/EDIT; tap tglInvertX logged row 'tglInvertX' -> 1 and showed APPLY; tap btnKeyMap restored EDIT; tap tglTargetToggle logged DISABLED input ignored; tap EDIT logged keyboard mapping gap; screenshots ~/projects/p132/device-p132-controls-{fresh,dirty}.png. Next queued: P1-30 CREDITS logo/spacing."
+    },
+    {
+      "id": "P1-28b",
+      "phase": 1,
+      "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, cumulative AUDIO meters, visible-red nav siblings",
+      "status": "needs_device_test",
+      "evidence_refs": [
+        "SPECS/boot_and_menus.md §6.5, §6.6, §6.13",
+        "Prototype Real Game Images/video option menu.jpg (strip 420.2, band 423.7, glyph 431.4), audio menu.jpg",
+        "previews ~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/",
+        "tests video_gamma_strip_clears_the_resolution_focus_band_and_label, audio_latency_value_draws_one_clean_non_overlapping_glyph_run, audio_slider_meters_fill_cumulatively_bright_white_then_dark_red, subpage_left_nav_siblings_stay_visible_unselected_red",
+        "APK apk107/prototype-rs-p133.apk (3,248,581 B, md5 59bd39c6cb0e1f9cacfed514126c2358, v2/v3 signed)",
+        "android_get_status: shell_access ADB (not connected); android_install_apk refused"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "Local gates green: save 38, android 203 passed/1 ignored, render 173, gfx 52. A: list_window(Video) 420.8 -> 423.7, test asserts strip bottom 421 < focus band top 423.7 < RESOLUTION glyph top ~433.9 with >=3 clear rows. B: LATENCY value only on mcOption; path_labels_with_prefix accessor + pixel test asserts one 4-glyph non-overlapping run for 32ms and 96ms. C: set_slider_value_in cumulative fill frame 2 (255,204,153) for ticks 0..level, frame 0 (25,0,0) for level..10; user override of AVM1 tip-only mapping; level-7 test checks 7 bright/3 dark-red, default test asserts no 175/256. D: setup_subpage unselected nav siblings frame 0 (normal red #c80000), CREDITS mcBtnPromo frame 0; pixel test compares rasterised VIDEO/AUDIO/CONTROLS/CREDITS sibling red to Options overview ~200,0,0. APPLY nuance documented in SPECS §6.6 (focused-row-only UpdateApplyHint hides APPLY when dirty page focus moves to clean/disabled row). APK built but NOT device-installed: ADB disconnected; reconnect AntiGem Settings -> ADB Connect, install p133, capture native VIDEO/AUDIO/CREDITS screenshots, then mark verified."
     },
     {
       "id": "P1-30",

@@ -441,6 +441,20 @@ impl GfxScreen {
         self.path_labels.get(path).map(String::as_str)
     }
 
+    /// Every dotted-path text override whose path starts with `prefix`, in
+    /// sorted path order.  Used by regression tests that prove a row draws
+    /// its value from exactly one text field.
+    pub fn path_labels_with_prefix(&self, prefix: &str) -> Vec<(&str, &str)> {
+        let mut out: Vec<(&str, &str)> = self
+            .path_labels
+            .iter()
+            .filter(|(path, _)| path.starts_with(prefix))
+            .map(|(path, label)| (path.as_str(), label.as_str()))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(b.0));
+        out
+    }
+
     /// Do not draw one placement addressed by dotted path.  Returns false
     /// when the path is not in the movie, so a caller can log the miss.
     pub fn hide_path(&mut self, path: &str) -> bool {
@@ -510,14 +524,17 @@ impl GfxScreen {
             .unwrap_or(0)
     }
 
-    /// The retail `protoslider.SetValue`: `value - base_offset` (clamped to
-    /// the meter's own tick count) selects one tick.  Every tick below it
-    /// plays `on`, the selected tick `highlight`, the rest `off`.
+    /// The `protoslider.SetValue` tick count: `value - base_offset` clamped
+    /// to the meter's own tick range.  The slider is cumulative: every
+    /// filled tick (`i < num`) paints the bright `highlight` frame and every
+    /// unfilled tick (`i >= num`) paints the dark-red `off` frame.
     ///
     /// [EVIDENCE: `protolist.gfx` `protoslider.SetValueInternal`:
-    /// `mCurSelected = num - 1`; ticks `< mCurSelected` play `on`, the
-    /// selected one `highlight`, the rest `off`.  Meter frames: 0 `off`
-    /// (add 25), 1 `on` (add 175), 2 `highlight` (add 255,204,153)]
+    /// `mCurSelected = num - 1`; meter frames 0 `off` (add 25), 1 `on`
+    /// (add 175), 2 `highlight` (add 255,204,153).  The shipped AVM1 uses
+    /// `on` for ticks `< selected`; the P1-28 Bug C requirement overrides
+    /// that mapping: all filled ticks `0..level` bright (highlight frame)
+    /// and only unfilled ticks `level..10` dark red, so frame 1 is unused.]
     pub fn set_slider_value(&mut self, slider: &str, value: i32, base_offset: i32) -> bool {
         let ticks = self.slider_ticks(slider);
         self.set_slider_value_ticks(slider, value, base_offset, ticks)
@@ -564,15 +581,12 @@ impl GfxScreen {
         };
         // `SetValueInternal` clamps to `1..=maxValue` when `mAllowOff` is
         // false (every shipped option slider calls `SetAllowOff(false)`).
-        let num = (value - base_offset).clamp(1, ticks as i32);
-        let selected = (num - 1) as usize;
+        let num = (value - base_offset).clamp(1, ticks as i32) as usize;
         let mut ok = true;
         for i in 0..ticks {
-            let frame = match i.cmp(&selected) {
-                std::cmp::Ordering::Less => 1,
-                std::cmp::Ordering::Equal => 2,
-                std::cmp::Ordering::Greater => 0,
-            };
+            // Cumulative fill: ticks `0..num` are bright (highlight frame 2),
+            // ticks `num..ticks` stay dark red (off frame 0).
+            let frame = if i < num { 2u16 } else { 0u16 };
             let path = format!("{prefix}{slider}.mcMeterContainer.mcMeter{i}");
             ok &= self.set_path_sprite_frame(&path, frame);
         }

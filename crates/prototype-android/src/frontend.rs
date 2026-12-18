@@ -2175,7 +2175,13 @@ pub const OPTION_ROWS_VISIBLE: usize = 5;
 /// `None` pages keep the movie's authored row stack.
 fn list_window(id: PageId) -> Option<(f32, usize)> {
     match id {
-        PageId::Video => Some((420.8, OPTION_ROWS_VISIBLE)),
+        // VIDEO's focus band starts at the retail 423.7 stage px: the gamma
+        // strip's bottom is 420.2 (shape bottom 421.0) and retail leaves a
+        // ~3 px gap before the RESOLUTION highlight band
+        // (`video option menu.jpg` 2712x1220: strip bright rows end y 712 ->
+        // 420.2, red band starts y 718 -> 423.7, RESOLUTION glyphs y 731 ->
+        // 431.4).  The old 420.8 window top touched the strip's bottom.
+        PageId::Video => Some((423.7, OPTION_ROWS_VISIBLE)),
         PageId::Audio => Some((209.5, OPTION_ROWS_VISIBLE)),
         PageId::Controller => Some((145.2, CONTROLLER_ROWS_VISIBLE)),
         _ => None,
@@ -3006,7 +3012,11 @@ impl FrontEnd {
                 );
                 screen.set_sprite_frame("mcBtnCredits", 1);
                 screen.set_placement_label("mcBtnPromo", option_row_html("CHEAT CODE", false));
-                screen.set_sprite_frame("mcBtnPromo", 2);
+                // Frame 0 (normal) keeps the sibling VISIBLE at the Options
+                // overview's unselected red `#c80000`; the AS `SetEnabled
+                // (false)` frame 2 dims it to ~50,0,0 (invisible on device,
+                // P1-28 Bug D).
+                screen.set_sprite_frame("mcBtnPromo", 0);
             }
             PageId::SaveLoad => {
                 // `Initialize01` on PC (`RAD_WIN32`): `mcStatic` and
@@ -3246,10 +3256,14 @@ impl FrontEnd {
                 text.to_string()
             };
             screen.set_placement_label(placement, option_row_html(&text, focused));
-            // `protoButton`: 0 normal, 1 `Highlight` (bracketed text),
-            // 2 `Disabled` (the AS calls `SetEnabled(false)` on the rows
-            // that are not this page).
-            screen.set_sprite_frame(placement, if focused { 1 } else { 2 });
+            // `protoButton`: 0 normal, 1 `Highlight` (bracketed text).
+            // The shipped ActionScript also calls `SetEnabled(false)` on the
+            // rows that are not this page (frame 2 `Disabled`), whose CXFORM
+            // dims `#c80000` to ~50,0,0 and vanishes on the phone.  On device
+            // the unselected siblings must stay readable at the Options
+            // overview's unselected red `#c80000` (frame 0); P1-28 Bug D
+            // overrides the AS disabled state for the nav siblings.
+            screen.set_sprite_frame(placement, if focused { 1 } else { 0 });
         }
         if let Some(title) = self.page_string(id.title_key()) {
             screen.set_placement_label("mcScreenName", format!("<p align=\"left\">{title}</p>"));
@@ -4103,6 +4117,97 @@ mod tests {
         p.is_file().then_some(p)
     }
 
+    use prototype_gfx::Canvas;
+    use prototype_render::hud::HudVertex;
+
+    /// Software-rasterise one page frame exactly like `subpage_preview`'s CPU
+    /// canvas so tests can assert on the pixels the device receives.
+    fn raster_page(fe: &FrontEnd, frame: &GfxFrame) -> Canvas {
+        let mut canvas = Canvas::new(1280, 720);
+        canvas.clear([0, 0, 0]);
+        for tri in frame.verts.chunks_exact(3) {
+            raster_triangle(&mut canvas, tri, &fe.atlas);
+        }
+        canvas
+    }
+
+    fn raster_triangle(canvas: &mut Canvas, tri: &[HudVertex], atlas: &ImageAtlas) {
+        let w = canvas.width;
+        let h = canvas.height;
+        let mut p = [[0.0f32; 2]; 3];
+        let mut uv = [[0.0f32; 2]; 3];
+        for (k, v) in tri.iter().enumerate() {
+            p[k] = [
+                (v.pos[0] * 0.5 + 0.5) * w as f32,
+                (1.0 - (v.pos[1] * 0.5 + 0.5)) * h as f32,
+            ];
+            uv[k] = v.uv;
+        }
+        let c = tri[0].color;
+        let bias = tri[0].bias;
+        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1])
+            - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+        if area.abs() < 1e-3 {
+            return;
+        }
+        let minx = p
+            .iter()
+            .map(|q| q[0])
+            .fold(f32::INFINITY, f32::min)
+            .floor()
+            .max(0.0) as i32;
+        let maxx = p
+            .iter()
+            .map(|q| q[0])
+            .fold(f32::NEG_INFINITY, f32::max)
+            .ceil()
+            .min(w as f32 - 1.0) as i32;
+        let miny = p
+            .iter()
+            .map(|q| q[1])
+            .fold(f32::INFINITY, f32::min)
+            .floor()
+            .max(0.0) as i32;
+        let maxy = p
+            .iter()
+            .map(|q| q[1])
+            .fold(f32::NEG_INFINITY, f32::max)
+            .ceil()
+            .min(h as f32 - 1.0) as i32;
+        for y in miny..=maxy {
+            for x in minx..=maxx {
+                let px = x as f32 + 0.5;
+                let py = y as f32 + 0.5;
+                let w0 = ((p[1][0] - px) * (p[2][1] - py) - (p[2][0] - px) * (p[1][1] - py))
+                    / area;
+                let w1 = ((p[2][0] - px) * (p[0][1] - py) - (p[0][0] - px) * (p[2][1] - py))
+                    / area;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                    continue;
+                }
+                let u = uv[0][0] * w0 + uv[1][0] * w1 + uv[2][0] * w2;
+                let v = uv[0][1] * w0 + uv[1][1] * w1 + uv[2][1] * w2;
+                let tx = (u * atlas.width as f32).clamp(0.0, atlas.width as f32 - 1.0) as usize;
+                let ty = (v * atlas.height as f32).clamp(0.0, atlas.height as f32 - 1.0) as usize;
+                let o = (ty * atlas.width as usize + tx) * 4;
+                let tex = &atlas.rgba[o..o + 4];
+                let a = (tex[3] as f32 / 255.0) * c[3] + bias[3];
+                if a <= 0.0 {
+                    continue;
+                }
+                let dst = (y as usize * w + x as usize) * 4;
+                for k in 0..3 {
+                    let src = tex[k] as f32 * c[k] + bias[k] * 255.0;
+                    canvas.rgba[dst + k] =
+                        (src * a + canvas.rgba[dst + k] as f32 * (1.0 - a)).clamp(0.0, 255.0)
+                            as u8;
+                }
+                canvas.rgba[dst + 3] = 255;
+            }
+        }
+    }
+
     #[test]
     fn member_hashes_resolve_in_the_retail_archive() {
         let Some(path) = retail_art() else {
@@ -4872,19 +4977,21 @@ mod tests {
             ticks.iter().all(|v| v.uv != prototype_gfx::WHITE_UV),
             "a meter tick fell back to the solid white texel instead of the DDS alpha mask"
         );
-        // Lit ticks carry add 175/256; the selected tick carries 255/204/153.
-        assert!(
-            ticks
-                .iter()
-                .any(|v| (v.bias[0] - 175.0 / 256.0).abs() < 0.01),
-            "no lit (175/256 red) meter tick"
-        );
+        // P1-28 Bug C: the default profile is level 10 on all three sliders,
+        // so every tick is filled and carries the highlight bias
+        // (255,204,153); the old tip-only `on` frame (175/256) is gone.
         assert!(
             ticks.iter().any(|v| {
                 (v.bias[0] - 255.0 / 256.0).abs() < 0.02
                     && (v.bias[1] - 204.0 / 256.0).abs() < 0.02
             }),
             "no highlighted (255,204,153) meter tick"
+        );
+        assert!(
+            !ticks
+                .iter()
+                .any(|v| (v.bias[0] - 175.0 / 256.0).abs() < 0.01),
+            "the old tip-only on-frame (175/256) must not be used"
         );
     }
 
@@ -4958,7 +5065,8 @@ mod tests {
             assert!(frame.rects.contains_key("mcHint1"), "{} BACK hint not drawn", page.name());
             assert!(frame.rects.contains_key("mcHint2"), "{} DEFAULTS hint not drawn", page.name());
             // Left-nav: all three rows draw; the current page is bracketed
-            // amber (frame 1), the siblings are dim red frame 2.
+            // amber (frame 1), the siblings stay visible red on frame 0
+            // (P1-28 Bug D; the AS disabled frame 2 is overridden).
             for i in 0..3 {
                 let name = format!("mcOptionBtn{i}");
                 assert!(
@@ -4970,7 +5078,7 @@ mod tests {
                 let text = label(&name);
                 assert_eq!(
                     screen.forced_sprite_frame(&name),
-                    Some(if i == nav_sel { 1 } else { 2 }),
+                    Some(if i == nav_sel { 1 } else { 0 }),
                     "{}: {name} frame",
                     page.name()
                 );
@@ -5139,8 +5247,8 @@ mod tests {
         }
 
         // VIDEO: all five rows inside the stage and ordered by the 32 px
-        // slot pitch; RESOLUTION starts at the window top (420.8), not
-        // clipped against the top of the stage.
+        // slot pitch; RESOLUTION starts at the retail 423.7 window top,
+        // below the gamma strip's 421 bottom edge.
         fe.open_page(PageId::Video).expect("video");
         let frame = fe
             .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
@@ -5173,8 +5281,8 @@ mod tests {
         }
         let resolution = frame.rects["tglResolution"];
         assert!(
-            (resolution[1] - 420.8).abs() < 0.5,
-            "RESOLUTION top is {} (expected the 420.8 list window top)",
+            (resolution[1] - 423.7).abs() < 0.5,
+            "RESOLUTION top is {} (expected the 423.7 list window top)",
             resolution[1]
         );
         // The same layout at the phone's surface size (hairline top row
@@ -5225,6 +5333,381 @@ mod tests {
             .path_label("mcAudioOverlay.tglLatency.mcLabel")
             .expect("LATENCY row label");
         assert!(label.to_uppercase().contains("LATENCY"), "label {label:?}");
+    }
+
+    /// P1-28 Bug A: the VIDEO gamma gradient strip must clear the RESOLUTION
+    /// focus band and label glyphs.  On the device recording the strip's
+    /// bottom edge (421) touched the red band/flipped glyph tops; retail
+    /// leaves a ~3 px gap (`video option menu.jpg`: strip bottom 420.2,
+    /// band top 423.7, RESOLUTION glyphs 431.4).
+    #[test]
+    fn video_gamma_strip_clears_the_resolution_focus_band_and_label() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Video).expect("video");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("video frame");
+        let res = frame.rects.get("tglResolution").copied().expect("RESOLUTION rect");
+        let canvas = raster_page(&fe, &frame);
+
+        // Scan a column inside the strip/band (x=950; clear of the label and
+        // of the centred value text).  The strip is a bright grayscale
+        // gradient, the focus band is dark red.
+        let col_x = 950usize;
+        let mut gamma_bottom = None;
+        for y in 360..(res[1] as usize + 2) {
+            let p = canvas.pixel(col_x, y);
+            let gray = (p[0] as i32 - p[1] as i32).abs() <= 6
+                && (p[1] as i32 - p[2] as i32).abs() <= 6
+                && p[0] > 40;
+            if gray {
+                gamma_bottom = Some(y);
+            }
+        }
+        let gamma_bottom = gamma_bottom.expect("gamma strip pixels at x=950");
+        assert!(
+            gamma_bottom < 422,
+            "gamma strip bottom unexpectedly moved to y {gamma_bottom}"
+        );
+        let band_top = (gamma_bottom + 1..res[3] as usize)
+            .find(|&y| {
+                let p = canvas.pixel(col_x, y);
+                p[0] as i32 > p[1] as i32 + 30 && p[0] > 50
+            })
+            .expect("RESOLUTION red focus band below the strip");
+        assert!(
+            band_top >= gamma_bottom + 4,
+            "gamma strip bottom y {gamma_bottom} and focus band top y {band_top} \
+             leave no visible gap (need >= 3 clear rows, old layout touched)"
+        );
+
+        // Glyph top of RESOLUTION (pale #ffcc99 on the dark-red band).
+        let lx0 = res[0] as usize + 10;
+        let lx1 = (res[0] as usize + 250).min(1280);
+        let glyph_top = (res[1] as usize..(res[3] as usize + 2).min(720))
+            .find(|&y| {
+                (lx0..lx1).any(|x| {
+                    let p = canvas.pixel(x, y);
+                    p[0] > 160 && p[1] > 100 && p[2] > 60
+                })
+            })
+            .expect("RESOLUTION label glyphs");
+        assert!(
+            gamma_bottom < glyph_top,
+            "gamma strip bottom y {gamma_bottom} overlaps RESOLUTION label glyph top y {glyph_top}"
+        );
+        assert!(
+            band_top < glyph_top,
+            "RESOLUTION focus band top y {band_top} is not above its glyphs y {glyph_top}"
+        );
+    }
+
+    /// P1-28 Bug B: the AUDIO LATENCY row must draw one clean value string.
+    /// The value lives only on `mcOption` (never doubled onto another text
+    /// field), the row label `LATENCY` carries no value, and the rendered
+    /// value is one non-overlapping run of glyph clusters inside the value
+    /// field.
+    #[test]
+    fn audio_latency_value_draws_one_clean_non_overlapping_glyph_run() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Audio).expect("audio");
+        assert!(fe.page_select(4), "focus LATENCY");
+
+        let check = |fe: &mut FrontEnd, expected: &str| {
+            let frame = fe
+                .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+                .expect("audio frame");
+            let row = frame
+                .rects
+                .get("tglLatency")
+                .copied()
+                .expect("LATENCY row rect");
+            let screen = &fe.page.as_ref().expect("page").screen;
+            let row_labels = screen.path_labels_with_prefix("mcAudioOverlay.tglLatency.");
+            let value_fields: Vec<_> = row_labels
+                .iter()
+                .filter(|(_, v)| v.contains("ms"))
+                .collect();
+            assert_eq!(
+                value_fields.len(),
+                1,
+                "expected exactly one LATENCY value text field, got {row_labels:?}"
+            );
+            assert!(
+                value_fields[0].0.ends_with(".mcOption"),
+                "value must be on mcOption, got {}",
+                value_fields[0].0
+            );
+            let value = screen
+                .path_label("mcAudioOverlay.tglLatency.mcOption")
+                .expect("LATENCY value label");
+            assert_eq!(
+                value.matches(expected).count(),
+                1,
+                "value {value:?} must contain {expected:?} exactly once"
+            );
+            let label = screen
+                .path_label("mcAudioOverlay.tglLatency.mcLabel")
+                .expect("LATENCY row label");
+            assert!(label.to_uppercase().contains("LATENCY"), "label {label:?}");
+            assert!(!label.contains("ms"), "row label must not carry the value: {label:?}");
+
+            let canvas = raster_page(fe, &frame);
+            let x0 = row[0] as usize + 360;
+            let x1 = (row[0] as usize + 560).min(1280);
+            let y0 = row[1] as usize;
+            let y1 = (row[3].ceil() as usize + 1).min(720);
+            let mut runs: Vec<(usize, usize)> = Vec::new();
+            for x in x0..x1 {
+                let lit = (y0..y1).any(|y| {
+                    let p = canvas.pixel(x, y);
+                    p[0] > 160 && p[1] > 100 && p[2] > 60
+                });
+                if !lit {
+                    continue;
+                }
+                match runs.last_mut() {
+                    Some(r) if x == r.1 + 1 => r.1 = x,
+                    _ => runs.push((x, x)),
+                }
+            }
+            let glyphs = expected.chars().count();
+            assert_eq!(
+                runs.len(),
+                glyphs,
+                "LATENCY {expected:?} rendered {} glyph clusters {runs:?}",
+                runs.len()
+            );
+            for pair in runs.windows(2) {
+                assert!(
+                    pair[1].0 >= pair[0].1 + 2,
+                    "LATENCY {expected:?} glyph clusters touch/overlap: {runs:?}"
+                );
+            }
+            for &(a, b) in &runs {
+                assert!(
+                    b - a + 1 <= 18,
+                    "LATENCY {expected:?} glyph too wide (blob): {runs:?}"
+                );
+            }
+            let option = frame.rects.get("mcOption").copied().expect("value field rect");
+            assert!(
+                option[1] >= row[1] - 1.0 && option[3] <= row[3] + 1.0,
+                "mcOption rect {option:?} is not on the LATENCY row {row:?}"
+            );
+            let first = runs.first().unwrap().0 as f32;
+            let last = runs.last().unwrap().1 as f32;
+            assert!(
+                first >= option[0] - 2.0 && last <= option[2] + 2.0,
+                "value glyphs {runs:?} spill outside mcOption {option:?}"
+            );
+        };
+
+        check(&mut fe, "32ms");
+        // One tap cycles 32ms -> 96ms through the real edit path; the new
+        // value must still render as one clean four-glyph run.
+        assert_eq!(
+            fe.page_edit_row(4, None),
+            PageEdit::Changed {
+                placement: "tglLatency",
+                value: 6
+            }
+        );
+        check(&mut fe, "96ms");
+    }
+
+    /// P1-28 Bug C: the AUDIO meter is cumulative.  At level k the filled
+    /// ticks `0..k` paint the bright highlight frame (255,204,153) and the
+    /// unfilled ticks `k..10` paint dark red (25,0,0).  Previously only the
+    /// tip tick was bright and the lower ticks used the dim `on` frame.
+    #[test]
+    fn audio_slider_meters_fill_cumulatively_bright_white_then_dark_red() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        fe.open_page(PageId::Audio).expect("audio");
+        // Focus SOUND FX and set it to level 7 (fraction 0.65 * 10 -> tick 7).
+        assert_eq!(
+            fe.page_edit_row(1, Some(0.65)),
+            PageEdit::Changed {
+                placement: "sldSFX",
+                value: 7
+            }
+        );
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("audio frame");
+        let row = frame.rects.get("sldSFX").copied().expect("sldSFX row rect");
+
+        // One quad per meter tick: zero RGB multiplier, a non-white atlas UV,
+        // inside the meter strip x 780..960 (clear of the chevrons), and
+        // small enough not to be the full-row focus band.  The filled
+        // highlight frame is ~1 px taller than the off frame and can poke
+        // just past the row rect, so allow a 3 px vertical margin.
+        let mut ticks: Vec<(f32, [f32; 4])> = Vec::new();
+        for tri in frame.verts.chunks_exact(3) {
+            let v = &tri[0];
+            let mut lo_x = f32::INFINITY;
+            let mut hi_x = f32::NEG_INFINITY;
+            let mut lo_y = f32::INFINITY;
+            let mut hi_y = f32::NEG_INFINITY;
+            for v in tri {
+                let x = (v.pos[0] * 0.5 + 0.5) * 1280.0;
+                let y = (1.0 - (v.pos[1] * 0.5 + 0.5)) * 720.0;
+                lo_x = lo_x.min(x);
+                hi_x = hi_x.max(x);
+                lo_y = lo_y.min(y);
+                hi_y = hi_y.max(y);
+            }
+            if hi_x <= 780.0 || lo_x >= 960.0 {
+                continue;
+            }
+            if lo_y < row[1] - 3.0 || hi_y > row[3] + 3.0 {
+                continue;
+            }
+            if hi_x - lo_x > 30.0 {
+                continue;
+            }
+            if v.color[0] != 0.0
+                || v.color[1] != 0.0
+                || v.color[2] != 0.0
+                || v.uv == prototype_gfx::WHITE_UV
+            {
+                continue;
+            }
+            let cx = (lo_x + hi_x) * 0.5;
+            match ticks.iter_mut().find(|(x, _)| (x - cx).abs() < 1.0) {
+                Some((_, existing)) => assert!(
+                    (existing[0] - v.bias[0]).abs() < 0.01
+                        && (existing[1] - v.bias[1]).abs() < 0.01,
+                    "tick quad at x {cx} has mixed bias {existing:?} vs {:?}",
+                    v.bias
+                ),
+                None => ticks.push((cx, v.bias)),
+            }
+        }
+        ticks.sort_by(|a, b| a.0.total_cmp(&b.0));
+        assert_eq!(
+            ticks.len(),
+            10,
+            "expected 10 meter ticks on sldSFX, got x positions {:?}",
+            ticks.iter().map(|(x, _)| *x).collect::<Vec<_>>()
+        );
+        for (i, (cx, bias)) in ticks.iter().enumerate() {
+            if i < 7 {
+                assert!(
+                    (bias[0] - 255.0 / 256.0).abs() < 0.02
+                        && (bias[1] - 204.0 / 256.0).abs() < 0.02
+                        && (bias[2] - 153.0 / 256.0).abs() < 0.02,
+                    "filled tick {i} (x {cx}) must be bright highlight (255,204,153), got {bias:?}"
+                );
+            } else {
+                assert!(
+                    (bias[0] - 25.0 / 256.0).abs() < 0.01
+                        && bias[1] == 0.0
+                        && bias[2] == 0.0,
+                    "unfilled tick {i} (x {cx}) must be dark red (25,0,0), got {bias:?}"
+                );
+            }
+        }
+    }
+
+    /// P1-28 Bug D: unselected left-nav siblings on VIDEO / AUDIO / CONTROLS /
+    /// CREDITS stay visibly red (`#c80000`, the Options overview unselected
+    /// red), not the near-invisible frame-2 disabled dim.
+    #[test]
+    fn subpage_left_nav_siblings_stay_visible_unselected_red() {
+        let Some(path) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
+        let measure_red = |canvas: &Canvas, rect: [f32; 4]| -> (u8, usize) {
+            let x0 = rect[0].floor().max(0.0) as usize;
+            let x1 = rect[2].ceil().min(1280.0) as usize;
+            let y0 = rect[1].floor().max(0.0) as usize;
+            let y1 = rect[3].ceil().min(720.0) as usize;
+            let mut max_r = 0u8;
+            let mut bright = 0usize;
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let p = canvas.pixel(x, y);
+                    // Red glyphs only (exclude amber focused text G=164 and
+                    // the blue-black background).
+                    if p[1] <= 24 && p[2] <= 24 {
+                        max_r = max_r.max(p[0]);
+                        if p[0] >= 140 {
+                            bright += 1;
+                        }
+                    }
+                }
+            }
+            (max_r, bright)
+        };
+
+        // Reference: Options overview unselected rows (frame 0, #c80000).
+        fe.open_page(PageId::Options).expect("options");
+        let frame = fe
+            .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+            .expect("options frame");
+        let canvas = raster_page(&fe, &frame);
+        let options_red = ["mcOptionBtn1", "mcOptionBtn2"]
+            .iter()
+            .map(|name| {
+                let rect = frame.rects[*name];
+                let (max_r, bright) = measure_red(&canvas, rect);
+                assert!(bright > 20, "Options {name} has no bright red text: {max_r}");
+                max_r
+            })
+            .max()
+            .unwrap();
+        assert!(
+            options_red >= 180,
+            "Options overview unselected red is {options_red}, expected ~200"
+        );
+
+        let checks: [(PageId, Vec<&str>); 4] = [
+            (PageId::Video, vec!["mcOptionBtn1", "mcOptionBtn2"]),
+            (PageId::Audio, vec!["mcOptionBtn0", "mcOptionBtn2"]),
+            (PageId::Controller, vec!["mcOptionBtn0", "mcOptionBtn1"]),
+            (PageId::Credits, vec!["mcBtnPromo"]),
+        ];
+        for (page, siblings) in checks {
+            fe.open_page(page).expect("open sub-page");
+            let frame = fe
+                .page_frame(fe.page_reveal_frames(), PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
+                .expect("page frame");
+            let canvas = raster_page(&fe, &frame);
+            for name in siblings {
+                let rect = frame
+                    .rects
+                    .get(name)
+                    .copied()
+                    .unwrap_or_else(|| panic!("{}: {name} not drawn", page.name()));
+                let (max_r, bright) = measure_red(&canvas, rect);
+                assert!(
+                    bright > 20,
+                    "{}: unselected sibling {name} has no visible red text \
+                     (max R {max_r}, bright {bright}, rect {rect:?})",
+                    page.name()
+                );
+                assert!(
+                    max_r >= 180 && (max_r as i32 - options_red as i32).abs() <= 8,
+                    "{}: unselected sibling {name} red {max_r} != Options overview {options_red}",
+                    page.name()
+                );
+            }
+        }
     }
 
     /// P1-28: tapping a row focuses it before editing, even if it was not
@@ -6013,7 +6496,7 @@ mod tests {
         }
 
         // VIDEO: the authored gradient strip above the window is drawn, the
-        // list starts at 420.8 and shows five of six options.
+        // list starts at 423.7 and shows five of six options.
         fe.open_page(PageId::Video).expect("video");
         let page = fe.page.as_ref().expect("page");
         assert!(
@@ -6038,7 +6521,7 @@ mod tests {
         .iter()
         .enumerate()
         {
-            let want = 420.8 + i as f32 * OPTION_ROW_PITCH;
+            let want = 423.7 + i as f32 * OPTION_ROW_PITCH;
             let got = top(&frame, name);
             assert!(
                 (got - want).abs() < 0.6,
@@ -6058,7 +6541,7 @@ mod tests {
             .expect("scrolled frame");
         let got = top(&frame, "sldGamma");
         assert!(
-            (got - 420.8).abs() < 0.6,
+            (got - 423.7).abs() < 0.6,
             "GAMMA at {got} after the window scrolled up"
         );
         assert!(
