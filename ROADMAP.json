@@ -921,7 +921,7 @@
         "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Replace the static protosaveload.gfx page as the Continue destination with the interactive storage.gfx slot picker: title \"Select entry to load\", slot rows from prototype-save::slots (name/difficulty/date/counter), dim QUIT button, OK/CANCEL create-new-slot dialog, selection sound; protosaveload.gfx remains the load transition. Queued after P1-28; feeds P1-13."
+      "notes": "Replace the static protosaveload.gfx page as the Continue destination with the interactive storage.gfx slot picker: title \"Select entry to load\", slot rows from prototype-save::slots (name/difficulty/date/counter), dim QUIT button, OK/CANCEL create-new-slot dialog, selection sound; protosaveload.gfx remains the load transition. UX catch from p133 device test 2026-12-18: tapping CONTINUE opens LOAD GAME and traps touch users with no way back because protosaveload.gfx hides mcHint1 and touch has no Escape key — P1-12b must restore working retail CANCEL/OK touch exits plus the storage.gfx picker and dim QUIT. Queued after P1-31; feeds P1-13."
     },
     {
       "id": "P1-28",
@@ -967,18 +967,18 @@
     {
       "id": "P1-28b",
       "phase": 1,
-      "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, cumulative AUDIO meters, visible-red nav siblings",
-      "status": "needs_device_test",
+      "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, AUDIO meter mapping, visible-red nav siblings",
+      "status": "verified",
       "evidence_refs": [
         "SPECS/boot_and_menus.md §6.5, §6.6, §6.13",
         "Prototype Real Game Images/video option menu.jpg (strip 420.2, band 423.7, glyph 431.4), audio menu.jpg",
         "previews ~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/",
-        "tests video_gamma_strip_clears_the_resolution_focus_band_and_label, audio_latency_value_draws_one_clean_non_overlapping_glyph_run, audio_slider_meters_fill_cumulatively_bright_white_then_dark_red, subpage_left_nav_siblings_stay_visible_unselected_red",
+        "tests video_gamma_strip_clears_the_resolution_focus_band_and_label, audio_latency_value_draws_one_clean_non_overlapping_glyph_run, audio_slider_meters_use_shipped_three_state_tint_at_level_seven, the_audio_slider_meters_keep_their_alpha_mask_and_add_tint, subpage_left_nav_siblings_stay_visible_unselected_red",
         "APK apk107/prototype-rs-p133.apk (3,248,581 B, md5 59bd39c6cb0e1f9cacfed514126c2358, v2/v3 signed)",
-        "android_get_status: shell_access ADB (not connected); android_install_apk refused"
+        "user frame-by-frame device verdict on p133 2026-12-18: A/B/D pass, C rejected -> reverted to shipped AVM1 3-state mapping"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Local gates green: save 38, android 203 passed/1 ignored, render 173, gfx 52. A: list_window(Video) 420.8 -> 423.7, test asserts strip bottom 421 < focus band top 423.7 < RESOLUTION glyph top ~433.9 with >=3 clear rows. B: LATENCY value only on mcOption; path_labels_with_prefix accessor + pixel test asserts one 4-glyph non-overlapping run for 32ms and 96ms. C: set_slider_value_in cumulative fill frame 2 (255,204,153) for ticks 0..level, frame 0 (25,0,0) for level..10; user override of AVM1 tip-only mapping; level-7 test checks 7 bright/3 dark-red, default test asserts no 175/256. D: setup_subpage unselected nav siblings frame 0 (normal red #c80000), CREDITS mcBtnPromo frame 0; pixel test compares rasterised VIDEO/AUDIO/CONTROLS/CREDITS sibling red to Options overview ~200,0,0. APPLY nuance documented in SPECS §6.6 (focused-row-only UpdateApplyHint hides APPLY when dirty page focus moves to clean/disabled row). APK built but NOT device-installed: ADB disconnected; reconnect AntiGem Settings -> ADB Connect, install p133, capture native VIDEO/AUDIO/CREDITS screenshots, then mark verified."
+      "notes": "Device verdict 2026-12-18 on POCO X7 Pro (p133): A pass (clean dark gap between gamma bar and RESOLUTION band, zero clipping), B pass (clean single 32ms), D pass (unselected VIDEO/AUDIO/CONTROLS/CHEAT CODE readable red on all subpages), C failed (cumulative all-white sliders looked wrong). Step 1 revert: set_slider_value_in restored to shipped AVM1 3-state mapping (selected = num-1; i < selected frame 1 on 175/256; i == selected frame 2 highlight 255,204,153; i > selected frame 0 off 25/256); tests updated (`audio_slider_meters_use_shipped_three_state_tint_at_level_seven`, default meter test again asserts 175/highlight); A/B/D code untouched. Gates after revert: save 38, android 203 passed/1 ignored, render 173, gfx 52. APPLY nuance documented in SPECS §6.6. Next APK p134 includes revert + P1-33."
     },
     {
       "id": "P1-30",

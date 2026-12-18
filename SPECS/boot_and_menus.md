@@ -326,17 +326,16 @@ alpha ramp, the bitmap fill, no white bake, non-WHITE UVs and the bias
 values).  The p124 device screenshot remains valid for visibility but its
 blocky tick shape was the bake bug, fixed in p130.
 
-**Cumulative fill override (P1-28 Bug C, §6.13):** the shipped AVM1 mapping
-above paints ticks `< selected` with `on` (`add 175,0,0`), only the selected
-tick with `highlight` (`add 255,204,153`), and the rest `off` (`add 25,0,0`).
-The user explicitly overrode that retail behaviour for the port: every
-filled tick `0..level` must be bright white (frame 2 `highlight`,
-`add 255,204,153`) and only unfilled ticks `level..10` dark red (frame 0
-`off`, `add 25,0,0`), focused or unfocused; frame 1 `on` is unused.
-`set_slider_value_in` now writes `frame = if i < num { 2 } else { 0 }`.
-Regression test `audio_slider_meters_fill_cumulatively_bright_white_then_dark_red`
-sets SOUND FX to level 7 and asserts ticks 0..7 carry `(255,204,153)`, ticks
-7..10 carry `(25,0,0)`; the old `175/256` assertion was removed.
+**P1-28b Bug C device verdict (2026-12-18):** p133 briefly shipped a
+cumulative all-white override (`frame = if i < num { 2 } else { 0 }`); the
+user's frame-by-frame device test rejected it because the sliders looked
+wrong.  The shipped AVM1 3-state mapping was restored first in the P1-28b
+follow-up commit: `selected = num - 1`; `i < selected` → frame 1 `on` (lit
+red `add 175,0,0`), `i == selected` → frame 2 `highlight` (bright cream
+`(255,204,153)`), `i > selected` → frame 0 `off` (dark red `add 25,0,0`).
+`audio_slider_meters_use_shipped_three_state_tint_at_level_seven` sets SOUND
+FX to level 7 and asserts ticks 0..6 lit red (175/256), tick 6 cream
+(255,204,153), ticks 7..10 dark red (25/256).
 
 ### 6.6 Interactive option rows, DEFAULTS / APPLY (P1-25)
 
@@ -966,14 +965,14 @@ EDIT -> keyboard mapping screen not wired yet (gap)`; DEFAULTS logged
 `~/projects/p132/device-p132-controls-fresh.png` and
 `~/projects/p132/device-p132-controls-dirty.png`.
 
-### 6.13 P1-28b visual follow-up: VIDEO strip gap, LATENCY single run, cumulative AUDIO meters, visible-red nav siblings
+### 6.13 P1-28b visual follow-up: VIDEO strip gap, LATENCY single run, AUDIO meters, visible-red nav siblings
 
-**Status: `needs_device_test` (code/tests/previews/APK ready; ADB disconnected
-during the session, so on-device screenshots of p133 are still pending).**
-APK `apk107/prototype-rs-p133.apk` (3,248,581 B, md5
+**Status: `verified` (device verdict on p133 2026-12-18: A/B/D pass; C
+reverted to shipped AVM1 3-state mapping).** APK
+`apk107/prototype-rs-p133.apk` (3,248,581 B, md5
 `59bd39c6cb0e1f9cacfed514126c2358`, v2/v3 signed), built by
-`~/projects/build-apk-p133.sh`.  Gates: save **38**, android **203 passed /
-1 ignored**, render **173**, gfx **52**.
+`~/projects/build-apk-p133.sh`.  Gates after revert: save **38**, android
+**203 passed / 1 ignored**, render **173**, gfx **52**.
 
 **Fixes.**
 
@@ -992,13 +991,13 @@ APK `apk107/prototype-rs-p133.apk` (3,248,581 B, md5
   `audio_latency_value_draws_one_clean_non_overlapping_glyph_run` rasterises
   the focused row and checks `32ms` and `96ms` produce exactly four separated
   glyph clusters inside `mcOption`, no touching clusters, no blobs >18 px.
-* **C — cumulative AUDIO meters:** `set_slider_value_in` paints ticks
-  `0..level` with highlight frame 2 (bright `add 255,204,153`) and levels
-  `level..10` with off frame 0 (dark red `add 25,0,0`), overriding the shipped
-  AVM1 tip-only mapping per user direction (§6.5).  Test
-  `audio_slider_meters_fill_cumulatively_bright_white_then_dark_red` sets
-  SOUND FX to level 7 and asserts ticks 0..7 bright and 7..10 dark red; the
-  default-level-10 meter test now asserts no `175/256` frame-1 vertex remains.
+* **C — AUDIO meters:** the cumulative all-white experiment in p133 was
+  rejected on device and reverted to the shipped AVM1 3-state mapping
+  (`i < selected` frame 1 lit red 175/256, `i == selected` frame 2 cream
+  (255,204,153), `i > selected` frame 0 dark red 25/256) — see §6.5.
+  `audio_slider_meters_use_shipped_three_state_tint_at_level_seven` covers
+  level 7; `the_audio_slider_meters_keep_their_alpha_mask_and_add_tint` again
+  asserts both the 175/256 lit bias and the (255,204,153) highlight.
 * **D — unselected left-nav siblings:** `setup_subpage` now uses
   `protoButton` frame 0 (normal) for non-current pages instead of AS
   `SetEnabled(false)` frame 2 (whose CXFORM dims `#c80000` to ~50,0,0); the
@@ -1008,17 +1007,13 @@ APK `apk107/prototype-rs-p133.apk` (3,248,581 B, md5
   CONTROLS/CREDITS siblings, asserting visible red glyph pixels comparable to
   the Options overview.
 
-**Previews regenerated (HEAD, offline CPU raster):**
-`~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/`
-checked: VIDEO strip/band gap visible, AUDIO clean single `32ms`, cumulative
-bright meters, CREDITS `CHEAT CODE` visible red.
-
-**Device verification pending:** `android_get_status` reports
-`shell_access: "ADB (not connected)"` and `android_install_apk` fails with
-"ADB is not connected".  Once reconnected (AntiGem → Settings → ADB Connect),
-install `apk107/prototype-rs-p133.apk`, capture native 2712×1220 screenshots
-of VIDEO, AUDIO (ideally level 7 to show 7 bright + 3 dark-red ticks) and
-CREDITS proving A/B/C/D, then update this section and mark `P1-28b` verified.
+**Device verification (POCO X7 Pro, p133 tested frame-by-frame by user
+2026-12-18):** Bug A pass — clean dark gap between gamma bar and RESOLUTION
+red focus band, zero clipping; Bug B pass — clean single `32ms`; Bug D pass
+— unselected VIDEO/AUDIO/CONTROLS/CHEAT CODE clearly readable red on every
+subpage.  Bug C failed — cumulative all-white sliders looked wrong; reverted
+to shipped AVM1 3-state mapping (restored in the follow-up commit, p134 will
+carry the revert plus P1-33).
 
 ## 7. Honest gaps (Phase 1, tracked in `ROADMAP.json`)
 

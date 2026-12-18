@@ -524,17 +524,17 @@ impl GfxScreen {
             .unwrap_or(0)
     }
 
-    /// The `protoslider.SetValue` tick count: `value - base_offset` clamped
-    /// to the meter's own tick range.  The slider is cumulative: every
-    /// filled tick (`i < num`) paints the bright `highlight` frame and every
-    /// unfilled tick (`i >= num`) paints the dark-red `off` frame.
+    /// The retail `protoslider.SetValue`: `value - base_offset` (clamped to
+    /// the meter's own tick count) selects one tick.  Every tick below it
+    /// plays `on` (lit red), the selected tick `highlight` (bright cream
+    /// tip), the rest `off` (dark red).
     ///
     /// [EVIDENCE: `protolist.gfx` `protoslider.SetValueInternal`:
-    /// `mCurSelected = num - 1`; meter frames 0 `off` (add 25), 1 `on`
-    /// (add 175), 2 `highlight` (add 255,204,153).  The shipped AVM1 uses
-    /// `on` for ticks `< selected`; the P1-28 Bug C requirement overrides
-    /// that mapping: all filled ticks `0..level` bright (highlight frame)
-    /// and only unfilled ticks `level..10` dark red, so frame 1 is unused.]
+    /// `mCurSelected = num - 1`; ticks `< mCurSelected` play `on`, the
+    /// selected one `highlight`, the rest `off`.  Meter frames: 0 `off`
+    /// (add 25), 1 `on` (add 175), 2 `highlight` (add 255,204,153).  P1-28b
+    /// restored this shipped 3-state mapping after the device test rejected
+    /// the cumulative all-white experiment.]
     pub fn set_slider_value(&mut self, slider: &str, value: i32, base_offset: i32) -> bool {
         let ticks = self.slider_ticks(slider);
         self.set_slider_value_ticks(slider, value, base_offset, ticks)
@@ -581,12 +581,18 @@ impl GfxScreen {
         };
         // `SetValueInternal` clamps to `1..=maxValue` when `mAllowOff` is
         // false (every shipped option slider calls `SetAllowOff(false)`).
-        let num = (value - base_offset).clamp(1, ticks as i32) as usize;
+        let num = (value - base_offset).clamp(1, ticks as i32);
+        let selected = (num - 1) as usize;
         let mut ok = true;
         for i in 0..ticks {
-            // Cumulative fill: ticks `0..num` are bright (highlight frame 2),
-            // ticks `num..ticks` stay dark red (off frame 0).
-            let frame = if i < num { 2u16 } else { 0u16 };
+            // Shipped AVM1 3-state mapping: lit red `on` below the selected
+            // tick, bright cream `highlight` at the selected tick, dark-red
+            // `off` above it.
+            let frame = match i.cmp(&selected) {
+                std::cmp::Ordering::Less => 1u16,
+                std::cmp::Ordering::Equal => 2u16,
+                std::cmp::Ordering::Greater => 0u16,
+            };
             let path = format!("{prefix}{slider}.mcMeterContainer.mcMeter{i}");
             ok &= self.set_path_sprite_frame(&path, frame);
         }

@@ -4977,22 +4977,25 @@ mod tests {
             ticks.iter().all(|v| v.uv != prototype_gfx::WHITE_UV),
             "a meter tick fell back to the solid white texel instead of the DDS alpha mask"
         );
-        // P1-28 Bug C: the default profile is level 10 on all three sliders,
-        // so every tick is filled and carries the highlight bias
-        // (255,204,153); the old tip-only `on` frame (175/256) is gone.
+        // Shipped AVM1 3-state mapping: lit ticks below the selected tick
+        // carry add 175/256, the selected tick carries (255,204,153), and
+        // ticks above it carry off 25/256.
+        assert!(
+            ticks
+                .iter()
+                .any(|v| (v.bias[0] - 175.0 / 256.0).abs() < 0.01),
+            "no lit (175/256 red) meter tick"
+        );
         assert!(
             ticks.iter().any(|v| {
                 (v.bias[0] - 255.0 / 256.0).abs() < 0.02
                     && (v.bias[1] - 204.0 / 256.0).abs() < 0.02
+                    && (v.bias[2] - 153.0 / 256.0).abs() < 0.02
             }),
             "no highlighted (255,204,153) meter tick"
         );
-        assert!(
-            !ticks
-                .iter()
-                .any(|v| (v.bias[0] - 175.0 / 256.0).abs() < 0.01),
-            "the old tip-only on-frame (175/256) must not be used"
-        );
+        // The default profile is level 10, so there are no off ticks here;
+        // the level-7 test below covers the dark-red 25/256 off state.
     }
 
     /// P1-28: `UpdateApplyHint` (protoaudiooption / protovideooption /
@@ -5524,12 +5527,13 @@ mod tests {
         check(&mut fe, "96ms");
     }
 
-    /// P1-28 Bug C: the AUDIO meter is cumulative.  At level k the filled
-    /// ticks `0..k` paint the bright highlight frame (255,204,153) and the
-    /// unfilled ticks `k..10` paint dark red (25,0,0).  Previously only the
-    /// tip tick was bright and the lower ticks used the dim `on` frame.
+    /// P1-28b: the AUDIO meter uses the shipped AVM1 3-state mapping.  At
+    /// level 7 (`selected = 6`) ticks 0..6 paint lit red (`on`, 175/256),
+    /// tick 6 paints the bright cream tip `(255,204,153)`, and ticks 7..10
+    /// paint dark-red `off` (25/256).  The cumulative all-white override was
+    /// rejected on device and removed.
     #[test]
-    fn audio_slider_meters_fill_cumulatively_bright_white_then_dark_red() {
+    fn audio_slider_meters_use_shipped_three_state_tint_at_level_seven() {
         let Some(path) = retail_art() else {
             eprintln!("skipping: no retail art.rcf on this machine");
             return;
@@ -5603,13 +5607,22 @@ mod tests {
             "expected 10 meter ticks on sldSFX, got x positions {:?}",
             ticks.iter().map(|(x, _)| *x).collect::<Vec<_>>()
         );
+        // value 7 -> num 7 -> selected index 6: ticks 0..6 lit red,
+        // tick 6 cream highlight, ticks 7..10 dark red off.
         for (i, (cx, bias)) in ticks.iter().enumerate() {
-            if i < 7 {
+            if i < 6 {
+                assert!(
+                    (bias[0] - 175.0 / 256.0).abs() < 0.01
+                        && bias[1] == 0.0
+                        && bias[2] == 0.0,
+                    "lit tick {i} (x {cx}) must be on-frame red (175,0,0), got {bias:?}"
+                );
+            } else if i == 6 {
                 assert!(
                     (bias[0] - 255.0 / 256.0).abs() < 0.02
                         && (bias[1] - 204.0 / 256.0).abs() < 0.02
                         && (bias[2] - 153.0 / 256.0).abs() < 0.02,
-                    "filled tick {i} (x {cx}) must be bright highlight (255,204,153), got {bias:?}"
+                    "selected tick {i} (x {cx}) must be highlight (255,204,153), got {bias:?}"
                 );
             } else {
                 assert!(
