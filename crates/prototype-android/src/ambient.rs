@@ -29,7 +29,7 @@
 //! ambient belongs to the menu, not to the game.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -47,11 +47,40 @@ pub struct AmbientFrame {
     pub rgba: Vec<u8>,
 }
 
+/// What the ambient decoder should be doing (P1-33).
+///
+/// The retail front-end state machine (`FrontEndState::PlayAmbientMovie` /
+/// `StopAmbientMovie`) stops the ambient while the legal screen, logos and
+/// attract movie run, plays `fe_ambientMovie_start` once then loops
+/// `fe_ambientMovie_1` behind the start/autosave screens, and loops the
+/// ambient behind the main menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum AmbientMode {
+    /// Paused / blank (legal screen, logos, attract movie, in-game).
+    Idle = 0,
+    /// Play `fe_ambientMovie_start` once from frame 0, then loop
+    /// `fe_ambientMovie_1` from frame 0 behind the startup screens.
+    Start = 1,
+    /// Loop `fe_ambientMovie_1` from [`MENU_START_FRAME`] behind the menu.
+    Loop = 2,
+}
+
+impl AmbientMode {
+    fn from_u8(v: u8) -> Self {
+        match v {
+            1 => AmbientMode::Start,
+            2 => AmbientMode::Loop,
+            _ => AmbientMode::Idle,
+        }
+    }
+}
+
 /// A running ambient-movie decoder.
 pub struct AmbientWorker {
     shared: Arc<Mutex<Option<AmbientFrame>>>,
     stop: Arc<AtomicBool>,
-    active: Arc<AtomicBool>,
+    mode: Arc<AtomicU8>,
     thread: Option<std::thread::JoinHandle<()>>,
     size: (u32, u32),
     movies: (Option<BootMovie>, Option<BootMovie>),
@@ -78,14 +107,14 @@ impl AmbientWorker {
 
         let shared = Arc::new(Mutex::new(None));
         let stop = Arc::new(AtomicBool::new(false));
-        let active = Arc::new(AtomicBool::new(true));
-        let (shared_t, stop_t, active_t) = (shared.clone(), stop.clone(), active.clone());
+        let mode = Arc::new(AtomicU8::new(AmbientMode::Loop as u8));
+        let (shared_t, stop_t, mode_t) = (shared.clone(), stop.clone(), mode.clone());
         let (start_t, loop_t) = (start.clone(), loop_movie.clone());
         let thread = std::thread::Builder::new()
             .name("front-end-ambient".to_string())
             .stack_size(8 << 20)
             .spawn(move || {
-                run(shared_t, stop_t, active_t, start_t, loop_t);
+                run(shared_t, stop_t, mode_t, start_t, loop_t);
             })
             .map_err(|e| format!("ambient: spawn: {e}"))?;
 
@@ -96,7 +125,7 @@ impl AmbientWorker {
             start.is_some(),
             loop_movie.is_some()
         );
-        Ok(Self { shared, stop, active, thread: Some(thread), size, movies: (start, loop_movie) })
+        Ok(Self { shared, stop, mode, thread: Some(thread), size, movies: (start, loop_movie) })
     }
 
     /// The newest decoded frame, if any.  The caller compares `generation`
@@ -125,9 +154,21 @@ impl AmbientWorker {
             .unwrap_or(0)
     }
 
+    /// Select the ambient playback mode (Idle / Start / Loop).
+    pub fn set_mode(&self, mode: AmbientMode) {
+        self.mode.store(mode as u8, Ordering::Relaxed);
+    }
+
+    /// The currently selected ambient mode.
+    pub fn mode(&self) -> AmbientMode {
+        AmbientMode::from_u8(self.mode.load(Ordering::Relaxed))
+    }
+
     /// Pause/resume decoding (paused while the game screen owns the frame).
+    /// `false` selects [`AmbientMode::Idle`]; `true` selects
+    /// [`AmbientMode::Loop`] (the menu loop).
     pub fn set_active(&self, on: bool) {
-        self.active.store(on, Ordering::Relaxed);
+        self.set_mode(if on { AmbientMode::Loop } else { AmbientMode::Idle });
     }
 
     /// `(width, height)` of the ambient frames.
@@ -156,33 +197,63 @@ impl Drop for AmbientWorker {
 /// code-column / smoky-figure artwork the retail main-menu reference shows.
 pub const MENU_START_FRAME: usize = 240;
 
-/// The decode loop: the loop movie forever, paced by the movie's own clock
-/// (`MoviePlayerState::advance`).  It opens at [`MENU_START_FRAME`] instead
-/// of the logo intro.
+/// The decode loop: paced by the movie's own clock
+/// (`MoviePlayerState::advance`).  In [`AmbientMode::Start`] the startup
+/// movie `fe_ambientMovie_start` plays once from frame 0 and is followed by
+/// `fe_ambientMovie_1` from frame 0; in [`AmbientMode::Loop`] the loop movie
+/// opens at [`MENU_START_FRAME`] (8.0 s, past the logo); in
+/// [`AmbientMode::Idle`] the decoder sleeps and drops its open player so
+/// the next Start/Loop restarts cleanly.
 fn run(
     shared: Arc<Mutex<Option<AmbientFrame>>>,
     stop: Arc<AtomicBool>,
-    active: Arc<AtomicBool>,
+    mode: Arc<AtomicU8>,
     start: Option<BootMovie>,
     loop_movie: Option<BootMovie>,
 ) {
     let mut state: Option<MoviePlayerState> = None;
-    let mut used_start = false;
+    let mut current: Option<AmbientMode> = None;
+    let mut start_pending = true;
     let mut generation = 0u64;
     while !stop.load(Ordering::Relaxed) {
-        if !active.load(Ordering::Relaxed) {
+        let m = AmbientMode::from_u8(mode.load(Ordering::Relaxed));
+        if m == AmbientMode::Idle {
+            if state.take().is_some() {
+                log::info!("front-end: ambient decoder paused (Idle)");
+            }
+            current = Some(AmbientMode::Idle);
+            start_pending = true;
             std::thread::sleep(Duration::from_millis(40));
             continue;
         }
+        if current != Some(m) {
+            current = Some(m);
+            state = None;
+            start_pending = m == AmbientMode::Start;
+            log::info!("front-end: ambient decoder mode -> {m:?}");
+        }
         if state.is_none() {
-            // The logo-intro movie (`fe_ambientMovie_start`) is skipped on
-            // purpose: the front-end mounts `protomainmenu.gfx`, whose
-            // reference frame has no logo behind it.
-            let movie = if !used_start {
-                used_start = true;
-                loop_movie.as_ref().or(start.as_ref())
-            } else {
-                loop_movie.as_ref().or(start.as_ref())
+            let (movie, from_frame, label) = match m {
+                AmbientMode::Start => {
+                    if start_pending {
+                        match (&start, &loop_movie) {
+                            (Some(s), _) => (Some(s), 0usize, "fe_ambientMovie_start"),
+                            (None, l) => (l.as_ref(), 0usize, "fe_ambientMovie_1"),
+                        }
+                    } else {
+                        (
+                            loop_movie.as_ref().or(start.as_ref()),
+                            0usize,
+                            "fe_ambientMovie_1 (startup loop)",
+                        )
+                    }
+                }
+                AmbientMode::Loop => (
+                    loop_movie.as_ref().or(start.as_ref()),
+                    MENU_START_FRAME,
+                    "fe_ambientMovie_1 (menu loop)",
+                ),
+                AmbientMode::Idle => unreachable!(),
             };
             let Some(movie) = movie else {
                 std::thread::sleep(Duration::from_millis(500));
@@ -191,17 +262,26 @@ fn run(
             match MoviePlayerState::open(movie) {
                 Ok(mut s) => {
                     log::info!(
-                        "front-end: ambient movie open — {}x{}, {} frame(s) at {}/{} fps",
+                        "front-end: ambient movie open ({label}) — {}x{}, {} frame(s) at {}/{} fps",
                         s.width(),
                         s.height(),
                         s.frame_count(),
                         s.fps().0,
                         s.fps().1
                     );
-                    // Start where the menu artwork begins, not on the logo.
-                    match s.seek_to(MENU_START_FRAME, Instant::now()) {
-                        Ok(at) => log::info!("front-end: ambient starts at frame {at}"),
-                        Err(e) => log::warn!("front-end: ambient seek failed ({e}) — from 0"),
+                    if from_frame > 0 {
+                        // Start where the menu artwork begins, not on the logo.
+                        match s.seek_to(from_frame, Instant::now()) {
+                            Ok(at) => log::info!("front-end: ambient starts at frame {at}"),
+                            Err(e) => {
+                                log::warn!("front-end: ambient seek failed ({e}) — from 0")
+                            }
+                        }
+                    }
+                    if m == AmbientMode::Start && start_pending && start.is_some() {
+                        // This open is the one-shot startup movie; once it
+                        // ends the next open uses the loop movie from 0.
+                        start_pending = false;
                     }
                     state = Some(s);
                 }

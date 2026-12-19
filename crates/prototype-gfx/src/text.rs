@@ -348,7 +348,78 @@ pub fn layout(field: &EditText, movie: &Movie) -> Vec<TextGlyph> {
     let paragraphs = parse_html(field, &movie.strings);
     let mut out = Vec::new();
     let mut pen_y = field.leading as f32;
+    // Flash wraps a multiline field with the word-wrap flag set at word
+    // boundaries; the legal screen's 253-character notice is the shipped
+    // case that needs it.  The older one-line path below stays byte-for-byte
+    // identical for every field that does not opt in.
+    let wrapped = field.word_wrap() && field.multiline() && width > 0.0;
     for para in &paragraphs {
+        if wrapped {
+            let max_width =
+                (width - field.left_margin as f32 - field.right_margin as f32).max(1.0);
+            let chars: Vec<(&Run, char)> = para
+                .runs
+                .iter()
+                .flat_map(|run| run.text.chars().map(move |c| (run, c)))
+                .collect();
+            if chars.is_empty() {
+                pen_y += 240.0;
+                continue;
+            }
+            let mut start = 0usize;
+            while start < chars.len() {
+                while start < chars.len() && chars[start].1 == ' ' {
+                    start += 1;
+                }
+                if start >= chars.len() {
+                    break;
+                }
+                let mut line_width = 0.0f32;
+                let mut end = start;
+                let mut last_space = None;
+                while end < chars.len() {
+                    let (run, c) = chars[end];
+                    let advance = char_advance(c, run, movie);
+                    if line_width + advance > max_width && end > start {
+                        break;
+                    }
+                    if c == ' ' {
+                        last_space = Some(end);
+                    }
+                    line_width += advance;
+                    end += 1;
+                }
+                // Break after the last complete word; a single word wider
+                // than the field breaks at the character (Flash's own
+                // fallback for an unbreakable run).
+                let mut break_at = end;
+                if end < chars.len() {
+                    if let Some(space) = last_space {
+                        if space > start {
+                            break_at = space;
+                        }
+                    }
+                }
+                if break_at == start {
+                    break_at = start + 1;
+                }
+                pen_y = draw_wrapped_line(
+                    &chars[start..break_at],
+                    field,
+                    movie,
+                    para.align,
+                    x0,
+                    width,
+                    pen_y,
+                    &mut out,
+                );
+                start = break_at;
+                while start < chars.len() && chars[start].1 == ' ' {
+                    start += 1;
+                }
+            }
+            continue;
+        }
         // Group the paragraph into one visual line (no wrapping).
         let mut line = Vec::new();
         let mut line_width = 0.0f32;
@@ -420,6 +491,99 @@ fn measure_fallback(text: &str, size_px: f32) -> f32 {
     text.chars().count() as f32 * size_px * 20.0 * 0.5
 }
 
+/// Advance of one character in twips, using the run's face (falling back to
+/// `BodyFont`) and its own tracking.
+fn char_advance(c: char, run: &Run, movie: &Movie) -> f32 {
+    let Some(face) = run
+        .face
+        .as_deref()
+        .and_then(|f| movie.font(f))
+        .or_else(|| movie.font("BodyFont"))
+    else {
+        return measure_fallback(&c.to_string(), run.size_px);
+    };
+    let f = Face::new(face);
+    let s = scale_for(run.size_px);
+    match f.index.get(&(c as u32)) {
+        Some(&i) => f.face.font.glyphs[i].advance as f32 * s + run.letter_spacing * 20.0,
+        None => run.letter_spacing * 20.0,
+    }
+}
+
+/// Lay out and emit one wrapped line of styled characters.  Returns the
+/// next pen Y coordinate (twips from the field top).
+#[allow(clippy::too_many_arguments)]
+fn draw_wrapped_line(
+    line: &[(&Run, char)],
+    field: &EditText,
+    movie: &Movie,
+    align: Align,
+    x0: i32,
+    width: f32,
+    pen_y: f32,
+    out: &mut Vec<TextGlyph>,
+) -> f32 {
+    let mut line_width = 0.0f32;
+    let mut line_ascent = 0.0f32;
+    let mut line_descent = 0.0f32;
+    for (run, c) in line {
+        line_width += char_advance(*c, run, movie);
+        if let Some(face) = run
+            .face
+            .as_deref()
+            .and_then(|f| movie.font(f))
+            .or_else(|| movie.font("BodyFont"))
+        {
+            let f = Face::new(face);
+            let (a, d) = f.metrics();
+            let s = scale_for(run.size_px);
+            line_ascent = line_ascent.max(a as f32 * s);
+            line_descent = line_descent.max(d as f32 * s);
+        }
+    }
+    if line_ascent == 0.0 && line_descent == 0.0 {
+        line_ascent = 240.0;
+    }
+    let baseline = pen_y + line_ascent;
+    let start = match align {
+        Align::Center => x0 as f32 + (width - line_width) * 0.5,
+        Align::Right => x0 as f32 + width - field.right_margin as f32 - line_width,
+        _ => x0 as f32 + field.left_margin as f32,
+    };
+    let mut pen_x = start;
+    for (run, c) in line {
+        let colour = run.colour.or(Some(field.text_color)).unwrap();
+        if let Some(face) = run
+            .face
+            .as_deref()
+            .and_then(|f| movie.font(f))
+            .or_else(|| movie.font("BodyFont"))
+        {
+            let f = Face::new(face);
+            let s = scale_for(run.size_px);
+            if let Some(&i) = f.index.get(&(*c as u32)) {
+                if let Ok(contours) = f.face.font.contours(&f.face.payload, i) {
+                    if !contours.is_empty() {
+                        let shifted: Vec<Contour> = contours
+                            .into_iter()
+                            .map(|c| shift_contour(c, pen_x as i32, baseline as i32, s))
+                            .collect();
+                        out.push(TextGlyph {
+                            contours: shifted,
+                            dx: pen_x as i32,
+                            dy: baseline as i32,
+                            colour,
+                            ch: *c,
+                        });
+                    }
+                }
+            }
+        }
+        pen_x += char_advance(*c, run, movie);
+    }
+    baseline + line_descent + field.leading as f32
+}
+
 /// Scale a glyph contour from font units into twips and translate.
 ///
 /// The shipped glyph outlines are already in the stage's y-down space:
@@ -475,6 +639,7 @@ pub fn tessellate(field: &EditText, movie: &Movie) -> Vec<(Vec<[[f32; 2]; 3]>, [
 mod tests {
     use super::*;
     use crate::Movie;
+    use std::collections::BTreeSet;
 
     fn fixture(name: &str) -> Vec<u8> {
         let path = format!(
@@ -587,6 +752,43 @@ mod tests {
             drawn += 1;
         }
         assert!(drawn >= 29, "{drawn} fields drawn");
+    }
+
+    #[test]
+    fn legal_notice_wraps_inside_its_field() {
+        let m = load("protolegalscreen.gfx");
+        let mut legal = m.texts.get(&25).expect("legal text field").clone();
+        legal.html = "<p align=\"left\">© 2009 Activision Publishing, Inc. Activision is a registered trademark and Prototype is a trademark of Activision Publishing, Inc. Alienware and the Alienware logo are registered trademarks and trademarks of Alienware Corporation.  All rights reserved.</p>".into();
+        let glyphs = layout(&legal, &m);
+        assert!(glyphs.len() > 200, "legal text drew {} glyphs", glyphs.len());
+        let lines: BTreeSet<i32> = glyphs.iter().map(|g| g.dy).collect();
+        assert!(lines.len() >= 2, "legal text wrapped onto {} line(s)", lines.len());
+        let mut max_x = i32::MIN;
+        let mut min_y = i32::MAX;
+        let mut max_y = i32::MIN;
+        for g in &glyphs {
+            for c in &g.contours {
+                for p in std::iter::once(&c.start).chain(c.segments.iter().map(|s| match s {
+                    crate::Segment::Line { to } => to,
+                    crate::Segment::Quad { to, .. } => to,
+                })) {
+                    max_x = max_x.max(p.x);
+                    min_y = min_y.min(p.y);
+                    max_y = max_y.max(p.y);
+                }
+            }
+        }
+        assert!(
+            max_x <= legal.bounds.1 + 200,
+            "legal glyphs reached {max_x} twips past field right {}",
+            legal.bounds.1
+        );
+        let height = max_y - min_y;
+        assert!(
+            height <= legal.bounds.3 - legal.bounds.2,
+            "legal text height {height} twips exceeds field height {}",
+            legal.bounds.3 - legal.bounds.2
+        );
     }
 
     #[test]

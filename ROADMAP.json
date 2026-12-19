@@ -1024,13 +1024,19 @@
       "id": "P1-33",
       "phase": 1,
       "title": "Retail boot sequence parity",
-      "status": "todo",
+      "status": "verified",
       "evidence_refs": [
         "Prototype Real Game Images/enter starting.jpg, loading.jpg, loading2.jpg, game load when opened.png",
-        "SPECS/boot_and_menus.md §7"
+        "SPECS/boot_and_menus.md §7",
+        "SPECS/boot_sequence.md (decoded GFX/AVM timelines + §7 p134 device log)",
+        "art.rcf art\\hud\\protolegalscreen.gfx, protostart.gfx, stdframe.gfx, buttonhint.gfx, gfxfontlib.gfx",
+        "movies.rcf activisionRadicalLogos (0x58b1e21c), fe_ambientMovie_start (0x5F4F0178), fe_ambientMovie_1 (0xEC21BDE7)",
+        "apk107/prototype-rs-p134.apk"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Decode and implement retail startup/boot sequence (publisher/engine cards, initial loading screens, transitions into main menu) with shipped movies/art from art.rcf/movies.rcf."
+      "notes": "Decode and implement retail startup/boot sequence (publisher/engine cards, initial loading screens, transitions into main menu) with shipped movies/art from art.rcf/movies.rcf. Implemented in boot_sequence.rs + app.rs/frontend.rs/ambient.rs with 6+4 new tests (android 213 passed/1 ignored, gfx 53, render 173, save 38). Boot SFX still mapped to ui_fe_main_* [UNVERIFIED_HYPOTHESIS]; retail snd_EnterFEStartScreen/snd_ExitFEStartScreen/PROTO_PUSHBUTTON_PROMPT names remain in P1-31. Legal skip on input is a port convenience [UNVERIFIED_HYPOTHESIS]; %0:BUTTON01/02 glyph substitution still pending.",
+      "verified_at": "2026-12-19",
+      "status_note": "p134 device-verified 2026-12-19: Legal (272f, 7/7 images) -> Logos Bink 427f in movies.rcf -> StartIntro (13/13 images, protostart ambient) -> tap -> AutosaveIntro/Wait modal $NEXT hint -> tap -> AutosaveOutro -> Outro -> Done -> GotoNextScreen protomainmenu with ambient_1 loop frame 240 (89.1 fps). Manual taps supplied on device; automated adb input injection remains blocked."
     },
     {
       "id": "P1-34",

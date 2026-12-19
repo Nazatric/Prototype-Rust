@@ -100,6 +100,7 @@ use prototype_render::wgpu_backend::{
 use crate::asset_folder;
 use crate::boot::{boot_summary, prepare_programs, BootReport};
 use crate::game_files::{self, GameFileSet, ScanError};
+use crate::boot_sequence::{BootMovieKind, BootStage};
 use crate::movie::{find_boot_movie, MoviePlayerState};
 // Block 55 (NEXT-UP (a)): the boot movie's audio DEVICE edge — the
 // live CPAL stream draining the player's shared ring.  Compiles (and
@@ -1008,6 +1009,16 @@ pub struct App {
     /// start to the post-borrow tail (the arm holds the renderer
     /// borrow — the same defer pattern as `pending_nis_mix_stop`).
     pending_frontend_music_start: bool,
+    /// P1-33: last boot-sequence tick instant (the boot screen's dt
+    /// clock; the world dt clock below does not run while the Bink
+    /// stage movie returns early from the redraw).
+    boot_last_tick: Option<Instant>,
+    /// P1-33: which boot Bink movie occupies `movie` (Logos / Attract).
+    boot_movie_kind: Option<BootMovieKind>,
+    /// P1-33: `GotoNextScreen` reached; the tail swaps to Screen::Menu.
+    pending_boot_done: bool,
+    /// P1-33: deferred boot UI sound (played in the post-borrow tail).
+    pending_boot_sound: Option<MenuSound>,
     /// Block 100: [`App::try_boot`] stops after the renderer, the
     /// shipped front-end and its pipelines, and marks this so the
     /// world half runs on the frame AFTER the first menu frame is
@@ -1151,6 +1162,10 @@ impl App {
             music_unit_tag: None,
             ambience_unit_tag: None,
             pending_frontend_music_start: false,
+            boot_last_tick: None,
+            boot_movie_kind: None,
+            pending_boot_done: false,
+            pending_boot_sound: None,
             boot_world_pending: false,
             world_boot: None,
             captured_world_frame: false,
@@ -1175,6 +1190,208 @@ impl App {
         self
     }
 
+    /// P1-33: close the boot stage's Bink movie (ends the player, drops
+    /// its GPU-side handle, cuts the audio edge).
+    fn close_boot_movie(&mut self) {
+        if self.movie.is_some() || self.movie_gpu.is_some() {
+            self.movie = None;
+            self.movie_gpu = None;
+            self.stop_movie_audio();
+            self.movie_logged = false;
+        }
+        self.boot_movie_kind = None;
+    }
+
+    /// P1-33: open the Bink movie requested by the current boot stage
+    /// (`movies\activisionRadicalLogos.bik` / `movies\attract.bik`) from
+    /// the user's movie archive.
+    ///
+    /// [EVIDENCE: `prototypeenginef.dll` `FrontEndState::Update` @
+    /// `0x104dd530` plays `activisionRadicalLogos.bik` (string @
+    /// `0xe18b93`) first, then the attract table `attract.bik` (string @
+    /// `0xe18b7b`)]
+    fn open_boot_movie(&mut self, kind: BootMovieKind) -> Result<(), String> {
+        let archives = match &self.state {
+            AppState::Ready(set) => set.rcf_archives.clone(),
+            _ => return Err("game file set not ready".to_string()),
+        };
+        let movie = crate::movie::find_movie_by_name(&archives, kind.movie_name())
+            .ok_or_else(|| format!("{} not found in the movie archives", kind.movie_name()))?;
+        let state = MoviePlayerState::open(&movie)
+            .map_err(|e| format!("{}: open failed: {e}", kind.movie_name()))?;
+        log::info!(
+            "front-end boot: movie {:?} — member {:#010x} of {} ({} B), {}x{}, {} frame(s) at {}/{} fps",
+            kind,
+            movie.member_hash,
+            movie.archive.display(),
+            movie.entry.file_size,
+            state.width(),
+            state.height(),
+            state.frame_count(),
+            state.fps().0,
+            state.fps().1,
+        );
+        #[cfg(feature = "audio-cpal")]
+        self.open_movie_audio(&state);
+        self.movie = Some(state);
+        self.movie_gpu = None;
+        self.movie_logged = false;
+        self.boot_movie_kind = Some(kind);
+        Ok(())
+    }
+
+    /// P1-33: react to a boot stage transition (log + sound + close any
+    /// movie the new stage no longer wants).
+    fn on_boot_stage_change(
+        &mut self,
+        old: Option<BootStage>,
+        new: Option<BootStage>,
+        play_sounds: bool,
+    ) {
+        if old == new {
+            return;
+        }
+        if let (Some(old), Some(new)) = (old, new) {
+            log::info!("front-end boot: {old:?} -> {new:?}");
+        }
+        if let Some(new) = new {
+            if !matches!(new, BootStage::Logos | BootStage::Attract)
+                && self.boot_movie_kind.is_some()
+            {
+                self.close_boot_movie();
+            }
+            if play_sounds {
+                let sound = match new {
+                    BootStage::StartIntro | BootStage::AutosaveWait => {
+                        Some(MenuSound::Select)
+                    }
+                    BootStage::Outro => Some(MenuSound::Back),
+                    _ => None,
+                };
+                if let Some(sound) = sound {
+                    self.play_menu_sound(MenuSoundFamily::Main, sound);
+                }
+            }
+        }
+    }
+
+    /// P1-33: player accept/skip on the boot screen.  Delegates to
+    /// [`crate::frontend::FrontEnd::boot_confirm`], closing the stage
+    /// movie when a confirm leaves a movie stage.
+    fn handle_boot_confirm(&mut self) {
+        if self.screen != crate::frontend::Screen::Boot {
+            return;
+        }
+        let old = self.frontend.as_ref().and_then(|fe| fe.boot_stage());
+        let changed = self
+            .frontend
+            .as_mut()
+            .map(|fe| fe.boot_confirm())
+            .unwrap_or(false);
+        if !changed {
+            return;
+        }
+        let new = self.frontend.as_ref().and_then(|fe| fe.boot_stage());
+        if new != old {
+            if let Some(new) = new {
+                if !matches!(new, BootStage::Logos | BootStage::Attract) {
+                    self.close_boot_movie();
+                }
+            }
+        }
+        self.on_boot_stage_change(old, new, true);
+    }
+
+    /// P1-33: device-free boot step, called before the renderer borrow.
+    /// Advances the legal/start/autosave timelines and keeps the Bink
+    /// movie player in step with the stage's request.
+    fn step_boot(&mut self, now: Instant) {
+        if self.screen != crate::frontend::Screen::Boot {
+            self.boot_last_tick = None;
+            return;
+        }
+        if self.ambient.is_some() {
+            // P1-33: boot ambient mode (Idle on legal/logos/attract,
+            // Start on protostart) — see `boot_ambient_mode`.
+            // Kept here so a stage transition flips the worker promptly.
+        }
+        let has_boot = self
+            .frontend
+            .as_ref()
+            .is_some_and(|fe| fe.boot.is_some());
+        if !has_boot {
+            self.pending_boot_done = true;
+            return;
+        }
+        let dt = self
+            .boot_last_tick
+            .replace(now)
+            .map(|t| (now - t).as_secs_f32().clamp(0.0, 0.1))
+            .unwrap_or(0.0);
+        let old = self.frontend.as_ref().and_then(|fe| fe.boot_stage());
+        let new = self
+            .frontend
+            .as_mut()
+            .and_then(|fe| fe.boot_update(dt))
+            .map(|(_, n)| n);
+        self.on_boot_stage_change(old, new, true);
+        let desired = self.frontend.as_ref().and_then(|fe| fe.boot_movie());
+        if desired != self.boot_movie_kind || (desired.is_some() && self.movie.is_none()) {
+            if desired != self.boot_movie_kind {
+                self.close_boot_movie();
+            }
+            if let Some(kind) = desired {
+                if self.movie.is_none() {
+                    if let Err(e) = self.open_boot_movie(kind) {
+                        log::warn!(
+                            "front-end boot: movie {} unavailable ({e}) — skipping the stage",
+                            kind.movie_name()
+                        );
+                        self.boot_movie_kind = None;
+                        let before = self.frontend.as_ref().and_then(|fe| fe.boot_stage());
+                        let after = self
+                            .frontend
+                            .as_mut()
+                            .and_then(|fe| fe.boot_movie_finished())
+                            .map(|(_, n)| n);
+                        self.on_boot_stage_change(before, after, true);
+                    }
+                }
+            }
+        }
+        if !self.pending_boot_done
+            && self.frontend.as_ref().and_then(|fe| fe.boot_stage()) == Some(BootStage::Done)
+        {
+            self.pending_boot_done = true;
+        }
+    }
+
+    /// P1-33: `GotoNextScreen` — leave the boot sequence for the shipped
+    /// main menu (`PushScreen(PROTO_MAINMENU)`) after all boot movie GPU
+    /// state has been released.
+    fn finish_boot(&mut self) {
+        if !self.pending_boot_done {
+            return;
+        }
+        self.pending_boot_done = false;
+        if self.screen != crate::frontend::Screen::Boot {
+            return;
+        }
+        self.close_boot_movie();
+        self.boot_last_tick = None;
+        self.screen = crate::frontend::Screen::Menu;
+        self.menu_clock = None;
+        self.menu_cache = None;
+        self.dev_cache = None;
+        self.page_cache = None;
+        self.page_clock = None;
+        if let Some(a) = self.ambient.as_ref() {
+            a.set_active(true);
+        }
+        self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Select);
+        log::info!("front-end boot: GotoNextScreen -> protomainmenu (ambient loop)");
+    }
+
     /// Block 54: the user pressed something while the boot movie plays
     /// — skip it (the binding is DESIGN — module docs).  The next
     /// redraw reports `ended` and the world scene takes over.
@@ -1185,6 +1402,10 @@ impl App {
     /// and the next frame draws the world.  With no movie anywhere the
     /// method is a no-op (gameplay input is unaffected).
     fn skip_boot_movie(&mut self) {
+        if self.screen == crate::frontend::Screen::Boot {
+            self.handle_boot_confirm();
+            return;
+        }
         if self.nis_movie.is_some() {
             log::info!("nis movie: skipped by user input — the cutscene ends");
             self.stop_nis();
@@ -2630,14 +2851,34 @@ impl App {
         //     `prototype-gfx`; a missing/unreadable archive leaves the
         //     app in the world exactly as before.
         match crate::frontend::FrontEnd::load(&set.rcf_archives) {
-            Ok(fe) => {
+            Ok(mut fe) => {
+                // P1-33: the retail boot/startup sequence runs before the
+                // main menu when the shipped boot screens decode.
+                match fe.open_boot() {
+                    Ok(()) => {
+                        self.screen = crate::frontend::Screen::Boot;
+                        log::info!(
+                            "front-end boot: starting at Screen::Boot ({:?})",
+                            fe.boot_stage()
+                        );
+                    }
+                    Err(e) => {
+                        log::warn!(
+                            "front-end boot unavailable ({e}); starting at the main menu"
+                        );
+                        self.screen = crate::frontend::Screen::Menu;
+                    }
+                }
                 self.frontend = Some(fe);
-                self.screen = crate::frontend::Screen::Menu;
                 // The clock starts on the first menu frame, not here: the
                 // world boot below takes ~60 s and the movie's intro would
                 // otherwise be over before the first frame is presented.
                 self.menu_clock = None;
                 self.menu_cache = None;
+                self.boot_last_tick = None;
+                self.boot_movie_kind = None;
+                self.pending_boot_done = false;
+                self.pending_boot_sound = None;
             }
             Err(e) => log::warn!("front-end unavailable ({e}); staying in the world"),
         }
@@ -2711,6 +2952,14 @@ impl App {
                     stage.0,
                     stage.1
                 );
+                if self.screen == crate::frontend::Screen::Boot {
+                    let mode = self
+                        .frontend
+                        .as_ref()
+                        .map(|fe| fe.boot_ambient_mode())
+                        .unwrap_or(crate::ambient::AmbientMode::Idle);
+                    worker.set_mode(mode);
+                }
                 self.ambient = Some(worker);
             }
             Err(e) => {
@@ -3526,6 +3775,9 @@ impl App {
         // other boot-time scan).
         self.movie = None;
         self.movie_gpu = None;
+        self.movie_logged = false;
+        self.boot_last_tick = None;
+        self.boot_movie_kind = None;
         // Block 55: the movie's device stream goes with the GPU state
         // (the surface is invalid; a re-boot re-opens everything).
         self.stop_movie_audio();
@@ -3682,6 +3934,11 @@ impl ApplicationHandler for App {
                 // the renderer borrow (a &mut self method cannot run
                 // under it — the block-55 E0499 lesson again).  The GPU
                 // half below maps the step to upload/draw/fall-through.
+                // P1-33: the boot/startup sequence ticks device-free
+                // before the renderer borrow (same shape as the NIS
+                // step below): legal timeline, start/autosave timeline,
+                // and opening/closing the Bink logo/attract movies.
+                self.step_boot(Instant::now());
                 let step = self.step_nis_movie(Instant::now());
                 match self.renderer.as_mut() {
                 Some(r) => {
@@ -3753,6 +4010,24 @@ impl ApplicationHandler for App {
                     //     ring.  Any failure drops the movie and falls
                     //     through to the world draw THIS frame — the
                     //     boot path degrades, never dies.
+                    if self.movie.is_some() && self.movie_gpu.is_none() {
+                        if let Some(state) = self.movie.as_ref() {
+                            let (mw, mh) = (state.width(), state.height());
+                            let texture =
+                                r.create_video_texture(mw, mh, "boot stage movie");
+                            let view =
+                                texture.create_view(&wgpu::TextureViewDescriptor::default());
+                            let quad = r.create_video_quad(r.surface_format());
+                            let bind_group = r.create_video_bind_group(&quad, &view);
+                            self.movie_gpu = Some(MovieGpu {
+                                quad,
+                                texture,
+                                view,
+                                bind_group,
+                            });
+                            log::info!("boot stage movie: GPU side built {mw}x{mh}");
+                        }
+                    }
                     if let Some(state) = self.movie.as_mut() {
                         if !PROBE_MOVIE.swap(true, std::sync::atomic::Ordering::Relaxed) {
                             log::info!("probe: boot movie advance enter");
@@ -3805,6 +4080,40 @@ impl ApplicationHandler for App {
                                     self.movie_logged = true;
                                 }
                                 if adv.ended {
+                                    if self.screen == crate::frontend::Screen::Boot
+                                        && self.boot_movie_kind.is_some()
+                                    {
+                                        let kind = self.boot_movie_kind;
+                                        log::info!(
+                                            "front-end boot: movie {:?} finished after {} frame(s)",
+                                            kind,
+                                            state.frames_done(),
+                                        );
+                                        self.movie = None;
+                                        self.movie_gpu = None;
+                                        self.movie_logged = false;
+                                        self.boot_movie_kind = None;
+                                        #[cfg(feature = "audio-cpal")]
+                                        {
+                                            self.movie_audio = None;
+                                        }
+                                        let old_stage = self
+                                            .frontend
+                                            .as_ref()
+                                            .and_then(|fe| fe.boot_stage());
+                                        let new_stage = self
+                                            .frontend
+                                            .as_mut()
+                                            .and_then(|fe| fe.boot_movie_finished())
+                                            .map(|(_, n)| n);
+                                        if old_stage != new_stage {
+                                            log::info!(
+                                                "front-end boot: movie end {old_stage:?} -> {new_stage:?}"
+                                            );
+                                            self.pending_boot_sound =
+                                                Some(MenuSound::Select);
+                                        }
+                                    } else {
                                     log::info!(
                                         "boot movie: finished after {} frame(s), {} audio sample(s) fed ({} dropped) — the world scene takes over",
                                         state.frames_done(),
@@ -3840,6 +4149,7 @@ impl ApplicationHandler for App {
                                     self.movie_gpu = None;
                                     // fall through: the world draw below
                                     // paints THIS frame (no black gap).
+                                    }
                                 } else {
                                     if let Some(gpu) = &self.movie_gpu {
                                         if !PROBE_RENDER.swap(true, std::sync::atomic::Ordering::Relaxed) {
@@ -3872,12 +4182,43 @@ impl ApplicationHandler for App {
                                 }
                             }
                             Err(e) => {
-                                log::warn!(
-                                    "boot movie: decode failed ({e}) — dropping it, the world scene takes over"
-                                );
-                                self.movie = None;
-                                self.movie_gpu = None;
-                                // fall through to the world draw below
+                                if self.screen == crate::frontend::Screen::Boot
+                                    && self.boot_movie_kind.is_some()
+                                {
+                                    log::warn!(
+                                        "front-end boot: stage movie decode failed ({e}) — skipping the stage"
+                                    );
+                                    self.movie = None;
+                                    self.movie_gpu = None;
+                                    self.movie_logged = false;
+                                    self.boot_movie_kind = None;
+                                    #[cfg(feature = "audio-cpal")]
+                                    {
+                                        self.movie_audio = None;
+                                    }
+                                    let old_stage = self
+                                        .frontend
+                                        .as_ref()
+                                        .and_then(|fe| fe.boot_stage());
+                                    let new_stage = self
+                                        .frontend
+                                        .as_mut()
+                                        .and_then(|fe| fe.boot_movie_finished())
+                                        .map(|(_, n)| n);
+                                    if old_stage != new_stage {
+                                        log::info!(
+                                            "front-end boot: stage movie skip {old_stage:?} -> {new_stage:?}"
+                                        );
+                                        self.pending_boot_sound = Some(MenuSound::Select);
+                                    }
+                                } else {
+                                    log::warn!(
+                                        "boot movie: decode failed ({e}) — dropping it, the world scene takes over"
+                                    );
+                                    self.movie = None;
+                                    self.movie_gpu = None;
+                                    // fall through to the world draw below
+                                }
                             }
                         }
                     }
@@ -4578,7 +4919,16 @@ impl ApplicationHandler for App {
                     // Block 103: the ambient belongs to the front-end; pause
                     // its decoder while the game screen owns the frame.
                     if let Some(a) = self.ambient.as_ref() {
-                        a.set_active(self.screen.is_front_end());
+                        if self.screen == crate::frontend::Screen::Boot {
+                            let mode = self
+                                .frontend
+                                .as_ref()
+                                .map(|fe| fe.boot_ambient_mode())
+                                .unwrap_or(crate::ambient::AmbientMode::Idle);
+                            a.set_mode(mode);
+                        } else {
+                            a.set_active(self.screen.is_front_end());
+                        }
                     }
                     let mut verts: Vec<prototype_render::hud::HudVertex> = Vec::new();
                     // P1-11: the credit roll advances on the page clock and
@@ -4589,7 +4939,19 @@ impl ApplicationHandler for App {
                     // authored touch overlay is packed per frame and drawn
                     // after it).
                     let mut hud_packed: Option<&[u8]> = None;
-                    if self.screen == crate::frontend::Screen::Menu {
+                    if self.screen == crate::frontend::Screen::Boot {
+                        // P1-33: the shipped boot/startup GFx screen
+                        // (`protolegalscreen.gfx` / `protostart.gfx`) or
+                        // the stage movie drawn by the early movie block.
+                        let f = if let Some(fe) = self.frontend.as_mut() {
+                            fe.boot_frame(tw, th)
+                        } else {
+                            None
+                        };
+                        if let Some(f) = f {
+                            verts.extend_from_slice(&f.verts);
+                        }
+                    } else if self.screen == crate::frontend::Screen::Menu {
                         if self.menu_clock.is_none() {
                             self.menu_clock = Some(Instant::now());
                         }
@@ -4823,6 +5185,14 @@ impl ApplicationHandler for App {
                         log::debug!("frontend music: {e}");
                     }
                 }
+                // P1-33: deferred boot UI sounds (movie natural end) and
+                // the `GotoNextScreen` swap to the shipped main menu.
+                if let Some(sound) = self.pending_boot_sound.take() {
+                    self.play_menu_sound(MenuSoundFamily::Main, sound);
+                }
+                if self.pending_boot_done {
+                    self.finish_boot();
+                }
                 // Block 100: the world half of the boot starts AFTER the
                 // menu frame above has been presented (the reason the
                 // window is no longer black while the scan works).
@@ -4875,6 +5245,13 @@ impl ApplicationHandler for App {
                         return;
                     }
                     match self.screen {
+                        crate::frontend::Screen::Boot => {
+                            // P1-33: the confirm was handled by
+                            // `skip_boot_movie` above; no sticks.
+                            self.touch_stick = None;
+                            self.look_stick = None;
+                            return;
+                        }
                         crate::frontend::Screen::Dev => {
                             // The shipped dev screen: one hit-test pass over
                             // the rectangles of the frame that was drawn.
@@ -7792,6 +8169,226 @@ mod tests {
         assert_eq!(s.page, prototype_render::ui::UiPage::Root);
         s.apply(prototype_render::ui::UiAction::CloseMenu);
         assert!(!s.open);
+    }
+
+
+    /// P1-33: the retail boot/startup sequence drives Screen::Boot from
+    /// `protolegalscreen.gfx` through the logos Bink movie and the
+    /// autosave warning modal into `protomainmenu` (`Screen::Menu`),
+    /// including every skip transition and the deferred cleanup.
+    #[test]
+    fn boot_sequence_skips_from_legal_to_main_menu() {
+        let art = PathBuf::from("/storage/emulated/0/Antigem/art.rcf");
+        let movies = PathBuf::from("/storage/emulated/0/Antigem/movies.rcf");
+        if !art.is_file() || !movies.is_file() {
+            eprintln!("skipping: no retail art.rcf / movies.rcf on this machine");
+            return;
+        }
+        let set = GameFileSet {
+            rcf_archives: vec![art, movies],
+            ..Default::default()
+        };
+        let mut app = App::with_state(
+            PathBuf::from("/storage/emulated/0/Antigem"),
+            AppState::Ready(set),
+        );
+        let mut fe = crate::frontend::FrontEnd::load(match &app.state {
+            AppState::Ready(set) => &set.rcf_archives,
+            _ => unreachable!(),
+        })
+        .expect("front-end loads");
+        fe.open_boot().expect("boot screens decode");
+        app.frontend = Some(fe);
+        app.screen = crate::frontend::Screen::Boot;
+
+        let t0 = Instant::now();
+        app.step_boot(t0);
+        assert_eq!(app.screen, crate::frontend::Screen::Boot);
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::Legal)
+        );
+        let legal = app
+            .frontend
+            .as_mut()
+            .unwrap()
+            .boot_frame(1280.0, 720.0)
+            .expect("legal frame paints");
+        assert!(!legal.verts.is_empty());
+
+        // Legal -> Logos (skip).  Next boot step opens the real Bink logos
+        // movie out of movies.rcf.
+        app.handle_boot_confirm();
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::Logos)
+        );
+        app.boot_last_tick = Some(t0);
+        app.step_boot(t0);
+        assert!(app.movie.is_some(), "logos Bink opened");
+        assert_eq!(app.boot_movie_kind, Some(BootMovieKind::Logos));
+
+        // Logos skip -> StartIntro; the movie + GPU state are released.
+        app.handle_boot_confirm();
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::StartIntro)
+        );
+        assert!(app.movie.is_none());
+        assert!(app.movie_gpu.is_none());
+        assert_eq!(app.boot_movie_kind, None);
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_ambient_mode(),
+            crate::ambient::AmbientMode::Start
+        );
+        let start = app
+            .frontend
+            .as_mut()
+            .unwrap()
+            .boot_frame(1280.0, 720.0)
+            .expect("start frame paints");
+        assert!(!start.verts.is_empty());
+
+        // Start confirm -> Darken + mcAutosave INTRO.
+        app.handle_boot_confirm();
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::AutosaveIntro)
+        );
+        let mut t = t0;
+        // Three 100 ms steps finish the 16-frame intro -> wait for $NEXT.
+        for _ in 0..3 {
+            app.boot_last_tick = Some(t);
+            t += std::time::Duration::from_millis(100);
+            app.step_boot(t);
+        }
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::AutosaveWait)
+        );
+        let paint = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .boot
+            .as_ref()
+            .unwrap()
+            .seq
+            .start_paint()
+            .unwrap();
+        assert!(paint.show_autosave && paint.show_hint);
+        let warning = app
+            .frontend
+            .as_mut()
+            .unwrap()
+            .boot_frame(1280.0, 720.0)
+            .expect("warning frame paints");
+        assert!(!warning.verts.is_empty());
+
+        // Confirm the warning -> mcAutosave outro -> root Outro -> Done.
+        app.handle_boot_confirm();
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::AutosaveOutro)
+        );
+        for _ in 0..2 {
+            app.boot_last_tick = Some(t);
+            t += std::time::Duration::from_millis(100);
+            app.step_boot(t);
+        }
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::Outro)
+        );
+        app.boot_last_tick = Some(t);
+        t += std::time::Duration::from_millis(100);
+        app.step_boot(t);
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::Done)
+        );
+        assert!(app.pending_boot_done);
+        app.finish_boot();
+        assert_eq!(app.screen, crate::frontend::Screen::Menu);
+        assert!(app.movie.is_none());
+        assert!(app.movie_gpu.is_none());
+        assert_eq!(app.boot_movie_kind, None);
+        assert!(app.menu_clock.is_none());
+    }
+
+    /// P1-33: the legal screen's natural 444-frame timeline reaches the
+    /// logos stage, whose step opens the real Bink movie; a missing movie
+    /// archive skips the stage instead of trapping on black.
+    #[test]
+    fn boot_legal_timeline_opens_logos_and_missing_movie_skips() {
+        let art = PathBuf::from("/storage/emulated/0/Antigem/art.rcf");
+        let movies = PathBuf::from("/storage/emulated/0/Antigem/movies.rcf");
+        if !art.is_file() {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        }
+        let set = GameFileSet {
+            rcf_archives: vec![art.clone()],
+            ..Default::default()
+        };
+        let mut app = App::with_state(
+            PathBuf::from("/storage/emulated/0/Antigem"),
+            AppState::Ready(set),
+        );
+        let mut fe = crate::frontend::FrontEnd::load(&[art.clone()]).expect("front-end loads");
+        fe.open_boot().expect("boot screens decode");
+        // 444 frames @ 60 fps = 7.4 s on the legal screen.
+        fe.boot_update(7.45);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Logos));
+        app.frontend = Some(fe);
+        app.screen = crate::frontend::Screen::Boot;
+        let t0 = Instant::now();
+        app.boot_last_tick = Some(t0);
+        // Without movies.rcf the logos open fails and the stage is skipped
+        // to protostart (never trapped on black).
+        app.step_boot(t0);
+        assert_eq!(
+            app.frontend.as_ref().unwrap().boot_stage(),
+            Some(BootStage::StartIntro)
+        );
+        assert!(app.movie.is_none());
+        assert_eq!(app.boot_movie_kind, None);
+
+        if movies.is_file() {
+            let set = GameFileSet {
+                rcf_archives: vec![art, movies],
+                ..Default::default()
+            };
+            let mut app = App::with_state(
+                PathBuf::from("/storage/emulated/0/Antigem"),
+                AppState::Ready(set),
+            );
+            let mut fe = crate::frontend::FrontEnd::load(match &app.state {
+                AppState::Ready(set) => &set.rcf_archives,
+                _ => unreachable!(),
+            })
+            .expect("front-end loads");
+            fe.open_boot().expect("boot screens decode");
+            fe.boot_update(7.45);
+            app.frontend = Some(fe);
+            app.screen = crate::frontend::Screen::Boot;
+            let t0 = Instant::now();
+            app.boot_last_tick = Some(t0);
+            app.step_boot(t0);
+            assert_eq!(app.boot_movie_kind, Some(BootMovieKind::Logos));
+            assert!(app.movie.is_some(), "real logos Bink opened");
+            // Natural end routes to StartIntro and releases the movie.
+            let ended = app
+                .frontend
+                .as_mut()
+                .unwrap()
+                .boot_movie_finished()
+                .expect("boot loaded");
+            assert_eq!(ended, (BootStage::Logos, BootStage::StartIntro));
+            app.close_boot_movie();
+            assert!(app.movie.is_none());
+            assert_eq!(app.boot_movie_kind, None);
+        }
     }
 
 }

@@ -28,6 +28,9 @@ use prototype_engine::runtime::run_mission_script;
 use prototype_lua::Lua51File;
 use prototype_rcf::RcfArchive;
 
+use crate::ambient::AmbientMode;
+use crate::boot_sequence::{BootMovieKind, BootSequence, BootStage};
+
 
 /// The shipped UI string table — every real menu/option/objective label.
 const TEXT_BIBLE_MEMBER: &str = r"art\hud\fe_textbible.p3d.rz";
@@ -48,7 +51,7 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 58] = [
+const PAGE_TEXT_KEYS: [&str; 65] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
@@ -122,6 +125,14 @@ const PAGE_TEXT_KEYS: [&str; 58] = [
     "LATENCY_2560_53MS",
     "LATENCY_2048_43MS",
     "LATENCY_1536_32MS",
+    // P1-33 retail boot screens (`protolegalscreen.gfx` / `protostart.gfx`).
+    "LEGALTEXTRADICAL",
+    "LEGALTEXTRADICAL_WIN32",
+    "WARNING",
+    "AutoSaveWarningWin32",
+    "NEXT",
+    "PRESS_BUTTON_TO_START",
+    "PRESS_BUTTON_TO_START_XENON",
 ];
 
 /// Rows `protooptions.gfx` labels in `Initialize01`; `mcOptionBtn3` is set
@@ -1042,6 +1053,16 @@ pub const PAGE_OVERLAY_SETTLED: usize = 87;
 /// The last two are the REAL developer menu (`protodevmenu.gfx`) and the
 /// list component it attaches rows from (`protolist.gfx`): the retail dev
 /// screen is a shipped movie, not something this port draws itself.
+/// Retail boot-screen movies, streamed beside the menu set.  `stdframe.gfx`
+/// is the `ImportAssets2` sibling (`StdFrame.swf` -> `protofebuttonhint`)
+/// `protostart.gfx` borrows; without it the start hint's text has no glyph
+/// character.
+const BOOT_MEMBERS: [&str; 3] = [
+    r"art\hud\protolegalscreen.gfx",
+    r"art\hud\protostart.gfx",
+    r"art\hud\stdframe.gfx",
+];
+
 const MENU_MEMBERS: [&str; 9] = [
     r"art\hud\protomainmenu.gfx",
     r"art\hud\protohud.gfx",
@@ -1072,6 +1093,10 @@ const UI_IMAGE_TABLE: &str = r"art\hud\fe_resourcetable.p3d.rz";
 /// The two real screens this build can draw.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    /// P1-33 retail boot/startup sequence — `protolegalscreen.gfx`, the
+    /// boot logos Bink movie, `protostart.gfx` and the auto-save warning
+    /// modal before `protomainmenu.gfx`.
+    Boot,
     /// `protomainmenu.gfx` — the shipped title menu.
     Menu,
     /// `protodevmenu.gfx` — the shipped developer menu (mission/location
@@ -1341,8 +1366,37 @@ impl Screen {
     /// True for the GFx title/dev/page screens, false for the game.  The
     /// ambient Bink movie and the freeze-the-world rule apply to all of them.
     pub fn is_front_end(self) -> bool {
-        matches!(self, Screen::Menu | Screen::Dev | Screen::Page(_))
+        matches!(self, Screen::Boot | Screen::Menu | Screen::Dev | Screen::Page(_))
     }
+}
+
+/// The shipped boot/startup GFx screens (`protolegalscreen.gfx` and
+/// `protostart.gfx`) plus the pure [`BootSequence`] timing state and the
+/// text-bible strings they fill from (P1-33).
+pub struct BootScreens {
+    /// `protolegalscreen.gfx` with the UI atlas.
+    pub legal: GfxScreen,
+    /// `protostart.gfx` with the UI atlas and its `mcAutosave` /
+    /// `mcNextHint` initial states applied.
+    pub start: GfxScreen,
+    /// Retail boot state machine.
+    pub seq: BootSequence,
+    /// `$LEGALTEXTRADICAL_WIN32` — the 253-character Win32 notice.
+    pub legal_text: String,
+    /// `$WARNING` — the auto-save modal title.
+    pub warning_title: String,
+    /// `$AutoSaveWarningWin32` — the auto-save modal message.
+    pub warning_message: String,
+    /// `$NEXT` — the hint label shown when the modal awaits confirm.
+    pub next_text: String,
+    /// `$PRESS_BUTTON_TO_START` (`PRESS ENTER`, Win32 without a gamepad)
+    /// or `$PRESS_BUTTON_TO_START_XENON` (`PRESS START BUTTON`).
+    pub start_text: String,
+    /// Characters of the legal notice last written to the field, so the
+    /// typewriter only rebuilds the HTML when the count changes.
+    legal_applied_chars: Option<usize>,
+    /// Last `(show_autosave, show_hint)` state pushed to `GfxScreen`.
+    start_visibility: Option<(bool, bool)>,
 }
 
 /// Which of the dev screen's two lists is open (retail `SL_MISSION` /
@@ -1486,6 +1540,9 @@ pub struct FrontEnd {
     /// visibility).  The app includes it in its page-frame cache key so an
     /// edit or hint change can never be served a stale rasterisation.
     page_revision: u64,
+    /// P1-33: the shipped boot/startup screens, loaded on demand by
+    /// [`FrontEnd::open_boot`] before the main menu is shown.
+    pub boot: Option<BootScreens>,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -2711,6 +2768,7 @@ impl FrontEnd {
             credits_text: None,
             credits: None,
             page_revision: 0,
+            boot: None,
         };
         if let Some(sidecar) = overrides_file(&path) {
             let n = front_end.profile.load_overrides(&sidecar);
@@ -4062,6 +4120,322 @@ impl FrontEnd {
             log::info!("front-end: hud preset all (state art included)");
         }
         self.hud_preset = preset;
+    }
+
+    // --- P1-33 retail boot/startup sequence -----------------------------
+
+    /// Decode the shipped boot screens (`protolegalscreen.gfx` and
+    /// `protostart.gfx`) on demand from `art.rcf`, resolving their
+    /// `ImportAssets2` siblings (`stdframe.gfx` -> `protofebuttonhint`,
+    /// `gfxfontlib.gfx` -> BodyFont/TitleFont) and applying the initial
+    /// states the movies' AVM1 would set (`mcText._y -= 18` on Win32,
+    /// `mcAutosave`/`mcNextHint` hidden, labels filled from the text
+    /// bible).
+    ///
+    /// [EVIDENCE: `protolegalscreen.gfx` `Initialize01`/`Initialize04`;
+    /// `protostart.gfx` `Initialize01`/`OnIntro`/`DisplayAutoSave`;
+    /// `art.rcf` member hashes `protolegalscreen.gfx` 0xB3A404C6
+    /// (11,695 B), `protostart.gfx` 0xC6C19EC3 (20,147 B),
+    /// `stdframe.gfx` 0x6ED103F3 (17,381 B); `re/analysis/textbible.tsv`
+    /// keys `LEGALTEXTRADICAL_WIN32`, `WARNING`,
+    /// `AutoSaveWarningWin32`, `NEXT`, `PRESS_BUTTON_TO_START`]
+    pub fn open_boot(&mut self) -> Result<(), String> {
+        if self.boot.is_some() {
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        let mut file = std::fs::File::open(&self.art_archive)
+            .map_err(|e| format!("art.rcf open failed ({}): {e}", self.art_archive.display()))?;
+        let (_header, entries) = prototype_rcf::parse_directory(&mut file).map_err(|e| {
+            format!(
+                "{}: directory parse failed: {e}",
+                self.art_archive.display()
+            )
+        })?;
+        let read = |file: &mut std::fs::File, member: &str| -> Option<Vec<u8>> {
+            let want = prototype_rcf::hash_name(member);
+            let entry = entries.iter().find(|e| e.name_hash == want)?;
+            prototype_rcf::read_member_payload(file, entry).ok()
+        };
+
+        let legal_member = BOOT_MEMBERS[0];
+        let start_member = BOOT_MEMBERS[1];
+        let legal_bytes = read(&mut file, legal_member).ok_or_else(|| {
+            format!(
+                "{legal_member}: not present in {}",
+                self.art_archive.display()
+            )
+        })?;
+        let start_bytes = read(&mut file, start_member).ok_or_else(|| {
+            format!(
+                "{start_member}: not present in {}",
+                self.art_archive.display()
+            )
+        })?;
+        let legal_movie = prototype_gfx::Movie::parse(&legal_bytes)
+            .map_err(|e| format!("{legal_member}: parse failed: {e:?}"))?;
+        let start_movie = prototype_gfx::Movie::parse(&start_bytes)
+            .map_err(|e| format!("{start_member}: parse failed: {e:?}"))?;
+
+        // Resolve both movies' imports and theirs by SWF basename, exactly
+        // like `open_page` (the archive stores the siblings under
+        // `art\hud\*.gfx`).
+        let mut fetched: Vec<(String, Vec<u8>)> = Vec::new();
+        let mut queue: Vec<String> = legal_movie
+            .imports
+            .iter()
+            .chain(start_movie.imports.iter())
+            .map(|(url, _, _)| url.clone())
+            .collect();
+        while let Some(url) = queue.pop() {
+            let base = url.trim_end_matches(".swf").trim_end_matches(".SWF");
+            let leaf = base
+                .rsplit(|c| c == '\\' || c == '/')
+                .next()
+                .unwrap_or(base);
+            let key = leaf.to_ascii_lowercase();
+            if key.is_empty() || fetched.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            let candidates = [
+                format!(r"art\hud\{leaf}.gfx"),
+                format!(r"art\{leaf}.gfx"),
+                format!(r"{leaf}.gfx"),
+            ];
+            let mut got = None;
+            for member in &candidates {
+                if let Some(bytes) = read(&mut file, member) {
+                    got = Some((member.clone(), bytes));
+                    break;
+                }
+            }
+            let Some((member, bytes)) = got else {
+                log::warn!("front-end boot: import {url} not found in art.rcf");
+                continue;
+            };
+            match prototype_gfx::Movie::parse(&bytes) {
+                Ok(m) => queue.extend(m.imports.iter().map(|(u, _, _)| u.clone())),
+                Err(e) => log::warn!("front-end boot: sibling {member} parse failed: {e:?}"),
+            }
+            log::info!(
+                "front-end boot: sibling {member} ({} B) for import {url}",
+                bytes.len()
+            );
+            fetched.push((key, bytes));
+        }
+
+        let sibling = |base: &str| -> Option<Vec<u8>> {
+            let base = base.trim_end_matches(".swf").trim_end_matches(".SWF");
+            let leaf = base
+                .rsplit(|c| c == '\\' || c == '/')
+                .next()
+                .unwrap_or(base);
+            let key = leaf.to_ascii_lowercase();
+            fetched
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, b)| b.clone())
+        };
+
+        let mut legal = GfxScreen::load("protolegalscreen", &legal_bytes, sibling, &self.library)
+            .map_err(|e| format!("{legal_member}: {e}"))?;
+        legal.set_atlas(self.atlas.clone());
+        // `protolegalscreen.Initialize04`: Win32 shifts `mcText._y -= 18`.
+        if !legal.set_path_offset("mcText", 0.0, -18.0) {
+            log::warn!("front-end boot: protolegalscreen has no mcText placement");
+        }
+        let mut start = GfxScreen::load("protostart", &start_bytes, sibling, &self.library)
+            .map_err(|e| format!("{start_member}: {e}"))?;
+        start.set_atlas(self.atlas.clone());
+        // `protostart.Initialize01` hides `mcAutosave`; `mcNextHint` only
+        // appears after `AutoSaveIntroCompleteCallback`/LoadProfile; the
+        // profile message is empty on the single-controller PC path.
+        start.hide_placement("mcAutosave");
+        start.hide_placement("mcNextHint");
+        start.hide_placement("mcProfileMsg");
+
+        let legal_text = bible(&self.page_strings, "LEGALTEXTRADICAL_WIN32")
+            .or_else(|| bible(&self.page_strings, "LEGALTEXTRADICAL"))
+            .unwrap_or("")
+            .to_string();
+        let warning_title = bible(&self.page_strings, "WARNING").unwrap_or("").to_string();
+        let warning_message = bible(&self.page_strings, "AutoSaveWarningWin32")
+            .unwrap_or("")
+            .to_string();
+        let next_text = bible(&self.page_strings, "NEXT").unwrap_or("").to_string();
+        // Win32 `OnIntro`: without a gamepad `mStartString` keeps its
+        // `Initialize01` default `$PRESS_BUTTON_TO_START` ("PRESS ENTER").
+        let start_text = bible(&self.page_strings, "PRESS_BUTTON_TO_START")
+            .unwrap_or("")
+            .to_string();
+        if legal_text.is_empty() {
+            log::warn!("front-end boot: legal text bible key missing");
+        }
+
+        // Labels the movies' AVM1 writes (`OnIntro`, `DisplayAutoSave`,
+        // `AutoSaveIntroCompleteCallback` hint).
+        let start_html = format!(
+            "<p align=\"center\">{}</p>",
+            escape_html(&start_text)
+        );
+        if !start.set_path_label("mcTextIntro.mcStart.txtLabel", start_html) {
+            log::warn!("front-end boot: protostart has no mcTextIntro.mcStart.txtLabel");
+        }
+        let title_html = format!(
+            "<p align=\"center\"><font face=\"TitleFont\" size=\"32\" color=\"#990000\">{}</font></p>",
+            escape_html(&warning_title)
+        );
+        if !start.set_path_label("mcAutosave.mcContent.txtTitle", title_html) {
+            log::warn!("front-end boot: protostart has no mcAutosave.mcContent.txtTitle");
+        }
+        let message_html = format!(
+            "<p align=\"center\"><font face=\"BodyFont\" size=\"20\" color=\"#ffa448\">{}</font></p>",
+            escape_html(&warning_message)
+        );
+        if !start.set_path_label("mcAutosave.mcContent.txtMessage", message_html) {
+            log::warn!("front-end boot: protostart has no mcAutosave.mcContent.txtMessage");
+        }
+        if !start.set_path_label("mcNextHint.txtLabel", hint_html(&next_text)) {
+            log::warn!("front-end boot: protostart has no mcNextHint.txtLabel");
+        }
+
+        log::info!(
+            "front-end boot ready: legal {} frames @ {:.0} fps ({} char notice), \
+             protostart {} frames @ {:.0} fps, stdframe import resolved ({} B legal / {} B start), {:?}",
+            legal.movie.frames.len(),
+            legal.movie.frame_rate,
+            legal_text.chars().count(),
+            start.movie.frames.len(),
+            start.movie.frame_rate,
+            legal_bytes.len(),
+            start_bytes.len(),
+            started.elapsed()
+        );
+        self.boot = Some(BootScreens {
+            legal,
+            start,
+            seq: BootSequence::new(legal_text.chars().count()),
+            legal_text,
+            warning_title,
+            warning_message,
+            next_text,
+            start_text,
+            legal_applied_chars: None,
+            start_visibility: None,
+        });
+        Ok(())
+    }
+
+    /// Current retail boot stage, or `None` when the boot screens were not
+    /// loaded.
+    pub fn boot_stage(&self) -> Option<BootStage> {
+        self.boot.as_ref().map(|b| b.seq.stage())
+    }
+
+    /// Advance the boot sequence by `dt` seconds.  Returns
+    /// `(old_stage, new_stage)` when the boot screens are loaded.
+    pub fn boot_update(&mut self, dt: f32) -> Option<(BootStage, BootStage)> {
+        let boot = self.boot.as_mut()?;
+        let old = boot.seq.stage();
+        boot.seq.update(dt);
+        let new = boot.seq.stage();
+        if old != new {
+            log::info!("front-end boot: {old:?} -> {new:?}");
+        }
+        Some((old, new))
+    }
+
+    /// Apply a confirm/skip input to the boot sequence.  Returns true when
+    /// the stage changed.
+    pub fn boot_confirm(&mut self) -> bool {
+        let Some(boot) = self.boot.as_mut() else {
+            return false;
+        };
+        let old = boot.seq.stage();
+        let changed = boot.seq.confirm();
+        let new = boot.seq.stage();
+        if changed && old != new {
+            log::info!("front-end boot: input {old:?} -> {new:?}");
+        }
+        changed
+    }
+
+    /// Tell the boot sequence its stage movie ended (or failed to open).
+    /// Returns `(old_stage, new_stage)`.
+    pub fn boot_movie_finished(&mut self) -> Option<(BootStage, BootStage)> {
+        let boot = self.boot.as_mut()?;
+        let old = boot.seq.stage();
+        if !boot.seq.movie_finished() {
+            return Some((old, old));
+        }
+        let new = boot.seq.stage();
+        log::info!("front-end boot: movie finished {old:?} -> {new:?}");
+        Some((old, new))
+    }
+
+    /// The Bink movie the current boot stage requests, if any.
+    pub fn boot_movie(&self) -> Option<BootMovieKind> {
+        self.boot.as_ref().and_then(|b| b.seq.wants_movie())
+    }
+
+    /// Ambient-worker mode for the current boot stage.
+    pub fn boot_ambient_mode(&self) -> AmbientMode {
+        match self.boot.as_ref() {
+            Some(b) if b.seq.ambient_playing() => AmbientMode::Start,
+            _ => AmbientMode::Idle,
+        }
+    }
+
+    /// Convert one frame of the current boot/startup screen.
+    ///
+    /// The legal screen's typewriter text is written into the shipped
+    /// `mLegalText` field (#25) as an escaped prefix of the Win32 notice;
+    /// the start screen drives the root timeline, the looping
+    /// `mcTextIntro` child, the forced `mcAutosave` frame and the
+    /// `mcNextHint` visibility from [`BootSequence`].
+    pub fn boot_frame(&mut self, w: f32, h: f32) -> Option<GfxFrame> {
+        let boot = self.boot.as_mut()?;
+        match boot.seq.stage() {
+            BootStage::Legal => {
+                let paint = boot.seq.legal_paint();
+                if boot.legal_applied_chars != Some(paint.typed_chars) {
+                    let prefix: String = boot
+                        .legal_text
+                        .chars()
+                        .take(paint.typed_chars)
+                        .collect();
+                    let html = format!("<p align=\"left\">{}</p>", escape_html(&prefix));
+                    boot.legal.set_text(25, html);
+                    boot.legal_applied_chars = Some(paint.typed_chars);
+                }
+                Some(boot.legal.frame(paint.root_frame, w, h))
+            }
+            BootStage::Logos | BootStage::Attract => None,
+            _ => {
+                let paint = boot.seq.start_paint()?;
+                let shown = boot.start_visibility.unwrap_or((false, false));
+                if shown.0 != paint.show_autosave {
+                    if paint.show_autosave {
+                        boot.start.show_placement("mcAutosave");
+                    } else {
+                        boot.start.hide_placement("mcAutosave");
+                    }
+                }
+                if shown.1 != paint.show_hint {
+                    if paint.show_hint {
+                        boot.start.show_placement("mcNextHint");
+                    } else {
+                        boot.start.hide_placement("mcNextHint");
+                    }
+                }
+                boot.start_visibility = Some((paint.show_autosave, paint.show_hint));
+                boot.start
+                    .set_path_sprite_frame("mcAutosave", paint.autosave_frame);
+                boot.start
+                    .set_path_sprite_frame("mcTextIntro", paint.intro_child_frame);
+                Some(boot.start.frame(paint.root_frame, w, h))
+            }
+        }
     }
 }
 
@@ -6862,5 +7236,146 @@ mod tests {
         let movie = prototype_gfx::Movie::parse(&bytes).expect("parse fixture");
         assert_eq!(movie.frame_rate, 60.0);
         assert_eq!(movie.frame_count, 3);
+    }
+
+    /// P1-33: the shipped `protolegalscreen.gfx` and `protostart.gfx`
+    /// decode out of the user's `art.rcf` with their `stdframe.gfx`
+    /// import, the Win32 text-bible strings and the AVM1-authored initial
+    /// state; the legal typewriter types one character per 60 fps frame
+    /// and the skip/natural transitions follow the decoded boot FSM.
+    #[test]
+    fn boot_screens_decode_from_the_retail_archive_and_advance() {
+        let Some(art) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(&[art]).expect("front-end loads from art.rcf");
+        fe.open_boot().expect("boot screens decode");
+        {
+            let boot = fe.boot.as_ref().expect("boot screens loaded");
+            assert_eq!(boot.legal_text.chars().count(), 253);
+            assert!(boot.legal_text.contains("Alienware"));
+            assert_eq!(boot.warning_title, "WARNING");
+            assert!(boot.warning_message.contains("SAVES/LOADS"));
+            assert_eq!(boot.next_text, "NEXT");
+            assert_eq!(boot.start_text, "PRESS ENTER");
+            assert_eq!(boot.seq.stage(), BootStage::Legal);
+            // 272-frame legal movie at 60 fps and 55-frame start at 64 fps.
+            assert!(boot.legal.movie.frames.len() >= 271);
+            assert!((boot.legal.movie.frame_rate - 60.0).abs() < 0.5);
+            assert_eq!(boot.start.movie.frames.len(), 55);
+            assert!((boot.start.movie.frame_rate - 64.0).abs() < 0.5);
+            // AVM1-authored initial visibility + label overrides.
+            assert!(boot.start.is_hidden("mcAutosave"));
+            assert!(boot.start.is_hidden("mcNextHint"));
+            assert!(boot.start.path_label("mcTextIntro.mcStart.txtLabel").is_some());
+            assert!(boot.start.path_label("mcAutosave.mcContent.txtTitle").is_some());
+            assert!(boot.start.path_label("mcAutosave.mcContent.txtMessage").is_some());
+            assert!(boot.start.path_label("mcNextHint.txtLabel").is_some());
+        }
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Idle);
+        // Legal frame 0 paints the shipped background shapes.
+        let f0 = fe.boot_frame(1280.0, 720.0).expect("legal frame 0");
+        assert!(!f0.verts.is_empty(), "legal frame 0 has geometry");
+
+        // Frame 73 + 10: the typewriter has typed 10 characters of the
+        // 253-character Win32 notice into `mLegalText` (#25).
+        fe.boot_update(83.0 / 60.0);
+        let f83 = fe.boot_frame(1280.0, 720.0).expect("legal frame 83");
+        assert!(!f83.verts.is_empty());
+        {
+            let boot = fe.boot.as_ref().unwrap();
+            let html = &boot.legal.movie.texts[&25].html;
+            assert!(html.contains("© 2009 Ac"), "{html}");
+            assert!(!html.contains("Alienware"), "only 10 chars typed: {html}");
+        }
+        // Typing completes at frame 73 + 253 = 326; frame 153 stops.
+        fe.boot_update((326.0 - 83.0) / 60.0);
+        let f326 = fe.boot_frame(1280.0, 720.0).expect("legal frame 326");
+        assert!(!f326.verts.is_empty());
+        {
+            let boot = fe.boot.as_ref().unwrap();
+            let html = &boot.legal.movie.texts[&25].html;
+            assert!(html.contains("All rights reserved"), "{html}");
+        }
+        // 118 frames of outro then GotoNextScreen -> Logos.
+        fe.boot_update(118.0 / 60.0);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Logos));
+        assert_eq!(fe.boot_movie(), Some(BootMovieKind::Logos));
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Idle);
+        assert!(fe.boot_frame(1280.0, 720.0).is_none(), "logos movie owns the frame");
+
+        // Natural logos end -> AS_AutoForward("START") -> protostart.
+        let ended = fe.boot_movie_finished().expect("boot loaded");
+        assert_eq!(ended, (BootStage::Logos, BootStage::StartIntro));
+        assert_eq!(fe.boot_stage(), Some(BootStage::StartIntro));
+        assert_eq!(fe.boot_movie(), None);
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Start);
+        let start = fe.boot_frame(1280.0, 720.0).expect("start frame 0");
+        assert!(!start.verts.is_empty());
+        // Confirm -> Darken + mcAutosave INTRO: visible, hint hidden.
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::AutosaveIntro));
+        let paint = fe.boot.as_ref().unwrap().seq.start_paint().unwrap();
+        assert!(paint.show_autosave && !paint.show_hint);
+        assert_eq!((paint.root_frame, paint.autosave_frame), (17, 1));
+        let _ = fe.boot_frame(1280.0, 720.0).expect("autosave intro frame");
+        assert!(!fe.boot.as_ref().unwrap().start.is_hidden("mcAutosave"));
+        assert!(fe.boot.as_ref().unwrap().start.is_hidden("mcNextHint"));
+        // mcAutosave INTRO finishes at child f17 -> warning waits with $NEXT.
+        fe.boot_update(0.3);
+        assert_eq!(fe.boot_stage(), Some(BootStage::AutosaveWait));
+        let paint = fe.boot.as_ref().unwrap().seq.start_paint().unwrap();
+        assert!(paint.show_autosave && paint.show_hint);
+        assert_eq!((paint.root_frame, paint.autosave_frame), (32, 17));
+        let _ = fe.boot_frame(1280.0, 720.0).expect("autosave wait frame");
+        assert!(!fe.boot.as_ref().unwrap().start.is_hidden("mcNextHint"));
+        // Confirm hides the hint and plays mcAutosave outro -> root Outro -> Done.
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::AutosaveOutro));
+        let _ = fe.boot_frame(1280.0, 720.0).expect("autosave outro frame");
+        assert!(fe.boot.as_ref().unwrap().start.is_hidden("mcNextHint"));
+        fe.boot_update(0.25);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Outro));
+        let _ = fe.boot_frame(1280.0, 720.0).expect("outro frame");
+        fe.boot_update(0.15);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Done));
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Idle);
+    }
+
+    /// P1-33: skip path — legal convenience skip, logos skip, start
+    /// confirm, autosave confirm and the attract timeout round-trip.
+    #[test]
+    fn boot_skip_and_attract_transitions() {
+        let Some(art) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(&[art]).expect("front-end loads from art.rcf");
+        fe.open_boot().expect("boot screens decode");
+        // Legal -> Logos skip (documented port convenience).
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::Logos));
+        // Logos skip -> StartIntro.
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::StartIntro));
+        // 30 s idle -> Attract; skip returns to StartIntro with reset clock.
+        fe.boot_update(30.1);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Attract));
+        assert_eq!(fe.boot_movie(), Some(BootMovieKind::Attract));
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Idle);
+        assert!(fe.boot_frame(1280.0, 720.0).is_none());
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::StartIntro));
+        assert_eq!(fe.boot_ambient_mode(), AmbientMode::Start);
+        // Natural attract movie end returns the same way.
+        fe.boot_update(30.1);
+        assert_eq!(fe.boot_stage(), Some(BootStage::Attract));
+        let ended = fe.boot_movie_finished().expect("boot loaded");
+        assert_eq!(ended, (BootStage::Attract, BootStage::StartIntro));
+        // Start confirm -> autosave; aux inputs are ignored mid-timeline.
+        assert!(fe.boot_confirm());
+        assert_eq!(fe.boot_stage(), Some(BootStage::AutosaveIntro));
+        assert!(!fe.boot_confirm(), "ignored while mcAutosave intro plays");
     }
 }

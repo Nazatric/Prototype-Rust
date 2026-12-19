@@ -41,6 +41,7 @@ pub mod audio_registry;
 #[cfg(all(target_os = "android", feature = "android-activity"))]
 pub mod audio_track;
 pub mod boot;
+pub mod boot_sequence;
 pub mod game_files;
 pub mod frontend;
 #[cfg(feature = "audio-cpal")]

@@ -331,6 +331,18 @@ impl GfxScreen {
         self.hidden.clear();
     }
 
+    /// Draw one previously hidden placement again, leaving every other
+    /// hide in place.  Returns true when the name WAS hidden (so a boot
+    /// driver can log a miss instead of pretending it showed something).
+    pub fn show_placement(&mut self, placement: &str) -> bool {
+        self.hidden.remove(placement)
+    }
+
+    /// Draw one previously hidden dotted-path placement again.
+    pub fn show_path(&mut self, path: &str) -> bool {
+        self.hidden_paths.remove(path).is_some()
+    }
+
     /// Discard every synthetic placement (see [`add_overlay_sprite`]).
     pub fn clear_overlay(&mut self) {
         self.overlay.clear();
