@@ -1,57 +1,58 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 123 — P1-33 retail boot sequence verified on device (p134)
-**Active task:** none started · **Next queued:** `P1-34` mission loading screen
+**Block:** 124 — P1-34 mission loading screen implemented (p135; device visual pending)
+**Active task:** P1-34 `needs_device_test` · **Next queued:** `P1-12b` save picker
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 ## Last 3 wins
-1. P1-33 implemented: `boot_sequence.rs` FSM `Legal -> Logos ->
-   StartIntro -> {Attract -> StartIntro} -> AutosaveIntro -> AutosaveWait
-   -> AutosaveOutro -> Outro -> Done -> Screen::Menu`, GFX screens loaded
-   from `art.rcf` (7/7 + 13/13 images, text bible keys, word-wrapped
-   legal), Bink logos/attract via `movies.rcf`, ambient mode Start/Loop.
-2. Device-verified on p134 (POCO X7 Pro, adb `localhost:36643`):
-   Legal rendered (`boot_legal.png`) -> Logos 427f -> StartIntro
-   (`boot_warning.png`) -> tap -> autosave WARNING modal -> tap -> Outro
-   -> main menu with `fe_ambientMovie_1` loop at frame 240, 89.1 fps.
-   Taps were manual; automated adb input injection stays blocked.
-3. Gates green: android **213 passed / 1 ignored**, gfx **53**, render
-   **173**, save **38**; SPECS `boot_sequence.md` §1–7; ROADMAP P1-33
-   `verified`; APK `apk107/prototype-rs-p134.apk`; commit `5a6560d`.
-## P1-33 notes / open items
-* SPECS `boot_sequence.md` §7 has full p134 device log evidence.
-* Boot UI cues currently map to `ui_fe_main_*` clips
-  `[UNVERIFIED_HYPOTHESIS]`; retail `snd_EnterFEStartScreen` /
-  `snd_ExitFEStartScreen` / `PROTO_PUSHBUTTON_PROMPT` -> P1-31.
-* Legal skip on input is a port convenience `[UNVERIFIED_HYPOTHESIS]`
-  (keeps touch users untrapped). `%0:BUTTON01/02` glyph substitution and
-  `player character` legacy skinned-shape warnings remain.
-* ADB device is `localhost:36643`; `adb shell input` fails with
-  `SecurityException: INJECT_EVENTS` (no root/Shizuku); `cargo fmt
-  --check` has pre-existing hunks.
-## Retail audit (SPECS/boot_and_menus.md §6.11, ROADMAP.json)
-* Queue order: P1-34 mission loading; P1-30 CREDITS logo/spacing; P1-31
-  menu cues; P1-12b picker + touch exit; P1-32 QUIT modal; P1-27 CHEAT CODE;
-  P1-14 HUD health bar; P1-17 joystick off minimap.
+1. P1-34: decoded + implemented shipped `protoloading.gfx`
+   (`art.rcf`) as `Screen::Loading`: red additive vignette (mcFrame
+   d6/d9/d12 + mcPulsingBg), looping mcLogo/spinner, 15 cps
+   StdTypeWriter hint + blinking ` |` cursor, 4 s rotation, 64 text-bible
+   hints (`_WIN32_KEYB` preferred, `%0:BUTTONxx` resolved), centered
+   `mcHint` via `mTypeGuide.textWidth`.
+2. NEW is unblocked during background world boot: `NEW -> DIFFICULTY ->
+   confirm_difficulty (fe_PrepareGame/fe_StartGame) -> Loading -> (worker
+   lands + 0.4 s fade / tap or Enter skip) -> Game`.  Offline preview
+   matches retail reference (hint left 169.6 px vs 170; glow samples).
+3. Gates green: android **216 passed / 1 ignored**, gfx **53**, render
+   **173**, save **38**; SPECS `loading_screen.md`; ROADMAP P1-34
+   `needs_device_test`; APK `apk107/prototype-rs-p135.apk` installed and
+   boots to Legal -> Logos at 117 fps on POCO X7 Pro (`2412DPC0AI`).
+## P1-34 device check (manual taps; adb input injection blocked)
+1. Install `apk107/prototype-rs-p135.apk`; finish legal/logos/PRESS
+   ENTER/autosave to MAIN MENU.
+2. Tap `NEW` twice immediately (world boot still running): DIFFICULTY must
+   open at once, no `'New' — the world is still loading` block.
+3. NORMAL -> shipped red-glow loading screen (logo lower right, spinner +
+   deep-red LOADING, amber hint typing left aligned with `|` cursor).
+4. World lands -> fade to real HUD; log `front-end loading ready:
+   protoloading ...`, `loading screen opened`, `ReadyToExitLoadingScreen`.
+## Open gaps / queue (ROADMAP priorities 2-8)
+1. P1-12b save picker `storage.gfx` + touch CANCEL/OK + dim QUIT.
+2. P1-31 main-menu music (`e02m02_ambient` wrong) + 38-44 s audio delay +
+   UI click gain/cues.
+3. P1-32 QUIT modal (`quit.jpg`); P1-27 CHEAT CODE; P1-30 CREDITS logo.
+4. P1-29b OPTIONS polish: clipped DEFAULT CONTROLLER `Keyboard +`,
+   RESOLUTION `gap`, gamma row 0 unreachable, re-decoding sub-pages.
+5. P1-33b boot Logos Bink silent (first audio is tap click).
+## Retail audit / blockers
+* No AVM1 (`P1-08`); `%0:BUTTON` keyboard labels `[UNVERIFIED_HYPOTHESIS]`;
+  HUD health bar (`P1-14`); touch-stick `error` labels; joystick overlaps
+  minimap (`P1-17`); HARD unlock; 217 save keys; legacy skinned warnings.
+* ADB `localhost:44797`; `adb shell input` fails `INJECT_EVENTS` (no
+  root/Shizuku); Ghidra provider unavailable on arm64 (`rea` via `node`);
+  `cargo fmt --check` pre-existing hunks; clippy pre-existing `prototype-pe`
+  error.
 ## Crate audit (19)
 | crates | status | note |
 |---|---|---|
-| android, render, rcf, engine, video, input, refl, common, math, pe, bin, demo | working | legal/logos/start/autosave boot + menu/HUD/dev/gamepad/options device-verified; no sky/fog/shadows |
+| android, render, rcf, engine, video, input, refl, common, math, pe, bin, demo | working | boot + menu/HUD/dev/gamepad/options/loading device-verified; no sky/fog/shadows |
 | gfx | partial | parse + fill/stroke + label bounds + word wrap; **no AVM1** |
 | p3d, stream | partial | geometry/anim/skin + cells proven; BC/ASTC + Manhattan pending |
-| audio, lua, save, boot | partial | banks/menu SFX edge; Lua parse only; profile+slot-A/B decoded (217 keys open); loose-vs-rcf unproven (`P1-07`) |
-## Active gaps / blockers
-* No AVM1 (`P1-08`); `%0:BUTTON01/02` glyphs; keyboard-mapping screen behind
-  EDIT; CREDITS (`P1-30`); menu cues (`P1-31`); picker (`P1-12b`), QUIT modal
-  (`P1-32`), CHEAT CODE (`P1-27`), mission loading (`P1-34`); HUD health
-  bar (`P1-14`); touch-stick `error` labels; joystick overlaps minimap
-  (`P1-17`); video settings apply; credits typewriter/`LOGO:`/hold-A; HARD
-  unlock; 217 save keys; legacy skinned-shape decode warnings.
-* Ghidra native decompiler x86-only -> use `re/tools/x86dis.py`; `cargo fmt --check` pre-existing
-  hunks; clippy (`P0-05`/`P0-06`); MCP `android_adb_shell` misses Termux PATH.
+| audio, lua, save, boot | partial | banks/menu SFX edge; Lua parse only; profile+slot-A/B decoded; loose-vs-rcf unproven (`P1-07`) |
 ## Next command
 ```sh
-# Read STATE.md -> ROADMAP.json Phase 1 -> SPECS/boot_and_menus.md §6.11/§7,
-# then decode P1-34 mission loading screen (loading.jpg/loading2.jpg,
-# save/load + mission-start transitions) into SPECS/ before editing.
+# Read STATE.md -> ROADMAP.json P1-12b -> SPECS/boot_and_menus.md §6.10/§6.11,
+# re_notes/storage.actions.txt + storage.gfx before editing; one atomic task.
 cargo test -q -p prototype-android --features winit-app --lib
 ```

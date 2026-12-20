@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-18",
-  "baseline_block": 107,
+  "updated": "2026-12-20",
+  "baseline_block": 124,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
     "arefaris": "/storage/emulated/0/Antigem/re/arefaris",
@@ -10,11 +10,11 @@
     "ue5": "/storage/emulated/0/Antigem/Always Use this/Prototype UE 5.9"
   },
   "baselines": {
-    "android_lib": "203 passed / 1 ignored (winit-app)",
-    "gfx_lib": "52 passed",
+    "android_lib": "216 passed / 1 ignored (winit-app)",
+    "gfx_lib": "53 passed",
     "render_lib": "173 passed (default); 192 passed with --features render-wgpu",
     "save_lib": "38 passed",
-    "apk": "apk107/prototype-rs-p133.apk (P1-28b, device check pending; p132 last device-verified)"
+    "apk": "apk107/prototype-rs-p135.apk (P1-34 built 2026-12-20; boots on POCO X7 Pro to Legal->Logos; loading screen visual pending manual on-device taps)"
   },
   "tasks": [
     {
@@ -906,7 +906,8 @@
         "re_notes/protopromocode.actions.txt"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Extras CHEAT CODE row is wired and logs the gap; entry/success/fail cards and code persistence are not decoded yet. Queue order after P1-28: P1-29 CONTROLS -> P1-30 CREDITS -> P1-31 music/SFX -> P1-12b picker + P1-32 QUIT -> P1-27 CHEAT CODE."
+      "notes": "Extras CHEAT CODE row is wired and logs the gap; entry/success/fail cards and code persistence are not decoded yet. Queue order after P1-28: P1-29 CONTROLS -> P1-30 CREDITS -> P1-31 music/SFX -> P1-12b picker + P1-32 QUIT -> P1-27 CHEAT CODE.",
+      "priority": 5
     },
     {
       "id": "P1-12b",
@@ -921,7 +922,8 @@
         "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Replace the static protosaveload.gfx page as the Continue destination with the interactive storage.gfx slot picker: title \"Select entry to load\", slot rows from prototype-save::slots (name/difficulty/date/counter), dim QUIT button, OK/CANCEL create-new-slot dialog, selection sound; protosaveload.gfx remains the load transition. UX catch from p133 device test 2026-12-18: tapping CONTINUE opens LOAD GAME and traps touch users with no way back because protosaveload.gfx hides mcHint1 and touch has no Escape key — P1-12b must restore working retail CANCEL/OK touch exits plus the storage.gfx picker and dim QUIT. Queued after P1-31; feeds P1-13."
+      "notes": "Replace the static protosaveload.gfx Continue page with the interactive storage.gfx slot picker: title \"Select entry to load\", slot rows from prototype-save::slots (name/difficulty/date/counter), thumbnails, dim QUIT button, OK/CANCEL create-new-slot dialog, selection sound; protosaveload.gfx remains the load transition. p134 device verdict: tapping CONTINUE (LOAD GAME) is a touch dead-end - empty center, QUIT hidden, no BACK/CANCEL/OK hints; needs working retail CANCEL/OK touch exits + storage.gfx picker + dim QUIT. Queued after P1-34; feeds P1-13.",
+      "priority": 2
     },
     {
       "id": "P1-28",
@@ -991,7 +993,8 @@
         "SPECS/boot_and_menus.md §6.9/§6.11"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Match retail credits roll: [PROTOTYPE]™ logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes."
+      "notes": "Match retail credits roll: [PROTOTYPE]™ logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes.",
+      "priority": 6
     },
     {
       "id": "P1-31",
@@ -1005,7 +1008,8 @@
         "audio/global.p3d patch objects"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && (device) grep \"ui audio:\" prototype-rs.log",
-      "notes": "Current fe_music maps to e02m02_ambient (free-roam ambient), not the retail main-menu music; ui_fe_main_*/ui_fe_ht_* clip bindings are DESIGN fallbacks because audio\\global.p3d patch bodies are not decoded. Decode actual menu music clip and SM_MENU/fe_move/fe_select patch clip lists, update MenuSoundFamily mapping, verify on device."
+      "notes": "Current fe_music maps to e02m02_ambient (free-roam ambient), not the retail main-menu music; ui_fe_main_*/ui_fe_ht_* clip bindings are DESIGN fallbacks because audio\\global.p3d patch bodies are not decoded. Decode actual menu music clip and SM_MENU/fe_move/fe_select patch clip lists, update MenuSoundFamily mapping, verify on device. p134 device verdict: menu plays wrong music (e02m02_ambient) with a 38-44 s silent delay until background world boot finishes before audio starts; UI click gain/cues need retail parity.",
+      "priority": 3
     },
     {
       "id": "P1-32",
@@ -1018,7 +1022,8 @@
         "SPECS/boot_and_menus.md §6.10/§6.11"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Retail quit.jpg modal (confirm/cancel over dimmed menu) before clean activity exit; main menu QUIT currently logs gap. Blocks P1-13 clean exit."
+      "notes": "Retail quit.jpg modal (confirm/cancel over dimmed menu) before clean activity exit; main menu QUIT currently logs gap. Blocks P1-13 clean exit. p134 device verdict: QUIT hidden/dead-end on shipped menu; add retail quit.jpg modal before clean activity exit.",
+      "priority": 4
     },
     {
       "id": "P1-33",
@@ -1042,13 +1047,50 @@
       "id": "P1-34",
       "phase": 1,
       "title": "Mission loading screen parity",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
-        "Prototype Real Game Images/loading.jpg, loading2.jpg, game load when opened.png",
-        "prototype-android save/load screen path"
+        "Prototype Real Game Images/loading into game.webp (retail mission loading reference: dark/red vignette, amber hint text left, bottom-center spinner + deep-red LOADING, bottom-right [PROTOTYPE] logo)",
+        "SPECS/loading_screen.md (decoded protoloading.gfx placements, ColorTransform red glow, AVM1 ShowNext/OnUpdate/OnInput/ReadyToExitLoadingScreen, StdTypeWriter, 64 hints + BUTTON map)",
+        "art.rcf art\\hud\\protoloading.gfx + stdframe.gfx/protocontrols.gfx/gfxfontlib.gfx; art\\hud\\fe_textbible.p3d.rz",
+        "re/tools/gfx_actions.py decode of protoloading.gfx/protocontrols.gfx",
+        "prototypeenginef.dll gValueFormats 0x111d2d50, fallback WIN32_* names table 0x111d2f30 (strings 0x10e76474), FUN_10883a90",
+        "prototype-android src/app.rs + src/frontend.rs Screen::Loading, enter_loading, poll_loading_exit",
+        "apk107/prototype-rs-p135.apk"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Implement retail mission load screen and transition into the world (loading art/progress, matching save-load and mission-start flows)."
+      "notes": "p134 device issue: missing mission loading screen; tapping NEW during background world boot logged 'New - the world is still loading; stay on the menu' and blocked instead of NEW -> DIFFICULTY -> shipped loading screen while world boot finishes. IMPLEMENTED Block 124 (SPECS/loading_screen.md): Screen::Loading renders shipped protoloading.gfx (red additive vignette, logo/spinner loops, 15 cps hint typewriter + blinking cursor, 4 s hint rotation), NEW unblocked -> Difficulty -> confirm_difficulty -> Loading -> (world boot lands + 0.4 s fade / tap skip) -> Game; 3 new tests (android 216 passed/1 ignored, gfx 53, render 173, save 38); APK p135. Device checklist SPECS/loading_screen.md §10: tap NEW twice immediately on menu -> DIFFICULTY -> NORMAL -> loading screen red glow/hint typing -> world.",
+      "priority": 1,
+      "verified_at": "2026-12-20",
+      "status_note": "implemented + unit/render tests green; offline preview matches retail reference layout (hint left 169.6 px vs 170); p135 installed + launched on POCO X7 Pro (2412DPC0AI) to Legal -> Logos at 117 fps; loading screen visual/flow needs manual on-device taps (automated adb input injection blocked: INJECT_EVENTS)."
+    },
+    {
+      "id": "P1-29b",
+      "phase": 1,
+      "title": "OPTIONS page polish (p134 verdict): clipped DEFAULT CONTROLLER, RESOLUTION gap, gamma row touch scroll, cache sub-pages",
+      "status": "todo",
+      "priority": 7,
+      "evidence_refs": [
+        "Prototype Real Game Images/options*.jpg / video option menu.jpg / audio menu.jpg",
+        "art.rcf protooptions.gfx, protovideooption.gfx, protoaudiooption.gfx, protocontrolleroption.gfx",
+        "SPECS/boot_and_menus.md §6.11",
+        "apk107/prototype-rs-p134.apk device log"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "p134 device verdict: CONTROLS DEFAULT CONTROLLER clips 'Keyboard + Mouse' to 'Keyboard +'; VIDEO -> RESOLUTION logs unimplemented gap; VIDEO row 0 (GAMMA LEVEL) unreachable by touch scroll; re-opening protooptions/subpages re-decodes 6-7 .gfx siblings on every tap instead of caching. Queued after P1-34."
+    },
+    {
+      "id": "P1-33b",
+      "phase": 1,
+      "title": "Boot Bink audio parity (Logos movie silent)",
+      "status": "todo",
+      "priority": 8,
+      "evidence_refs": [
+        "movies.rcf activisionRadicalLogos (0x58b1e21c)",
+        "SPECS/boot_sequence.md §7 p134 device log",
+        "SPECS/audio.md"
+      ],
+      "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+      "notes": "p134 device verdict: boot Logos Bink plays silent (first audio is the tap click on PRESS ENTER). Decode/wire the logos Bink audio track to the Bink audio path with retail timing; related to P1-31 audio cues."
     }
   ]
 }

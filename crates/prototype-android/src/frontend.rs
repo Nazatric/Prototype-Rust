@@ -135,6 +135,307 @@ const PAGE_TEXT_KEYS: [&str; 65] = [
     "PRESS_BUTTON_TO_START_XENON",
 ];
 
+// ---------------------------------------------------------------------------
+// P1-34: the shipped loading screen (`protoloading.gfx`)
+// ---------------------------------------------------------------------------
+
+/// `art\hud\protoloading.gfx` — the retail mission loading screen
+/// (`art.rcf`).  Decoded on demand when `fe_PrepareGame` / `fe_StartGame`
+/// runs while the world boot worker is still scanning.
+const LOADING_MEMBER: &str = r"art\hud\protoloading.gfx";
+
+/// Root timeline frame the loading movie stops on (`Initialize03`, which
+/// calls `ShowNext()`); the six-frame root movie is `frames 0..5`.
+pub const LOADING_ROOT_FRAME: usize = 5;
+/// Movie frame rate (`1280x720 @ 30 fps`).
+pub const LOADING_FPS: f32 = 30.0;
+/// `StdTypeWriter.Start(..., updateInterval=2, curserUpdateInterval=20,
+/// index=0.0, WaitForNextShow)`: one character every 2 frames (15 cps).
+pub const LOADING_TYPE_FRAMES: u64 = 2;
+/// Cursor blink interval in movie frames.
+pub const LOADING_CURSOR_FRAMES: u64 = 20;
+/// `DELAY_BETWEEN_HINTS = 4`: seconds after a hint finishes typing before
+/// `OnUpdate` calls `ShowNext()`.
+pub const LOADING_HINT_DELAY: f32 = 4.0;
+/// `TOTAL_HINT_COUNT = 64` (`$loading_hint_001..064`).
+pub const LOADING_HINT_COUNT: usize = 64;
+/// Left edge of the `mcHint.txt` text field relative to `mcHint`'s own
+/// origin (`gfx_sprite_tree protoloading 31`: −498..+502 px box).
+pub const LOADING_HINT_FIELD_LEFT: f32 = -498.0;
+/// Seconds `Loading` stays up after the world boot lands, covering the
+/// retail `fe_loadingFadeToBlack` + `fe_customFadeFromBlack` swap.
+pub const LOADING_EXIT_FADE: f32 = 0.4;
+/// Minimum time the loading screen stays visible before leaving, even
+/// when the world is already booted (`fe_PrepareGame` still pushes it).
+pub const LOADING_MIN_SECONDS: f32 = 0.5;
+
+/// State of `protoloading.gfx`, mirroring its AVM1:
+/// `Initialize01..03`, `ShowNext`, `WaitForNextShow`, `OnUpdate`,
+/// `OnInput('A')`/`ReadyToExitLoadingScreen`.
+///
+/// [EVIDENCE: `art.rcf` `art\hud\protoloading.gfx`; frame actions decoded
+/// with `re/tools/gfx_actions.py` — `ShowNext` (function 3788),
+/// `WaitForNextShow` (3748), `OnUpdate` (2530), `Initialize03` (2494),
+/// `OnInput` (3143), `ReadyToExitLoadingScreen` (2950); `protocontrols.gfx`
+/// `StdTypeWriter` (`Start`/`Update`)]
+pub struct LoadingScreen {
+    /// The shipped movie with its UI atlas.
+    pub screen: GfxScreen,
+    /// 64 hints, resolved from the text bible (`_WIN32_KEYB` preferred)
+    /// with `%0:BUTTONxx` replaced by `[KEYNAME]`.
+    pub hints: Vec<String>,
+    /// `mCurrTime` — the movie clock in seconds.
+    pub curr_time: f32,
+    /// `mCurrTime` when `ShowNext()` started the current typewriter.
+    pub hint_started: f32,
+    /// Index into [`hints`](Self::hints) of the active hint.
+    pub hint_index: Option<usize>,
+    /// `mPrevHintIndex` — `ShowNext` never repeats the previous hint.
+    pub prev_hint_index: Option<usize>,
+    /// `mTimeSinceHintFinished` — set by `WaitForNextShow` when typing ends.
+    pub finished_at: Option<f32>,
+    /// `mWaitingToShowNextHint`.
+    pub waiting_to_show_next: bool,
+    /// `mExitingScreen` — set by `OnInput('A')` / `ReadyToExitLoadingScreen`.
+    pub exiting: bool,
+    /// `mReadyToExitScreen`.
+    pub ready_to_exit: bool,
+    /// `randomNumber(TOTAL_HINT_COUNT)` stand-in (xorshift32).
+    rng: u32,
+    applied_hint: Option<usize>,
+    applied_typed: Option<usize>,
+    applied_cursor: Option<bool>,
+    /// Measured `textWidth` of the active hint in stage pixels.
+    pub hint_width: f32,
+    /// `mcHint._x` offset applied for the active hint.
+    pub hint_offset_x: f32,
+}
+
+impl LoadingScreen {
+    /// `ShowNext()`: pick a hint not equal to the previous one, measure it
+    /// with the hidden `mTypeGuide` field (`textWidth`), set
+    /// `mcHint._x = 640 - width/2 - mcHint._width/2` and start the
+    /// typewriter.
+    fn show_next(&mut self) {
+        let n = self.hints.len();
+        if n == 0 || self.exiting {
+            return;
+        }
+        let mut idx = 0usize;
+        for _ in 0..8 {
+            let mut r = self.rng;
+            r ^= r << 13;
+            r ^= r >> 17;
+            r ^= r << 5;
+            self.rng = r;
+            idx = (r as usize) % n;
+            if Some(idx) != self.prev_hint_index {
+                break;
+            }
+        }
+        self.hint_index = Some(idx);
+        self.prev_hint_index = Some(idx);
+        self.hint_started = self.curr_time;
+        self.finished_at = None;
+        self.waiting_to_show_next = false;
+        self.applied_hint = None;
+        self.applied_typed = None;
+        self.applied_cursor = None;
+        let full_html = loading_hint_html(&self.hints[idx], usize::MAX, false);
+        self.hint_width = measure_text_field_width(&self.screen.movie, 30, &full_html);
+        // Retail `_x = 640 - textWidth/2 - mcHint._width/2`; the 1000 px
+        // field box sits at −498 relative to `mcHint`, so the left-aligned
+        // text starts at `640 - textWidth/2`.
+        let dx = -LOADING_HINT_FIELD_LEFT - self.hint_width * 0.5;
+        self.hint_offset_x = dx;
+        if !self.screen.set_path_offset("mcHint", dx, 0.0) {
+            log::warn!("loading screen: mcHint path missing for _x placement");
+        }
+        if !self.screen.show_placement("mcHint") {
+            log::warn!("loading screen: mcHint placement missing for ShowNext");
+        }
+    }
+
+    fn apply_typed(&mut self) {
+        let Some(idx) = self.hint_index else {
+            return;
+        };
+        let total = self.hints[idx].chars().count();
+        let frames = (self.curr_time * LOADING_FPS).floor().max(0.0) as u64;
+        let start = (self.hint_started * LOADING_FPS).floor().max(0.0) as u64;
+        let elapsed_frames = frames.saturating_sub(start);
+        let typed = ((elapsed_frames / LOADING_TYPE_FRAMES) as usize).min(total);
+        let cursor_on = (elapsed_frames / LOADING_CURSOR_FRAMES) % 2 == 0;
+        if typed >= total && self.finished_at.is_none() {
+            // `StdTypeWriter.Update` calls `mCallback()` = `WaitForNextShow`.
+            self.finished_at = Some(self.curr_time);
+            self.waiting_to_show_next = true;
+        }
+        if self.applied_hint != Some(idx)
+            || self.applied_typed != Some(typed)
+            || self.applied_cursor != Some(cursor_on)
+        {
+            let html = loading_hint_html(&self.hints[idx], typed, cursor_on);
+            if !self.screen.set_path_label("mcHint.txt", html.clone()) {
+                self.screen.set_text(30, html);
+            }
+            self.applied_hint = Some(idx);
+            self.applied_typed = Some(typed);
+            self.applied_cursor = Some(cursor_on);
+        }
+    }
+}
+
+/// Seed for the `randomNumber(TOTAL_HINT_COUNT)` stand-in.
+fn loading_rng_seed() -> u32 {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.subsec_nanos())
+        .unwrap_or(1);
+    (nanos ^ 0x9e37_79b9).max(1)
+}
+
+/// `StdTypeWriter.Update` HTML: the revealed prefix (left-aligned, hard
+/// newlines as `<br>`) plus the blinking ` |` cursor.
+fn loading_hint_html(hint: &str, typed: usize, cursor_on: bool) -> String {
+    let prefix: String = if typed == usize::MAX {
+        hint.to_string()
+    } else {
+        hint.chars().take(typed).collect()
+    };
+    let mut body = escape_html(&prefix).replace('\n', "<br>");
+    if cursor_on {
+        body.push_str(" |");
+    }
+    format!("<p align=\"left\">{body}</p>")
+}
+
+/// Width in stage pixels of the widest laid-out line of a text field when
+/// its HTML is replaced (the AVM1 reads `mTypeGuide.textWidth`).
+fn measure_text_field_width(
+    movie: &prototype_gfx::Movie,
+    field_id: u16,
+    html: &str,
+) -> f32 {
+    let Some(field) = movie.texts.get(&field_id) else {
+        return 0.0;
+    };
+    let mut probe = field.clone();
+    probe.html = html.to_string();
+    let glyphs = prototype_gfx::text::layout(&probe, movie);
+    let mut lines: std::collections::BTreeMap<i32, (i32, i32)> =
+        std::collections::BTreeMap::new();
+    for g in &glyphs {
+        let mut lo = i32::MAX;
+        let mut hi = i32::MIN;
+        for c in &g.contours {
+            if c.start.x < lo {
+                lo = c.start.x;
+            }
+            if c.start.x > hi {
+                hi = c.start.x;
+            }
+            for s in &c.segments {
+                let (control, to) = match s {
+                    prototype_gfx::Segment::Line { to } => (*to, *to),
+                    prototype_gfx::Segment::Quad { control, to } => (*control, *to),
+                };
+                lo = lo.min(control.x).min(to.x);
+                hi = hi.max(control.x).max(to.x);
+            }
+        }
+        if lo > hi {
+            continue;
+        }
+        // Quantise the baseline so slightly different font metrics on one
+        // visual line still group together.
+        let key = g.dy / 200;
+        let e = lines.entry(key).or_insert((lo, hi));
+        e.0 = e.0.min(lo);
+        e.1 = e.1.max(hi);
+    }
+    let mut widest = 0.0f32;
+    for (_, (lo, hi)) in lines {
+        widest = widest.max((hi - lo) as f32 / 20.0);
+    }
+    // Include the last glyph's own advance when only contours were seen:
+    // twips → stage px (20 twips per pixel).
+    widest
+}
+
+/// `gValueFormats` `BUTTONxx` fallback names (`0x111d2f30`, localized via
+/// the `WIN32_*` text-bible keys).  Indices 11/12/13 follow the shipped
+/// loading/tutorial hint wording (11 = abilities/POWERS menu, 12 = TARGET,
+/// 13 = SPRINT); see `SPECS/loading_screen.md`.
+///
+/// [UNVERIFIED_HYPOTHESIS] exact per-keyboard key labels returned by
+/// `FUN_10883a90` on the Win32 path; the raw fallback table maps
+/// 11→WIN32_BR1 SPRINT, 12→WIN32_BL2 POWERS, 13→UNASSIGNED, which
+/// contradicts the hint sentences.
+fn loading_button_label(
+    index: u32,
+    bible: &prototype_p3d::textbible::TextBible,
+) -> Option<String> {
+    let key = match index {
+        0 => "WIN32_DPR",
+        1 => "WIN32_BJU",
+        2 => "WIN32_BGR",
+        3 => "WIN32_BAT",
+        4 => "WIN32_BSP",
+        5 => "WIN32_DPA",
+        6 => "WIN32_ALE",
+        7 => "WIN32_ARI",
+        8 => "WIN32_BSE",
+        9 => "WIN32_BST",
+        10 => "WIN32_BL1",
+        11 => "WIN32_BL2",
+        12 => "WIN32_BL1",
+        13 => "WIN32_BR1",
+        14 => "WIN32_DPU",
+        15 => "WIN32_DPD",
+        16 => "WIN32_DPL",
+        17 => "WIN32_BR3",
+        _ => return None,
+    };
+    bible.get(key).map(str::to_string)
+}
+
+/// Replace `%0:BUTTONxx` with `[KEYNAME]` (`FUN_10883a90` /
+/// `FUN_10883820` bracketed uppercase format for English).
+fn resolve_loading_hint(
+    raw: &str,
+    bible: &prototype_p3d::textbible::TextBible,
+) -> String {
+    const TOKEN: &str = "%0:BUTTON";
+    let mut out = String::with_capacity(raw.len() + 16);
+    let mut rest = raw;
+    while let Some(pos) = rest.find(TOKEN) {
+        out.push_str(&rest[..pos]);
+        let tail = &rest[pos + TOKEN.len()..];
+        let digits: String = tail.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if digits.len() >= 2 {
+            let idx: u32 = digits.parse().unwrap_or(u32::MAX);
+            match loading_button_label(idx, bible) {
+                Some(label) => {
+                    out.push('[');
+                    out.push_str(&label);
+                    out.push(']');
+                }
+                None => {
+                    out.push_str(TOKEN);
+                    out.push_str(&digits);
+                }
+            }
+            rest = &tail[digits.len()..];
+        } else {
+            out.push_str(TOKEN);
+            rest = tail;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 /// Rows `protooptions.gfx` labels in `Initialize01`; `mcOptionBtn3` is set
 /// invisible in the same function, so the page shows these three.
 const OPTION_ROWS: [(&str, &str); 3] = [
@@ -1104,6 +1405,10 @@ pub enum Screen {
     Dev,
     /// A shipped sub-page (`protooptions.gfx`, …) loaded on demand.
     Page(PageId),
+    /// P1-34: `protoloading.gfx` — the shipped mission loading screen
+    /// shown while `fe_PrepareGame`/`fe_StartGame` waits for the world
+    /// boot worker to land.
+    Loading,
     /// `protohud.gfx` over the world.
     Game,
 }
@@ -1366,7 +1671,10 @@ impl Screen {
     /// True for the GFx title/dev/page screens, false for the game.  The
     /// ambient Bink movie and the freeze-the-world rule apply to all of them.
     pub fn is_front_end(self) -> bool {
-        matches!(self, Screen::Boot | Screen::Menu | Screen::Dev | Screen::Page(_))
+        matches!(
+            self,
+            Screen::Boot | Screen::Menu | Screen::Dev | Screen::Page(_) | Screen::Loading
+        )
     }
 }
 
@@ -1543,6 +1851,13 @@ pub struct FrontEnd {
     /// P1-33: the shipped boot/startup screens, loaded on demand by
     /// [`FrontEnd::open_boot`] before the main menu is shown.
     pub boot: Option<BootScreens>,
+    /// P1-34: `$LOADING` (`protoloading.gfx` `mcLoadIcon.txt`).
+    loading_text: String,
+    /// P1-34: the 64 resolved `loading_hint_001..064` strings.
+    loading_hints: Vec<String>,
+    /// P1-34: the shipped loading screen, loaded on demand by
+    /// [`FrontEnd::open_loading`].
+    pub loading: Option<LoadingScreen>,
 }
 
 /// HUD visibility presets.  Retail drives these from game state through
@@ -2544,6 +2859,8 @@ impl FrontEnd {
         // default.  Without it the rows keep the `Default` placeholder.
         let mut rows: Vec<(&'static str, String)> = Vec::new();
         let mut page_strings: Vec<(&'static str, String)> = Vec::new();
+        let mut loading_text = String::new();
+        let mut loading_hints: Vec<String> = Vec::new();
         match get(TEXT_BIBLE_MEMBER) {
             Some(bytes) => match prototype_p3d::textbible::TextBibleSet::parse(&bytes) {
                 Ok(set) => match set.default_language() {
@@ -2561,6 +2878,31 @@ impl FrontEnd {
                                 Some(text) => page_strings.push((key, text.to_string())),
                                 None => log::warn!("front-end: page bible key {key} missing"),
                             }
+                        }
+                        // P1-34: the shipped loading screen's `$LOADING`
+                        // label and its 64 `$loading_hint_001..064` hints.
+                        // `protoloading.gfx` `ShowNext` builds
+                        // `$loading_hint_00N` (N<10) / `$loading_hint_0NN`;
+                        // the Win32 keyboard variants (`_WIN32_KEYB`) are
+                        // preferred, as `FUN_10873bd0` does.
+                        loading_text = bible
+                            .get("LOADING")
+                            .map(str::to_string)
+                            .unwrap_or_else(|| {
+                                log::warn!("front-end: bible key LOADING missing");
+                                String::new()
+                            });
+                        for n in 1..=LOADING_HINT_COUNT {
+                            let key = format!("loading_hint_{n:03}");
+                            let kb_key = format!("{key}_WIN32_KEYB");
+                            let raw = bible
+                                .get(&kb_key)
+                                .or_else(|| bible.get(&key))
+                                .unwrap_or("");
+                            if raw.is_empty() {
+                                log::warn!("front-end: bible key {key} missing");
+                            }
+                            loading_hints.push(resolve_loading_hint(raw, bible));
                         }
                         // The header is `mcOverlay.mcScreenName.txtBox`,
                         // assigned by ActionScript in the retail build.
@@ -2769,6 +3111,9 @@ impl FrontEnd {
             credits: None,
             page_revision: 0,
             boot: None,
+            loading_text,
+            loading_hints,
+            loading: None,
         };
         if let Some(sidecar) = overrides_file(&path) {
             let n = front_end.profile.load_overrides(&sidecar);
@@ -4123,6 +4468,312 @@ impl FrontEnd {
     }
 
     // --- P1-33 retail boot/startup sequence -----------------------------
+
+    /// P1-34: decode `art\hud\protoloading.gfx` (and its `ImportAssets2`
+    /// siblings: `stdframe.gfx`, `protocontrols.gfx`, …) on demand.
+    ///
+    /// Applies the movie's `Initialize01` initial state: `mcHint` and
+    /// `mcButtonHints` hidden; `$LOADING` written into `mcLoadIcon.txt`
+    /// (field #25); the 64 resolved hints ready for `ShowNext`.
+    pub fn open_loading(&mut self) -> Result<(), String> {
+        if let Some(lp) = self.loading.as_mut() {
+            lp.curr_time = 0.0;
+            lp.hint_started = 0.0;
+            lp.hint_index = None;
+            lp.prev_hint_index = None;
+            lp.finished_at = None;
+            lp.waiting_to_show_next = false;
+            lp.exiting = false;
+            lp.ready_to_exit = false;
+            lp.applied_hint = None;
+            lp.applied_typed = None;
+            lp.applied_cursor = None;
+            lp.hint_width = 0.0;
+            lp.hint_offset_x = 0.0;
+            lp.rng = loading_rng_seed();
+            if !lp.screen.hide_placement("mcHint") {
+                log::warn!("loading screen: mcHint placement missing");
+            }
+            return Ok(());
+        }
+        let started = std::time::Instant::now();
+        let mut file = std::fs::File::open(&self.art_archive)
+            .map_err(|e| format!("art.rcf open failed ({}): {e}", self.art_archive.display()))?;
+        let (_header, entries) = prototype_rcf::parse_directory(&mut file).map_err(|e| {
+            format!(
+                "{}: directory parse failed: {e}",
+                self.art_archive.display()
+            )
+        })?;
+        let read = |file: &mut std::fs::File, member: &str| -> Option<Vec<u8>> {
+            let want = prototype_rcf::hash_name(member);
+            let entry = entries.iter().find(|e| e.name_hash == want)?;
+            prototype_rcf::read_member_payload(file, entry).ok()
+        };
+        let bytes = read(&mut file, LOADING_MEMBER).ok_or_else(|| {
+            format!(
+                "{LOADING_MEMBER}: not present in {}",
+                self.art_archive.display()
+            )
+        })?;
+        let movie = prototype_gfx::Movie::parse(&bytes)
+            .map_err(|e| format!("{LOADING_MEMBER}: parse failed: {e:?}"))?;
+        let mut fetched: Vec<(String, Vec<u8>)> = Vec::new();
+        let mut queue: Vec<String> = movie.imports.iter().map(|(u, _, _)| u.clone()).collect();
+        while let Some(url) = queue.pop() {
+            let base = url.trim_end_matches(".swf").trim_end_matches(".SWF");
+            let leaf = base
+                .rsplit(|c| c == '\\' || c == '/')
+                .next()
+                .unwrap_or(base);
+            let key = leaf.to_ascii_lowercase();
+            if key.is_empty() || fetched.iter().any(|(k, _)| *k == key) {
+                continue;
+            }
+            let candidates = [
+                format!(r"art\hud\{leaf}.gfx"),
+                format!(r"art\{leaf}.gfx"),
+                format!(r"{leaf}.gfx"),
+            ];
+            let mut got = None;
+            for member in &candidates {
+                if let Some(bytes) = read(&mut file, member) {
+                    got = Some((member.clone(), bytes));
+                    break;
+                }
+            }
+            let Some((member, bytes)) = got else {
+                log::warn!("front-end loading: import {url} not found in art.rcf");
+                continue;
+            };
+            match prototype_gfx::Movie::parse(&bytes) {
+                Ok(m) => queue.extend(m.imports.iter().map(|(u, _, _)| u.clone())),
+                Err(e) => log::warn!("front-end loading: sibling {member} parse failed: {e:?}"),
+            }
+            log::info!(
+                "front-end loading: sibling {member} ({} B) for import {url}",
+                bytes.len()
+            );
+            fetched.push((key, bytes));
+        }
+        let mut screen = GfxScreen::load(
+            "protoloading",
+            &bytes,
+            |base| {
+                let base = base.trim_end_matches(".swf").trim_end_matches(".SWF");
+                let leaf = base
+                    .rsplit(|c| c == '\\' || c == '/')
+                    .next()
+                    .unwrap_or(base);
+                let key = leaf.to_ascii_lowercase();
+                fetched
+                    .iter()
+                    .find(|(k, _)| *k == key)
+                    .map(|(_, b)| b.clone())
+            },
+            &self.library,
+        )
+        .map_err(|e| format!("{LOADING_MEMBER}: {e}"))?;
+        screen.set_atlas(self.atlas.clone());
+
+        // `Initialize01` / `ShowButtonHint(false)`: both hint containers
+        // start hidden; `ShowNext` shows `mcHint`.
+        if !screen.hide_placement("mcButtonHints") {
+            log::warn!("loading screen: mcButtonHints placement missing");
+        }
+        if !screen.hide_placement("mcHint") {
+            log::warn!("loading screen: mcHint placement missing");
+        }
+        // `mcLoadIcon.txt` (text field #25) carries the shipped `$LOADING`
+        // placeholder; exactly like the legal/start screens, the bible
+        // string replaces it (centred, deep red `#990000`).
+        if self.loading_text.is_empty() {
+            log::warn!("loading screen: $LOADING text missing from the text bible");
+        }
+        let loading_html = format!(
+            "<p align=\"center\">{}</p>",
+            escape_html(&self.loading_text)
+        );
+        if !screen.set_text(25, loading_html) {
+            log::warn!("loading screen: mcLoadIcon.txt (#25) missing");
+        }
+
+        log::info!(
+            "front-end loading ready: protoloading {} frames @ {:.0} fps (stop {:?}), {} hints, \
+             {} siblings, {:?}",
+            screen.movie.frames.len(),
+            screen.movie.frame_rate,
+            screen.movie.stop_frame,
+            self.loading_hints.len(),
+            fetched.len(),
+            started.elapsed()
+        );
+        self.loading = Some(LoadingScreen {
+            screen,
+            hints: self.loading_hints.clone(),
+            curr_time: 0.0,
+            hint_started: 0.0,
+            hint_index: None,
+            prev_hint_index: None,
+            finished_at: None,
+            waiting_to_show_next: false,
+            exiting: false,
+            ready_to_exit: false,
+            rng: loading_rng_seed(),
+            applied_hint: None,
+            applied_typed: None,
+            applied_cursor: None,
+            hint_width: 0.0,
+            hint_offset_x: 0.0,
+        });
+        Ok(())
+    }
+
+    /// Advance the loading screen's AVM1 clock (`OnUpdate` + `ShowNext` +
+    /// `StdTypeWriter`) to `elapsed` seconds and drive the nested sprite
+    /// timelines.  Returns a cache key covering everything that affects
+    /// the tessellated frame.
+    pub fn loading_advance(&mut self, elapsed: f32) -> u64 {
+        let Some(lp) = self.loading.as_mut() else {
+            return 0;
+        };
+        lp.curr_time = elapsed.max(0.0);
+        if lp.hint_index.is_none() {
+            lp.show_next();
+        }
+        // `OnUpdate`: `if (mWaitingToShowNextHint && currTime -
+        // mTimeSinceHintFinished > DELAY_BETWEEN_HINTS) { ShowNext();
+        // mWaitingToShowNextHint = false; }`
+        if lp.waiting_to_show_next
+            && lp
+                .finished_at
+                .is_some_and(|t| lp.curr_time - t > LOADING_HINT_DELAY)
+        {
+            lp.waiting_to_show_next = false;
+            lp.show_next();
+        }
+        lp.apply_typed();
+
+        // Nested timelines the root `stop()` on frame 5 freezes:
+        // `mcLogo` loops INTRO (frames 0..749, OUTRO at 750, stop at 765),
+        // `mcFrame.mcPulsingBg` loops 411 frames, the `mcLoadIcon` spinner
+        // loops 60 frames and its 300-frame child loop.
+        let frame = (lp.curr_time * LOADING_FPS).floor().max(0.0) as u64;
+        // `mcFrame` (59 frames, stop 58): the root `stop()` on frame 5
+        // freezes the root timeline but not this child clip; it plays out
+        // to frame 58 (~1.93 s), where `d6`/`d9`/`d12` additive red
+        // overlays (`stdframe__I9/IE`) fade in.  [EVIDENCE: mcFrame
+        // placement colour transforms frames 0..58: d6 alpha 0→26, d9
+        // 0→13 with `mul=[0,0,0,*] add=[255,0,0,0]`]
+        lp.screen.set_character_frame(8, frame.min(58) as u16); // mcFrame
+        lp.screen.set_character_frame(18, (frame % 750) as u16); // mcLogo
+        lp.screen
+            .set_character_frame(32768, (frame % 411) as u16); // mcPulsingBg
+        lp.screen.set_character_frame(32780, (frame % 480) as u16); // d12 mask loop
+        lp.screen.set_character_frame(21, (frame % 60) as u16); // spinner
+        lp.screen.set_character_frame(24, (frame % 300) as u16); // icon loop
+
+        let mut h = 0xcbf29ce484222325u64;
+        for v in [
+            frame,
+            lp.hint_index.map(|i| i as u64 + 1).unwrap_or(0),
+            lp.applied_typed.map(|t| t as u64 + 1).unwrap_or(0),
+            lp.applied_cursor.unwrap_or(false) as u64,
+            lp.hint_offset_x.to_bits() as u64,
+            lp.exiting as u64,
+            lp.ready_to_exit as u64,
+        ] {
+            h ^= v;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+        h
+    }
+
+    /// Convert the loading screen's stopped root frame (`Initialize03`,
+    /// frame 5) to vertices.
+    pub fn loading_frame(&self, w: f32, h: f32) -> Option<GfxFrame> {
+        self.loading
+            .as_ref()
+            .map(|lp| lp.screen.frame(LOADING_ROOT_FRAME, w, h))
+    }
+
+    /// `OnInput('A')` — `fe_loadingFadeToBlack`, `mExitingScreen = true`.
+    /// Returns true when the state changed.
+    pub fn loading_request_exit(&mut self) -> bool {
+        let Some(lp) = self.loading.as_mut() else {
+            return false;
+        };
+        if lp.exiting {
+            return false;
+        }
+        lp.exiting = true;
+        log::info!("front-end loading: OnInput('A') -> fe_loadingFadeToBlack, mExitingScreen=true");
+        true
+    }
+
+    /// `ReadyToExitLoadingScreen()` — the world boot landed.  Returns true
+    /// the first time it transitions the screen.
+    pub fn loading_world_ready(&mut self) -> bool {
+        let Some(lp) = self.loading.as_mut() else {
+            return false;
+        };
+        if lp.ready_to_exit {
+            return false;
+        }
+        lp.ready_to_exit = true;
+        lp.exiting = true;
+        log::info!(
+            "front-end loading: ReadyToExitLoadingScreen -> fe_loadingFadeToBlack + \
+             fe_customFadeFromBlack + fe_setIsLoadingSceenActive(false)"
+        );
+        true
+    }
+
+    /// Loading state for tests/logs: `(hint_index, hint_width, hint_offset_x,
+    /// curr_time, exiting, ready_to_exit)`.
+    pub fn loading_state(&self) -> Option<(Option<usize>, f32, f32, f32, bool, bool)> {
+        self.loading.as_ref().map(|lp| {
+            (
+                lp.hint_index,
+                lp.hint_width,
+                lp.hint_offset_x,
+                lp.curr_time,
+                lp.exiting,
+                lp.ready_to_exit,
+            )
+        })
+    }
+
+    /// Pick a specific hint (test hook mirroring `ShowNext`'s effect).
+    pub fn loading_show_hint(&mut self, index: usize) -> bool {
+        let Some(lp) = self.loading.as_mut() else {
+            return false;
+        };
+        if index >= lp.hints.len() {
+            return false;
+        }
+        lp.hint_index = Some(index);
+        lp.prev_hint_index = Some(index);
+        lp.hint_started = lp.curr_time;
+        lp.finished_at = None;
+        lp.waiting_to_show_next = false;
+        lp.applied_hint = None;
+        lp.applied_typed = None;
+        lp.applied_cursor = None;
+        let full_html = loading_hint_html(&lp.hints[index], usize::MAX, false);
+        lp.hint_width = measure_text_field_width(&lp.screen.movie, 30, &full_html);
+        let dx = -LOADING_HINT_FIELD_LEFT - lp.hint_width * 0.5;
+        lp.hint_offset_x = dx;
+        lp.screen.set_path_offset("mcHint", dx, 0.0);
+        lp.screen.show_placement("mcHint");
+        true
+    }
+
+    /// The 64 hints after `_WIN32_KEYB` selection and `%0:BUTTONxx`
+    /// resolution (tests/logs).
+    pub fn loading_hints(&self) -> &[String] {
+        &self.loading_hints
+    }
 
     /// Decode the shipped boot screens (`protolegalscreen.gfx` and
     /// `protostart.gfx`) on demand from `art.rcf`, resolving their
@@ -7377,5 +8028,219 @@ mod tests {
         assert!(fe.boot_confirm());
         assert_eq!(fe.boot_stage(), Some(BootStage::AutosaveIntro));
         assert!(!fe.boot_confirm(), "ignored while mcAutosave intro plays");
+    }
+
+    /// P1-34: hint HTML formatting (newlines -> `<br>`, escaping, blinking
+    /// ` |` cursor) and `%0:BUTTONxx` resolution through the Win32 key
+    /// names.
+    #[test]
+    fn loading_hint_formatting_and_button_tokens() {
+        assert_eq!(
+            loading_hint_html("Line one\nLine <two> &", usize::MAX, false),
+            "<p align=\"left\">Line one<br>Line &lt;two&gt; &amp;</p>"
+        );
+        assert_eq!(
+            loading_hint_html("ABCDE", 3, true),
+            "<p align=\"left\">ABC |</p>"
+        );
+        assert_eq!(
+            loading_hint_html("ABCDE", 3, false),
+            "<p align=\"left\">ABC</p>"
+        );
+
+        let mut bible = prototype_p3d::textbible::TextBible::default();
+        for (k, v) in [
+            ("WIN32_BL1", "TARGET"),
+            ("WIN32_ARI", "MOUSE"),
+            ("WIN32_BL2", "POWERS"),
+            ("WIN32_BAT", "ATTACK"),
+            ("WIN32_BJU", "JUMP"),
+        ] {
+            bible.entries.insert(k.to_string(), v.to_string());
+        }
+        assert_eq!(
+            resolve_loading_hint("PRESS %0:BUTTON12 to %0:BUTTON11", &bible),
+            "PRESS [TARGET] to [POWERS]"
+        );
+        assert_eq!(
+            resolve_loading_hint("MOVE %0:BUTTON07", &bible),
+            "MOVE [MOUSE]"
+        );
+        assert_eq!(
+            resolve_loading_hint("JUMP %0:BUTTON01", &bible),
+            "JUMP [JUMP]"
+        );
+        assert_eq!(
+            resolve_loading_hint("CHARGE throw %0:BUTTON03", &bible),
+            "CHARGE throw [ATTACK]"
+        );
+        assert_eq!(resolve_loading_hint("no tokens", &bible), "no tokens");
+        // Unknown button index stays untouched rather than inventing a label.
+        assert_eq!(
+            resolve_loading_hint("bad %0:BUTTON99", &bible),
+            "bad %0:BUTTON99"
+        );
+    }
+
+    /// P1-34: the shipped mission loading screen decodes out of `art.rcf`:
+    /// `protoloading.gfx` with its imported siblings, 9 atlas images, the
+    /// `$LOADING` label, 64 text-bible hints (Win32 keyboard overrides and
+    /// resolved button tokens), the 15 cps typewriter with its 20-frame
+    /// blinking cursor, the centred `mcHint` placement, 4 s hint rotation
+    /// and the `OnInput('A')` / `ReadyToExitLoadingScreen` exit state.
+    #[test]
+    fn loading_screen_decodes_and_runs_the_shipped_typewriter() {
+        let Some(art) = retail_art() else {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        };
+        let mut fe = FrontEnd::load(std::slice::from_ref(&art)).expect("front-end loads from art.rcf");
+        fe.open_loading().expect("loading screen decodes");
+
+        // Decoded movie + imports + atlas images.
+        assert_eq!(fe.loading_hints().len(), LOADING_HINT_COUNT);
+        {
+            let lp = fe.loading.as_ref().expect("loading screen loaded");
+            assert_eq!(lp.screen.movie.frames.len(), 6);
+            assert!((lp.screen.movie.frame_rate - LOADING_FPS).abs() < 0.1);
+            assert_eq!(lp.screen.movie.stop_frame, Some(LOADING_ROOT_FRAME));
+            assert_eq!(lp.screen.movie.images.len(), 9);
+            for (id, img) in &lp.screen.movie.images {
+                assert!(
+                    fe.atlas.entry(&img.file).is_some(),
+                    "image #{id} {} missing from the UI atlas",
+                    img.file
+                );
+            }
+            assert!(lp.screen.is_hidden("mcHint"));
+            assert!(lp.screen.is_hidden("mcButtonHints"));
+            let loading_html = &lp.screen.movie.texts[&25].html;
+            assert!(
+                loading_html.contains("LOADING"),
+                "$LOADING label missing: {loading_html}"
+            );
+        }
+
+        // Hints come from the text bible: Win32 overrides selected, button
+        // tokens resolved, newlines preserved.
+        let hints = fe.loading_hints().to_vec();
+        assert!(
+            hints[3].starts_with("Avoiding damage allows your REGENERATION"),
+            "hint #4: {}",
+            hints[3]
+        );
+        assert!(
+            !hints.iter().any(|h| h.contains("%0:BUTTON")),
+            "unresolved %0:BUTTON token in loading hints"
+        );
+        assert!(
+            hints[7].contains("[TARGET]") && hints[7].contains("[MOUSE]"),
+            "hint #8: {}",
+            hints[7]
+        );
+        assert!(hints[7].contains('\n'), "newline preserved: {:?}", hints[7]);
+        // #50 has a Win32 keyboard override ("SCROLL the MOUSE WHEEL")
+        // replacing the console base text ("HOLD %0:BUTTON03 ...").
+        assert!(
+            hints[49].contains("MOUSE WHEEL") && !hints[49].contains("[ATTACK]"),
+            "hint #50: {}",
+            hints[49]
+        );
+        assert_eq!(hints[63].is_empty(), false, "hint #64 present");
+
+        // Hint #4 centered via mTypeGuide.textWidth.
+        assert!(fe.loading_show_hint(3));
+        let (idx, width, offset, _, exiting, ready) = fe.loading_state().unwrap();
+        assert_eq!(idx, Some(3));
+        assert!((width - 940.85).abs() < 4.0, "hint #4 width {width}");
+        let left = 640.0 + LOADING_HINT_FIELD_LEFT + offset;
+        assert!(
+            (left - (640.0 - width * 0.5)).abs() < 0.05,
+            "hint left {left} vs centred {}",
+            640.0 - width * 0.5
+        );
+        assert!(left > 164.0 && left < 175.0, "hint left {left}");
+        assert_eq!(exiting, false);
+        assert_eq!(ready, false);
+        assert!(!fe.loading.as_ref().unwrap().screen.is_hidden("mcHint"));
+
+        // Typewriter: 15 cps (one char every 2 frames at 30 fps), blinking
+        // ` |` cursor every 20 frames.
+        fe.loading_advance(0.0);
+        {
+            let lp = fe.loading.as_ref().unwrap();
+            let html = lp.screen.path_label("mcHint.txt").expect("mcHint.txt override");
+            assert_eq!(html, "<p align=\"left\"> |</p>");
+        }
+        fe.loading_advance(0.2); // frame 6 -> 3 chars
+        {
+            let lp = fe.loading.as_ref().unwrap();
+            let html = lp.screen.path_label("mcHint.txt").unwrap();
+            assert!(html.starts_with("<p align=\"left\">Avo"), "{html}");
+            assert!(!html.contains("Avoid"), "{html}");
+        }
+        fe.loading_advance(1.0); // frame 30 -> 15 chars, cursor off
+        {
+            let lp = fe.loading.as_ref().unwrap();
+            let html = lp.screen.path_label("mcHint.txt").unwrap();
+            assert!(html.starts_with("<p align=\"left\">Avoiding damage"), "{html}");
+            assert!(!html.contains("Avoiding damage "), "{html}");
+            assert!(!html.contains('|'), "cursor blurred: {html}");
+        }
+
+        // The stopped root frame paints the stage, including the additive
+        // red vignette overlays from `mcFrame` (d6/d9/d12).
+        let frame = fe.loading_frame(1280.0, 720.0).expect("loading frame");
+        assert!(frame.triangles > 5_000, "tris {}", frame.triangles);
+        assert!(
+            frame
+                .verts
+                .iter()
+                .any(|v| v.color[0] == 0.0 && v.color[1] == 0.0 && v.color[2] == 0.0 && v.bias[0] > 0.9),
+            "additive red overlay missing"
+        );
+        // Nested loops advance: a frame one second later differs.
+        let key_a = fe.loading_advance(10.0);
+        let frame_a = fe.loading_frame(1280.0, 720.0).unwrap();
+        let key_b = fe.loading_advance(11.0);
+        let frame_b = fe.loading_frame(1280.0, 720.0).unwrap();
+        assert_ne!(key_a, key_b);
+        assert_ne!(frame_a.verts.len(), 0);
+        assert!(
+            frame_a.verts.len() != frame_b.verts.len()
+                || frame_a.verts.iter().zip(&frame_b.verts).any(|(a, b)| a.pos != b.pos),
+            "loading animation must advance (logo/spinner/pulsing bg)"
+        );
+
+        // Rotation: 4 s after the typewriter finishes, `OnUpdate` calls
+        // `ShowNext` and picks a different hint.
+        fe.open_loading().unwrap();
+        assert!(fe.loading_show_hint(3));
+        fe.loading_advance(0.0);
+        fe.loading_advance(30.0);
+        assert_eq!(fe.loading_state().unwrap().0, Some(3));
+        fe.loading_advance(33.5); // 3.5 s after finish -> still showing
+        assert_eq!(fe.loading_state().unwrap().0, Some(3));
+        fe.loading_advance(34.5); // 4.5 s after finish -> next hint
+        let next = fe.loading_state().unwrap().0.expect("next hint");
+        assert_ne!(next, 3, "ShowNext must not repeat the previous hint");
+
+        // Exit state machine.
+        assert!(fe.loading.as_ref().unwrap().finished_at.is_none());
+        fe.loading_show_hint(3);
+        fe.loading_advance(30.0); // finish hint #4 again
+        // Reset into clean exit state.
+        assert!(fe.loading_request_exit());
+        assert!(!fe.loading_request_exit());
+        let (_, _, _, _, exiting, ready) = fe.loading_state().unwrap();
+        assert!(exiting && !ready);
+        assert!(fe.loading_world_ready());
+        let (_, _, _, _, exiting, ready) = fe.loading_state().unwrap();
+        assert!(exiting && ready);
+        assert!(!fe.loading_world_ready());
+        // Reopening resets `mExitingScreen` / `mReadyToExitScreen`.
+        fe.open_loading().unwrap();
+        let (idx, _, _, _, exiting, ready) = fe.loading_state().unwrap();
+        assert_eq!((idx, exiting, ready), (None, false, false));
     }
 }

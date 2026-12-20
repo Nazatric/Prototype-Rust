@@ -1029,6 +1029,14 @@ pub struct App {
     /// (scan, pairing, character decode, world shader parse).  Polled
     /// once per frame; the menu is interactive while it runs.
     world_boot: Option<crate::world_boot::WorldBootJob>,
+    /// P1-34: clock of the shipped loading screen (`Screen::Loading`).
+    loading_clock: Option<Instant>,
+    /// P1-34: when the world boot first reported ready while `Loading`
+    /// was up (starts the `fe_loadingFadeToBlack` / `customFadeFromBlack`
+    /// swap window).
+    loading_ready_at: Option<Instant>,
+    /// P1-34: cached loading frame keyed by [`FrontEnd::loading_advance`].
+    loading_cache: Option<(u64, prototype_render::gfx_ui::GfxFrame)>,
     /// Block 54: the boot-path movie player (None when no movie archive
     /// was found, it failed to open, or playback is over/skipped).
     movie: Option<MoviePlayerState>,
@@ -1168,6 +1176,9 @@ impl App {
             pending_boot_sound: None,
             boot_world_pending: false,
             world_boot: None,
+            loading_clock: None,
+            loading_ready_at: None,
+            loading_cache: None,
             captured_world_frame: false,
             pending_gameplay_event: None,
             movie: None,
@@ -2259,23 +2270,60 @@ impl App {
         self.dev_cache = None;
         self.page_cache = None;
         self.page_clock = None;
+        self.loading_cache = None;
+        self.loading_clock = None;
+        self.loading_ready_at = None;
         self.ui.open = false;
         self.touch_stick = None;
         self.look_stick = None;
     }
 
-    /// P1-10: confirm the focused difficulty on `protoselectdifficulty.gfx`
-    /// (retail `GotoBtn` -> `NewGame` -> `fe_PrepareGame("Normal", diff,
-    /// "e01m01")` -> `fe_StartGame`).  The selected value is persisted to
-    /// the sidecar beside `art.rcf` before entering the world; the world
-    /// boot still has to be ready first, as on the main menu.
-    fn confirm_difficulty(&mut self) {
-        if self.world_boot.is_some() {
-            log::info!(
-                "front-end: difficulty confirmed but the world is still loading; stay on the page"
-            );
+    /// P1-34: `fe_PrepareGame` + `fe_StartGame` pushes the shipped loading
+    /// screen (`protoloading.gfx`).  `Initialize01` hides the hints and
+    /// starts `ShowNext`; the world boot worker keeps running underneath.
+    fn enter_loading(&mut self) {
+        let Some(fe) = self.frontend.as_mut() else {
+            log::warn!("front-end: loading screen requested with no front-end loaded");
+            self.enter_game();
             return;
+        };
+        match fe.open_loading() {
+            Ok(()) => {
+                self.screen = crate::frontend::Screen::Loading;
+                self.loading_clock = Some(Instant::now());
+                self.loading_ready_at = None;
+                self.loading_cache = None;
+                self.menu_cache = None;
+                self.dev_cache = None;
+                self.page_cache = None;
+                self.page_clock = None;
+                self.ui.open = false;
+                self.touch_stick = None;
+                self.look_stick = None;
+                log::info!(
+                    "front-end: loading screen opened (screen=Loading, protoloading.gfx) — world boot {}",
+                    if self.world_boot.is_some() {
+                        "still running on its worker"
+                    } else {
+                        "already ready"
+                    }
+                );
+            }
+            Err(e) => {
+                log::warn!("front-end: loading screen failed to load: {e}; entering game");
+                self.enter_game();
+            }
         }
+    }
+
+    /// P1-10/P1-34: confirm the focused difficulty on
+    /// `protoselectdifficulty.gfx` (`GotoBtn` -> `NewGame` ->
+    /// `fe_PrepareGame("Normal", diff, "e01m01")` -> `fe_StartGame`).  The
+    /// selected value is persisted to the sidecar beside `art.rcf`; the
+    /// retail path always pushes the loading screen while the world
+    /// finishes booting (`Screen::Loading` -> `Screen::Game` when the
+    /// worker lands).
+    fn confirm_difficulty(&mut self) {
         let result = self
             .frontend
             .as_mut()
@@ -2285,12 +2333,35 @@ impl App {
             return;
         };
         log::info!(
-            "front-end: fe_PrepareGame(Normal, {value} [{}], e01m01) + fe_StartGame -> game (difficulty sidecar {})",
+            "front-end: fe_PrepareGame(Normal, {value} [{}], e01m01) + fe_StartGame -> loading screen (difficulty sidecar {})",
             crate::frontend::difficulty_name(value),
             if written { "written" } else { "write FAILED" }
         );
         self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Select);
-        self.enter_game();
+        self.enter_loading();
+    }
+
+    /// P1-34: once the world boot has landed, the loading screen fades
+    /// (`fe_loadingFadeToBlack` + `fe_customFadeFromBlack`) and the game
+    /// screen takes over.  Called once per frame from the render tail.
+    fn poll_loading_exit(&mut self, now: Instant) {
+        if self.screen != crate::frontend::Screen::Loading || self.world_boot.is_some() {
+            return;
+        }
+        if let Some(fe) = self.frontend.as_mut() {
+            fe.loading_world_ready();
+        }
+        let ready_at = *self.loading_ready_at.get_or_insert(now);
+        let up = self
+            .loading_clock
+            .map(|c| now.saturating_duration_since(c).as_secs_f32())
+            .unwrap_or(crate::frontend::LOADING_MIN_SECONDS);
+        let ready = now.saturating_duration_since(ready_at).as_secs_f32();
+        if up >= crate::frontend::LOADING_MIN_SECONDS
+            && ready >= crate::frontend::LOADING_EXIT_FADE
+        {
+            self.enter_game();
+        }
     }
 
     /// Open one of the shipped sub-pages (`protooptions.gfx`, …) on demand.
@@ -4926,6 +4997,11 @@ impl ApplicationHandler for App {
                                 .map(|fe| fe.boot_ambient_mode())
                                 .unwrap_or(crate::ambient::AmbientMode::Idle);
                             a.set_mode(mode);
+                        } else if self.screen == crate::frontend::Screen::Loading {
+                            // P1-34: the loading movie owns the whole
+                            // frame (opaque vignette backdrop); the
+                            // ambient Bink must not show through it.
+                            a.set_mode(crate::ambient::AmbientMode::Idle);
                         } else {
                             a.set_active(self.screen.is_front_end());
                         }
@@ -4939,7 +5015,27 @@ impl ApplicationHandler for App {
                     // authored touch overlay is packed per frame and drawn
                     // after it).
                     let mut hud_packed: Option<&[u8]> = None;
-                    if self.screen == crate::frontend::Screen::Boot {
+                    if self.screen == crate::frontend::Screen::Loading {
+                        // P1-34: the shipped loading movie
+                        // (`protoloading.gfx`), on its own 30 fps clock.
+                        let key = if let (Some(fe), Some(clock)) =
+                            (self.frontend.as_mut(), self.loading_clock)
+                        {
+                            fe.loading_advance(clock.elapsed().as_secs_f32())
+                        } else {
+                            0
+                        };
+                        if self.loading_cache.as_ref().map(|(k, _)| *k) != Some(key) {
+                            if let Some(fe) = self.frontend.as_ref() {
+                                if let Some(f) = fe.loading_frame(tw, th) {
+                                    self.loading_cache = Some((key, f));
+                                }
+                            }
+                        }
+                        if let Some((_, f)) = self.loading_cache.as_ref() {
+                            verts.extend_from_slice(&f.verts);
+                        }
+                    } else if self.screen == crate::frontend::Screen::Boot {
                         // P1-33: the shipped boot/startup GFx screen
                         // (`protolegalscreen.gfx` / `protostart.gfx`) or
                         // the stage movie drawn by the early movie block.
@@ -5102,7 +5198,11 @@ impl ApplicationHandler for App {
                             None => r.update_hud(hud, &verts),
                         }
                     }
-                    let frame = if self.screen.is_front_end() {
+                    let frame = if self.screen == crate::frontend::Screen::Loading {
+                        // P1-34: opaque black outside the 16:9 stage; the
+                        // loading movie's vignette paints the stage itself.
+                        r.render_frame_selected_hud([0.0, 0.0, 0.0, 1.0], &picked, self.hud.as_ref())
+                    } else if self.screen.is_front_end() {
                         // Block 103: the ambient movie behind the GFx
                         // stage.  Upload only when the worker published a
                         // new frame; a slow upload never blocks decode.
@@ -5203,6 +5303,9 @@ impl ApplicationHandler for App {
                     self.start_world_boot();
                 }
                 self.poll_world_boot();
+                // P1-34: the loading screen fades into the world once the
+                // worker has landed.
+                self.poll_loading_exit(Instant::now());
             },
             WindowEvent::Touch(t) => {
                 // Block 54: a touch while the boot movie plays skips it
@@ -5248,6 +5351,23 @@ impl ApplicationHandler for App {
                         crate::frontend::Screen::Boot => {
                             // P1-33: the confirm was handled by
                             // `skip_boot_movie` above; no sticks.
+                            self.touch_stick = None;
+                            self.look_stick = None;
+                            return;
+                        }
+                        crate::frontend::Screen::Loading => {
+                            // P1-34: `OnInput('A')` -> `fe_loadingFadeToBlack`,
+                            // `mExitingScreen = true`.  If the world already
+                            // landed, finish the swap now.
+                            if let Some(fe) = self.frontend.as_mut() {
+                                fe.loading_request_exit();
+                            }
+                            if self.world_boot.is_none() {
+                                log::info!(
+                                    "front-end: loading tap ({x:.0},{y:.0}) skip -> Game"
+                                );
+                                self.enter_game();
+                            }
                             self.touch_stick = None;
                             self.look_stick = None;
                             return;
@@ -5400,23 +5520,15 @@ impl ApplicationHandler for App {
                                             MenuSoundFamily::Main,
                                             MenuSound::Select,
                                         );
-                                        // Block 102: the world arrives from a
-                                        // worker; entering before it lands
-                                        // would show the HUD over nothing for
-                                        // as long as the scan needs.
-                                        if self.world_boot.is_some() {
-                                            log::info!(
-                                                "front-end: 'New' — the world is still loading; stay on the menu"
-                                            );
-                                        } else {
-                                            // P1-10: the main menu's
-                                            // `GotoNewGame` pushes
-                                            // `PROTO_SELECTDIFFICULTY`
-                                            // (`protoselectdifficulty.gfx`).
-                                            self.enter_page(
-                                                crate::frontend::PageId::Difficulty,
-                                            );
-                                        }
+                                        // P1-34: `GotoNewGame` pushes
+                                        // `PROTO_SELECTDIFFICULTY` at once;
+                                        // the world boot worker keeps
+                                        // running and `confirm_difficulty`
+                                        // routes through `protoloading.gfx`
+                                        // until it lands.
+                                        self.enter_page(
+                                            crate::frontend::PageId::Difficulty,
+                                        );
                                     } else if btn.name == "Dev" {
                                         self.play_menu_sound(
                                             MenuSoundFamily::Main,
@@ -6047,6 +6159,22 @@ impl ApplicationHandler for App {
                 // Block 54: a key press while the boot movie plays skips.
                 if event.state == ElementState::Pressed {
                     self.skip_boot_movie();
+                    // P1-34: Enter/Space on the loading screen is the pad's
+                    // A (`OnInput('A')` -> `fe_loadingFadeToBlack`).
+                    if self.screen == crate::frontend::Screen::Loading
+                        && matches!(
+                            event.logical_key,
+                            Key::Named(NamedKey::Enter) | Key::Named(NamedKey::Space)
+                        )
+                    {
+                        if let Some(fe) = self.frontend.as_mut() {
+                            fe.loading_request_exit();
+                        }
+                        if self.world_boot.is_none() {
+                            log::info!("front-end: loading Enter/Space skip -> Game");
+                            self.enter_game();
+                        }
+                    }
                     // Block 106: Escape leaves the dev screen (the retail
                     // pad's B / `ExitScreen`).  P1-09: the same Back action
                     // leaves a shipped page.
@@ -8391,4 +8519,116 @@ mod tests {
         }
     }
 
+
+    /// P1-34: `NEW` is no longer blocked while the world-boot worker runs:
+    /// Menu -> NEW cursor -> difficulty page -> confirm (`fe_PrepareGame` +
+    /// `fe_StartGame`) -> shipped `protoloading.gfx` loading screen with a
+    /// hint typing -> world ready + fade -> `Screen::Game`.
+    #[test]
+    fn new_game_flow_runs_through_the_loading_screen_into_the_game() {
+        let art = PathBuf::from("/storage/emulated/0/Antigem/art.rcf");
+        if !art.is_file() {
+            eprintln!("skipping: no retail art.rcf on this machine");
+            return;
+        }
+        let sidecar = art
+            .parent()
+            .unwrap()
+            .join(".proto_rust_cache")
+            .join("ui_difficulty.cfg");
+        let before = std::fs::read(&sidecar).ok();
+
+        let set = GameFileSet {
+            rcf_archives: vec![art.clone()],
+            ..Default::default()
+        };
+        let mut app = App::with_state(
+            PathBuf::from("/storage/emulated/0/Antigem"),
+            AppState::Ready(set),
+        );
+        let fe = crate::frontend::FrontEnd::load(&[art.clone()]).expect("front-end loads");
+        app.frontend = Some(fe);
+        app.screen = crate::frontend::Screen::Menu;
+
+        // The two-stage NEW tap: first tap selects the row, second tap
+        // pushes PROTO_SELECTDIFFICULTY (the world-boot guard is gone).
+        let row = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .menu_rows
+            .iter()
+            .position(|(name, _)| *name == "New")
+            .expect("NEW row in the shipped main menu");
+        app.frontend.as_mut().unwrap().set_menu_selection(row);
+        app.enter_page(crate::frontend::PageId::Difficulty);
+        assert_eq!(
+            app.screen,
+            crate::frontend::Screen::Page(crate::frontend::PageId::Difficulty)
+        );
+        // The difficulty page opens focused on NORMAL (value 1).
+        assert_eq!(app.frontend.as_ref().unwrap().page_selection(), 1);
+
+        // Confirm -> fe_PrepareGame + fe_StartGame pushes protoloading.gfx.
+        app.confirm_difficulty();
+        assert_eq!(app.screen, crate::frontend::Screen::Loading);
+        assert!(app.loading_clock.is_some());
+        assert!(app.loading_cache.is_none());
+        let lp = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .loading
+            .as_ref()
+            .expect("loading screen decoded");
+        assert_eq!(lp.hints.len(), 64);
+        assert!(lp.hints[3].contains("REGENERATION"));
+
+        // The movie animates and starts typing a hint.
+        let frame = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .loading_frame(1280.0, 720.0)
+            .expect("loading frame paints");
+        assert!(!frame.verts.is_empty());
+        app.frontend.as_mut().unwrap().loading_advance(0.5);
+        let (hint, width, _, _, exiting, ready) = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .loading_state()
+            .expect("loading state");
+        assert!(hint.is_some(), "ShowNext picked a hint");
+        assert!(width > 0.0);
+        assert!(!exiting && !ready);
+
+        // World already booted (`world_boot == None`): the fade keeps the
+        // loading screen up for the minimum duration before entering Game.
+        let t0 = Instant::now();
+        app.poll_loading_exit(t0);
+        assert_eq!(app.screen, crate::frontend::Screen::Loading);
+        let (_, _, _, _, exiting, ready) = app
+            .frontend
+            .as_ref()
+            .unwrap()
+            .loading_state()
+            .unwrap();
+        assert!(exiting && ready, "ReadyToExitLoadingScreen ran");
+        app.poll_loading_exit(t0 + std::time::Duration::from_secs(1));
+        assert_eq!(app.screen, crate::frontend::Screen::Game);
+        assert!(app.loading_cache.is_none());
+        assert!(app.loading_clock.is_none());
+        assert!(app.loading_ready_at.is_none());
+
+        // Restore the user's difficulty sidecar.
+        match before {
+            Some(bytes) => {
+                let _ = std::fs::write(&sidecar, bytes);
+            }
+            None => {
+                let _ = std::fs::remove_file(&sidecar);
+            }
+        }
+    }
 }
