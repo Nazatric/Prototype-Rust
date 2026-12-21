@@ -48,7 +48,6 @@ use crate::game_files;
 /// TEMPORARY device-evidence sink.  With wireless ADB gone there is no
 /// logcat, so every log record is teed to a file the terminal can read.
 const PROBE_LOG: &str = "/storage/emulated/0/Antigem/prototype-rs.log";
-
 struct FileTeeLogger {
     android: AndroidLogger,
     file: std::sync::Mutex<std::fs::File>,
@@ -96,6 +95,14 @@ pub fn init_logging(app: &AndroidApp) {
     let config = Config::default()
         .with_max_level(log::LevelFilter::Info)
         .with_tag("prototype-rs");
+    if let Err(e) =
+        crate::log_rotate::rotate_log_if_large(
+            std::path::Path::new(PROBE_LOG),
+            crate::log_rotate::PROBE_LOG_MAX_BYTES,
+        )
+    {
+        let _ = e; // rotation is best-effort; append below still works
+    }
     let file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -219,3 +226,4 @@ pub fn android_main(app: AndroidApp) {
     }
     log::info!("prototype-rs native activity finished");
 }
+

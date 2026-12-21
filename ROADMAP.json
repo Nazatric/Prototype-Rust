@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
-  "updated": "2026-12-20",
+  "updated": "2026-12-21",
   "baseline_block": 124,
   "data_dir": "/storage/emulated/0/Antigem",
   "references": {
@@ -27,7 +27,7 @@
         ".gitignore"
       ],
       "exit_gate_cmd": "git -C /storage/emulated/0/Antigem/rust log --oneline -1",
-      "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md §1.3."
+      "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md \u00a71.3."
     },
     {
       "id": "P0-02",
@@ -65,7 +65,7 @@
         "STATE.md"
       ],
       "exit_gate_cmd": "jq -e '.tasks | length > 0' ROADMAP.json",
-      "notes": "Session start/end rituals in AGENTS.md §6 followed."
+      "notes": "Session start/end rituals in AGENTS.md \u00a76 followed."
     },
     {
       "id": "P0-05",
@@ -110,7 +110,7 @@
       "evidence_refs": [
         "PROGRESS.md block 104",
         "PROGRESS.md block 107",
-        "SPECS/boot_and_menus.md §3"
+        "SPECS/boot_and_menus.md \u00a73"
       ],
       "exit_gate_cmd": "device: MAIN MENU + [NEW]; tap once selects, twice enters",
       "notes": "Two-stage taps; cache invalidated on selection change."
@@ -170,7 +170,7 @@
       "title": "Prove loose-file vs RCF precedence from the engine binary",
       "status": "todo",
       "evidence_refs": [
-        "SPECS/rcf_format.md §6"
+        "SPECS/rcf_format.md \u00a76"
       ],
       "exit_gate_cmd": "rea function /storage/emulated/0/Antigem/prototypeenginef.dll --procedure=<archive lookup> --provider ghidra --json | jq '.evidence'",
       "notes": "Port currently prefers RCF; AGENTS.md says loose overrides. Unresolved hypothesis. Ghidra unavailable on this host; use re/tools/x86dis.py fallback."
@@ -182,7 +182,7 @@
       "status": "todo",
       "evidence_refs": [
         "PROGRESS.md block 102 AVM1 census",
-        "SPECS/dev_menu.md §2-3"
+        "SPECS/dev_menu.md \u00a72-3"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib avm1 && cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Must cover ActionRecord decoding, function calls, string/array, _alpha/_x/_visible, CXFORM. Exit proof: dev-menu highlight alpha/sweep comes from bytecode, baked 90/256 removed."
@@ -215,7 +215,7 @@
         "game_data/art.rcf protovideooption.gfx @ 36777984",
         "game_data/art.rcf protoaudiooption.gfx @ 34222080",
         "game_data/art.rcf protocontrolleroption.gfx @ 34291712",
-        "SPECS/boot_and_menus.md §6.1",
+        "SPECS/boot_and_menus.md \u00a76.1",
         "crates/prototype-android/src/frontend.rs PageId::member/rows/hidden_widgets/open_page/setup_subpage",
         "crates/prototype-gfx/src/movie.rs clone_character (dropped undecodable placement)",
         "test the_option_sub_pages_load_with_the_profile_values (prototype-android, real art.rcf)",
@@ -232,7 +232,7 @@
       "title": "Difficulty page reveal + persistent difficulty state",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.7",
+        "SPECS/boot_and_menus.md \u00a76.7",
         "catalogs/diff/actions.txt",
         "catalogs/diff/difficulty-probe.txt",
         "catalogs/device-p110-difficulty.png",
@@ -241,7 +241,7 @@
         "catalogs/device-p110-confirm-game.png"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Device-verified on apk107/prototype-rs-p127.apk: NEW -> protoselectdifficulty.gfx (EASY/[NORMAL]/dim HARD, BACK/CONFIRM), focus switch, HARD rejected, BACK -> main menu, CONFIRM writes <data>/.proto_rust_cache/ui_difficulty.cfg (OLS_Profile_GameDifficulty=0) and fe_PrepareGame(Normal, 0, e01m01) -> world. HARD story unlock and mcButton3..5 + variants remain open (honest gap in SPECS §6.7)."
+      "notes": "Device-verified on apk107/prototype-rs-p127.apk: NEW -> protoselectdifficulty.gfx (EASY/[NORMAL]/dim HARD, BACK/CONFIRM), focus switch, HARD rejected, BACK -> main menu, CONFIRM writes <data>/.proto_rust_cache/ui_difficulty.cfg (OLS_Profile_GameDifficulty=0) and fe_PrepareGame(Normal, 0, e01m01) -> world. HARD story unlock and mcButton3..5 + variants remain open (honest gap in SPECS \u00a76.7)."
     },
     {
       "id": "P1-11",
@@ -271,7 +271,7 @@
         "Prototype Real Game Images/quit.jpg",
         "prototypeenginef.dll 0x104e3000/0x108745a0/0x108750e0/0x108748a0",
         "re_notes/platform_m20.txt lines 352-389",
-        "SPECS/boot_and_menus.md §6.10",
+        "SPECS/boot_and_menus.md \u00a76.10",
         "crates/prototype-save/src/slots.rs (7 tests)",
         "crates/prototype-android/src/frontend.rs test the_saveload_page_loads_as_the_shipped_load_screen",
         "Saves/slot-A.bin, slot-B.bin, profile.bin"
@@ -287,7 +287,7 @@
       "evidence_refs": [
         "crates/prototype-android/src/app.rs menu arm",
         "re_notes/protosaveload.actions.txt WaitForLoadComplete",
-        "SPECS/boot_and_menus.md §6.10"
+        "SPECS/boot_and_menus.md \u00a76.10"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Continue must load the newest valid slot into the live world (sgm_LoadGame); Quit must show the retail confirmation modal (P1-32) and exit the activity cleanly. Depends on P1-12b interactive picker (storage.gfx) for slot selection; currently main-menu Continue opens protosaveload.gfx which logs the newest slot and stops."
@@ -298,7 +298,7 @@
       "title": "HUD health-bar scale to retail",
       "status": "todo",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6"
+        "SPECS/boot_and_menus.md \u00a76"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-render --lib hud",
       "notes": "Design-time ~1230 px vs retail ~220 px at 1024; ActionScript scale not recovered."
@@ -353,7 +353,7 @@
       "evidence_refs": [
         "PROGRESS.md block 104 'Still missing'",
         "Prototype Real Game Images/",
-        "SPECS/boot_and_menus.md §6: stdoverlay.gfx frame 61+ draws top/bottom bars + four 6x6 corner dots"
+        "SPECS/boot_and_menus.md \u00a76: stdoverlay.gfx frame 61+ draws top/bottom bars + four 6x6 corner dots"
       ],
       "exit_gate_cmd": "cargo run -q -p prototype-android --example gfx_members",
       "notes": "mcOverlay (imported StdOverlay) frame 61+ does draw the bars and four 6x6 corner dots; the static main menu has no overlay, so it is invisible there. Options page now holds it at STATIC_INTRO_END (87). Still to check: whether the main menu should also open StdOverlay on the pause/intro timeline."
@@ -442,7 +442,7 @@
       "title": "Disk ASTC/ETC2 cache under <PROTOTYPE_DATA_DIR>/.proto_rust_cache/",
       "status": "todo",
       "evidence_refs": [
-        "AGENTS.md §3"
+        "AGENTS.md \u00a73"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib && device texture-load timing",
       "notes": "Transcode once, validate cache key + invalidation."
@@ -486,7 +486,7 @@
       "title": "Measured hybrid ECS spike (bevy_ecs headless, avian3d vs rapier3d)",
       "status": "todo",
       "evidence_refs": [
-        "AGENTS.md §7-8 Phase 3"
+        "AGENTS.md \u00a77-8 Phase 3"
       ],
       "exit_gate_cmd": "cargo run -p prototype-sim --release -- spike && device 60 FPS + dev menu smoke",
       "notes": "No bevy_render/ui/winit. Gate: 60 FPS with N entities and protodevmenu still starts missions."
@@ -801,7 +801,7 @@
       "title": "Decode the skipped DefineShape4 tags and the video page preview photo",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.2",
+        "SPECS/boot_and_menus.md \u00a76.2",
         "crates/prototype-gfx/src/shape.rs read_line_styles (LINESTYLE2 flag word)",
         "crates/prototype-gfx/src/tess.rs stroke_mesh / shape_mesh_with_strokes",
         "tests: every_extracted_ui_movie_parses (0 skipped), a_stroke_only_shape_draws_its_outline",
@@ -818,7 +818,7 @@
       "title": "Load the gamma gradient image anchor",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.3",
+        "SPECS/boot_and_menus.md \u00a76.3",
         "crates/prototype-gfx/src/movie.rs Movie::load_into_placement",
         "crates/prototype-android/src/frontend.rs open_page (art\\hud\\protogammaimage.gfx)",
         "tests: a_loaded_movie_fills_the_anchor_clip, the_gamma_anchor_draws_the_loaded_gradient",
@@ -837,7 +837,7 @@
       "evidence_refs": [
         "device observation 2026-12-14 (P1-20 pass)",
         "crates/prototype-android/src/frontend.rs open_page/subpage_setup",
-        "SPECS/boot_and_menus.md §6.4",
+        "SPECS/boot_and_menus.md \u00a76.4",
         "device catalogs/device-video-page-p124.png: VIDEO/AUDIO/CONTROLS settled within the first second of opening",
         "device log 1797267758: protovideooption nav row 0 highlighted immediately after entry"
       ],
@@ -853,7 +853,7 @@
         "device observation 2026-12-14 (P1-20 pass)",
         "art\\hud\\protoaudiooption.gfx mcMeter1..mcMeter10",
         "art\\hud\\protolist.gfx protoslider.mSound/SM_SLIDER_MOVE",
-        "SPECS/boot_and_menus.md §6.5",
+        "SPECS/boot_and_menus.md \u00a76.5",
         "device catalogs/device-audio-page.png: three meter strips red with the (255,204,153) highlight tick",
         "device log 1797267758/1797267767: 1 slider meter bar fill(s) baked to white for the add tint"
       ],
@@ -867,7 +867,7 @@
       "title": "Option sub-pages: interactive sliders/toggles, RESTORE DEFAULTS, APPLY with persisted overrides",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.6",
+        "SPECS/boot_and_menus.md \u00a76.6",
         "art\\hud\\protolist.gfx constant pool HandleOnPress/FillSlider/SetValueInternal/SetAllowOff",
         "art\\hud\\protoaudiooption.gfx sldMusic/sldSFX/sldDialog/tglSubs/tglLatency; protovideooption.gfx sldGamma/tglResolution",
         "tests option_slider_taps_edit_the_working_copy_and_back_discards, the_gamma_slider_maps_the_press_position_to_its_tick, option_toggles_cycle_their_shipped_value_list, restore_defaults_then_apply_persists_the_working_copy",
@@ -884,7 +884,7 @@
       "title": "Option sub-page visuals: upright DDS bitmaps, full CXFORM (mul+bias) shader, retail row layout (pitch 32, 5-slot window), VIDEO opens on RESOLUTION",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.7",
+        "SPECS/boot_and_menus.md \u00a76.7",
         "art.rcf art\\hud\\protogammaimage.p3d.rz 512x256 DDS decodes bottom-up",
         "art\\hud\\protolist__I17.dds 16x8 DXT5: alpha channel is the chevron mask",
         "protovideooption.gfx root sprite #9 mcVideoOverlay children sldGamma/tglResolution..tglGraphicQuality",
@@ -918,7 +918,7 @@
         "Prototype Real Game Images/save game select.jpg (DIFFICULTY / slot rows / 03 Create new slot / OK-CANCEL dialog)",
         "re_notes/storage.actions.txt (AVM1)",
         "art.rcf storage.gfx",
-        "SPECS/boot_and_menus.md §6.10/§6.11",
+        "SPECS/boot_and_menus.md \u00a76.10/\u00a76.11",
         "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
@@ -931,7 +931,7 @@
       "title": "Option sub-page parity: compact AUDIO meters (DDS alpha + CXFORM), VIDEO 5-row layout, dim left-nav siblings, dynamic APPLY hint",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.5, §6.6, §6.11",
+        "SPECS/boot_and_menus.md \u00a76.5, \u00a76.6, \u00a76.11",
         "protolist__I1D.dds alpha ramp low<32 high>200; protolist.gfx sprite 34 add 25/175/255,204,153",
         "protoaudiooption/protovideooption/protocontrolleroption AVM1 UpdateApplyHint + protolist NeedsApply",
         "Prototype Real Game Images/audio menu.jpg, video option menu.jpg, controls menu.jpg",
@@ -957,7 +957,7 @@
         "protocontrolleroption.gfx CustomInitialize02 push order + CustomRefreshLabels SetSupported + CustomOnFocusItem $HINT_EDIT",
         "protolist.gfx protoListButton.SetLabel/OnHighlight + prototoggle.SetSupported $DISABLED",
         "re/analysis/textbible.tsv RUMBLE_OPTIONS/DISABLED/KEYBOARD_MOUSE/HINT_EDIT",
-        "SPECS/boot_and_menus.md §6.12",
+        "SPECS/boot_and_menus.md \u00a76.12",
         "tests the_controls_page_matches_retail_row_order_values_and_edit_hint, the_apply_hint_follows_the_focused_rows_dirty_state",
         "previews ~/projects/p132/{after,dirty}/page-controller-reveal31.png",
         "APK apk107/prototype-rs-p132.apk (3,244,485 B, md5 f043d8495fe5028af0a63275a17d9d74)",
@@ -972,7 +972,7 @@
       "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, AUDIO meter mapping, visible-red nav siblings",
       "status": "verified",
       "evidence_refs": [
-        "SPECS/boot_and_menus.md §6.5, §6.6, §6.13",
+        "SPECS/boot_and_menus.md \u00a76.5, \u00a76.6, \u00a76.13",
         "Prototype Real Game Images/video option menu.jpg (strip 420.2, band 423.7, glyph 431.4), audio menu.jpg",
         "previews ~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/",
         "tests video_gamma_strip_clears_the_resolution_focus_band_and_label, audio_latency_value_draws_one_clean_non_overlapping_glyph_run, audio_slider_meters_use_shipped_three_state_tint_at_level_seven, the_audio_slider_meters_keep_their_alpha_mask_and_add_tint, subpage_left_nav_siblings_stay_visible_unselected_red",
@@ -980,20 +980,20 @@
         "user frame-by-frame device verdict on p133 2026-12-18: A/B/D pass, C rejected -> reverted to shipped AVM1 3-state mapping"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Device verdict 2026-12-18 on POCO X7 Pro (p133): A pass (clean dark gap between gamma bar and RESOLUTION band, zero clipping), B pass (clean single 32ms), D pass (unselected VIDEO/AUDIO/CONTROLS/CHEAT CODE readable red on all subpages), C failed (cumulative all-white sliders looked wrong). Step 1 revert: set_slider_value_in restored to shipped AVM1 3-state mapping (selected = num-1; i < selected frame 1 on 175/256; i == selected frame 2 highlight 255,204,153; i > selected frame 0 off 25/256); tests updated (`audio_slider_meters_use_shipped_three_state_tint_at_level_seven`, default meter test again asserts 175/highlight); A/B/D code untouched. Gates after revert: save 38, android 203 passed/1 ignored, render 173, gfx 52. APPLY nuance documented in SPECS §6.6. Next APK p134 includes revert + P1-33."
+      "notes": "Device verdict 2026-12-18 on POCO X7 Pro (p133): A pass (clean dark gap between gamma bar and RESOLUTION band, zero clipping), B pass (clean single 32ms), D pass (unselected VIDEO/AUDIO/CONTROLS/CHEAT CODE readable red on all subpages), C failed (cumulative all-white sliders looked wrong). Step 1 revert: set_slider_value_in restored to shipped AVM1 3-state mapping (selected = num-1; i < selected frame 1 on 175/256; i == selected frame 2 highlight 255,204,153; i > selected frame 0 off 25/256); tests updated (`audio_slider_meters_use_shipped_three_state_tint_at_level_seven`, default meter test again asserts 175/highlight); A/B/D code untouched. Gates after revert: save 38, android 203 passed/1 ignored, render 173, gfx 52. APPLY nuance documented in SPECS \u00a76.6. Next APK p134 includes revert + P1-33."
     },
     {
       "id": "P1-30",
       "phase": 1,
-      "title": "CREDITS retail parity: [PROTOTYPE]™ logo line and roll spacing",
+      "title": "CREDITS retail parity: [PROTOTYPE]\u2122 logo line and roll spacing",
       "status": "todo",
       "evidence_refs": [
         "Prototype Real Game Images/credits.webp",
         "protocredits.gfx + scripts/credits_english.txt",
-        "SPECS/boot_and_menus.md §6.9/§6.11"
+        "SPECS/boot_and_menus.md \u00a76.9/\u00a76.11"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Match retail credits roll: [PROTOTYPE]™ logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes.",
+      "notes": "Match retail credits roll: [PROTOTYPE]\u2122 logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes.",
       "priority": 6
     },
     {
@@ -1003,7 +1003,7 @@
       "status": "todo",
       "evidence_refs": [
         "Prototype Real Game Images/main menu.jpg",
-        "SPECS/audio.md §3-5",
+        "SPECS/audio.md \u00a73-5",
         "audio/boot_strap.p3d clips",
         "audio/global.p3d patch objects"
       ],
@@ -1019,7 +1019,7 @@
       "evidence_refs": [
         "Prototype Real Game Images/quit.jpg",
         "protosaveload/storage AVM1 QUIT path",
-        "SPECS/boot_and_menus.md §6.10/§6.11"
+        "SPECS/boot_and_menus.md \u00a76.10/\u00a76.11"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
       "notes": "Retail quit.jpg modal (confirm/cancel over dimmed menu) before clean activity exit; main menu QUIT currently logs gap. Blocks P1-13 clean exit. p134 device verdict: QUIT hidden/dead-end on shipped menu; add retail quit.jpg modal before clean activity exit.",
@@ -1032,8 +1032,8 @@
       "status": "verified",
       "evidence_refs": [
         "Prototype Real Game Images/enter starting.jpg, loading.jpg, loading2.jpg, game load when opened.png",
-        "SPECS/boot_and_menus.md §7",
-        "SPECS/boot_sequence.md (decoded GFX/AVM timelines + §7 p134 device log)",
+        "SPECS/boot_and_menus.md \u00a77",
+        "SPECS/boot_sequence.md (decoded GFX/AVM timelines + \u00a77 p134 device log)",
         "art.rcf art\\hud\\protolegalscreen.gfx, protostart.gfx, stdframe.gfx, buttonhint.gfx, gfxfontlib.gfx",
         "movies.rcf activisionRadicalLogos (0x58b1e21c), fe_ambientMovie_start (0x5F4F0178), fe_ambientMovie_1 (0xEC21BDE7)",
         "apk107/prototype-rs-p134.apk"
@@ -1058,10 +1058,10 @@
         "apk107/prototype-rs-p135.apk"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "p134 device issue: missing mission loading screen; tapping NEW during background world boot logged 'New - the world is still loading; stay on the menu' and blocked instead of NEW -> DIFFICULTY -> shipped loading screen while world boot finishes. IMPLEMENTED Block 124 (SPECS/loading_screen.md): Screen::Loading renders shipped protoloading.gfx (red additive vignette, logo/spinner loops, 15 cps hint typewriter + blinking cursor, 4 s hint rotation), NEW unblocked -> Difficulty -> confirm_difficulty -> Loading -> (world boot lands + 0.4 s fade / tap skip) -> Game; 3 new tests (android 216 passed/1 ignored, gfx 53, render 173, save 38); APK p135. Device checklist SPECS/loading_screen.md §10: tap NEW twice immediately on menu -> DIFFICULTY -> NORMAL -> loading screen red glow/hint typing -> world.",
+      "notes": "p134 device issue: missing mission loading screen; tapping NEW during background world boot logged 'New - the world is still loading; stay on the menu' and blocked instead of NEW -> DIFFICULTY -> shipped loading screen while world boot finishes. IMPLEMENTED Block 124 (SPECS/loading_screen.md): Screen::Loading renders shipped protoloading.gfx (red additive vignette, logo/spinner loops, 15 cps hint typewriter + blinking cursor, 4 s hint rotation), NEW unblocked -> Difficulty -> confirm_difficulty -> Loading -> (world boot lands + 0.4 s fade / tap skip) -> Game; 3 new tests (android 216 passed/1 ignored, gfx 53, render 173, save 38); APK p135. Device checklist SPECS/loading_screen.md \u00a710: tap NEW twice immediately on menu -> DIFFICULTY -> NORMAL -> loading screen red glow/hint typing -> world. P1-34b (Block 124 follow-up): p135 device verdict PASS on loading screen visual/flow (red glow, logo, spinner, 15 cps hint typing, 4 s rotation -> Manhattan ~35 s); FAIL on NEW after world_boot finished (ANR ~0.9 s into Loading) and CONTINUE touch dead-end (-> P1-12b). Mitigation: first-game-frame offscreen readback now opt-in (PROTOTYPE_CAPTURE_WORLD_FRAME=1), 4 staged 'game frame:' probe logs, 4 MiB prototype-rs.log rotation to prototype-rs.prev.log (log_rotate.rs, 2 tests). Gates android 218/1, gfx 53, render 173, save 38.",
       "priority": 1,
       "verified_at": "2026-12-20",
-      "status_note": "implemented + unit/render tests green; offline preview matches retail reference layout (hint left 169.6 px vs 170); p135 installed + launched on POCO X7 Pro (2412DPC0AI) to Legal -> Logos at 117 fps; loading screen visual/flow needs manual on-device taps (automated adb input injection blocked: INJECT_EVENTS)."
+      "status_note": "loading screen implemented + device-verified on p135; p135 ANR on NEW-after-world-boot mitigated with opt-in readback + staged probe logs + log rotation (root cause hypothesis: blocking read_frame_rgba/device.poll in first Game frame); needs re-test on p136."
     },
     {
       "id": "P1-29b",
@@ -1072,7 +1072,7 @@
       "evidence_refs": [
         "Prototype Real Game Images/options*.jpg / video option menu.jpg / audio menu.jpg",
         "art.rcf protooptions.gfx, protovideooption.gfx, protoaudiooption.gfx, protocontrolleroption.gfx",
-        "SPECS/boot_and_menus.md §6.11",
+        "SPECS/boot_and_menus.md \u00a76.11",
         "apk107/prototype-rs-p134.apk device log"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
@@ -1086,7 +1086,7 @@
       "priority": 8,
       "evidence_refs": [
         "movies.rcf activisionRadicalLogos (0x58b1e21c)",
-        "SPECS/boot_sequence.md §7 p134 device log",
+        "SPECS/boot_sequence.md \u00a77 p134 device log",
         "SPECS/audio.md"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",

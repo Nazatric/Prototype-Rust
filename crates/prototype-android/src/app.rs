@@ -812,6 +812,11 @@ pub struct App {
     /// first frame of an actual game screen (the boot now presents the
     /// menu first, so the old `logged_first_frame` gate saved the menu).
     captured_world_frame: bool,
+    /// P1-34b: staged progress of the first `Screen::Game` frame (0 = not
+    /// started, 1 = entered, 2 = stream step done, 3 = draws ready,
+    /// 4 = presented).  Logged once per stage so a stall in the first game
+    /// frame is pinpointed in the device log.
+    game_frame_probe: u8,
     /// Live input snapshot (touch + mouse + keyboard feed it).
     input: InputState,
     /// Block 104: the on-screen gamepad's left stick.  A touch only
@@ -1180,6 +1185,7 @@ impl App {
             loading_ready_at: None,
             loading_cache: None,
             captured_world_frame: false,
+            game_frame_probe: 0,
             pending_gameplay_event: None,
             movie: None,
             movie_gpu: None,
@@ -2276,6 +2282,7 @@ impl App {
         self.ui.open = false;
         self.touch_stick = None;
         self.look_stick = None;
+        self.game_frame_probe = 0;
     }
 
     /// P1-34: `fe_PrepareGame` + `fe_StartGame` pushes the shipped loading
@@ -4328,6 +4335,19 @@ impl ApplicationHandler for App {
                         self.perf_frames = 0;
                         self.perf_accum = 0.0;
                     }
+                    // P1-34b: first-Game-frame stage probe.  The p135
+                    // device report had one ANR when NEW -> NORMAL ->
+                    // Loading ran after the world boot had already landed;
+                    // these one-shot lines tell which stage a stall hits.
+                    if self.screen == crate::frontend::Screen::Game && self.game_frame_probe == 0 {
+                        self.game_frame_probe = 1;
+                        log::info!(
+                            "game frame: begin (dt {dt:.3}s, batches {}, paired {}, player batches {})",
+                            self.batches.len(),
+                            self.paired.len(),
+                            self.player_batches.len()
+                        );
+                    }
                     // 2. Player update from the input snapshot (WASD +
                     //    ←/→ yaw); block 38: the look orbit rides into
                     //    the follow first, and the walk is CAMERA-
@@ -4708,6 +4728,15 @@ impl ApplicationHandler for App {
                         }
                     }
 
+                    if self.game_frame_probe == 1 {
+                        self.game_frame_probe = 2;
+                        log::info!(
+                            "game frame: stream/physics done (batches {}, paired {}, player batches {})",
+                            self.batches.len(),
+                            self.paired.len(),
+                            self.player_batches.len()
+                        );
+                    }
                     // 3. Per-frame draw selection over the real world
                     //    index — the members nearest the PLAYER (the
                     //    streaming input is the player position, not the
@@ -4953,30 +4982,53 @@ impl ApplicationHandler for App {
                         );
                         self.logged_first_frame = true;
                     }
+                    if self.game_frame_probe == 2 {
+                        self.game_frame_probe = 3;
+                        log::info!(
+                            "game frame: draws ready (picked {}, cubes {}, paired {}, player {})",
+                            picked.len(),
+                            drawn_boxes,
+                            drawn_paired,
+                            drawn_player
+                        );
+                    }
                     // Block 100: the PNG is GAME-frame evidence — the
                     // boot's first frame is the shipped menu now, which
                     // is a different proof (kept in `hud_bytes`/testing).
+                    // P1-34b: the synchronous offscreen readback
+                    // (`queue.submit` + `device.poll(PollType::Wait)` on the
+                    // main thread) is a DEVELOPMENT evidence path, not
+                    // retail behaviour.  It is opt-in now: the p135 device
+                    // attempt that hung right after `New -> game` (world
+                    // boot already applied) is consistent with a blocking
+                    // GPU poll stalling the UI thread before any present.
                     if self.screen == crate::frontend::Screen::Game
                         && !self.captured_world_frame
                     {
-                        // On-device visual evidence: the swapchain cannot
-                        // be read back, so re-render the SAME batch list
-                        // into an offscreen texture once and save a PNG.
-                        let (dw, dh) = (960u32, 432u32);
-                        match r.read_frame_rgba(CLEAR, &picked, dw, dh) {
-                            Ok(rgba) => match prototype_video::png::png_encode_rgba(dw, dh, &rgba) {
-                                Ok(png) => {
-                                    let path = "/storage/emulated/0/Antigem/catalogs/device/gpu-world-frame.png";
-                                    match std::fs::write(path, png) {
-                                        Ok(()) => log::info!(
-                                            "gpu world frame: wrote {dw}x{dh} offscreen RGBA to {path}"
-                                        ),
-                                        Err(e) => log::warn!("gpu world frame: write failed: {e}"),
+                        if std::env::var_os("PROTOTYPE_CAPTURE_WORLD_FRAME").is_some() {
+                            // On-device visual evidence: the swapchain cannot
+                            // be read back, so re-render the SAME batch list
+                            // into an offscreen texture once and save a PNG.
+                            let (dw, dh) = (960u32, 432u32);
+                            match r.read_frame_rgba(CLEAR, &picked, dw, dh) {
+                                Ok(rgba) => match prototype_video::png::png_encode_rgba(dw, dh, &rgba) {
+                                    Ok(png) => {
+                                        let path = "/storage/emulated/0/Antigem/catalogs/device/gpu-world-frame.png";
+                                        match std::fs::write(path, png) {
+                                            Ok(()) => log::info!(
+                                                "gpu world frame: wrote {dw}x{dh} offscreen RGBA to {path}"
+                                            ),
+                                            Err(e) => log::warn!("gpu world frame: write failed: {e}"),
+                                        }
                                     }
-                                }
-                                Err(e) => log::warn!("gpu world frame: png encode failed: {e}"),
-                            },
-                            Err(e) => log::warn!("gpu world frame: offscreen render failed: {e}"),
+                                    Err(e) => log::warn!("gpu world frame: png encode failed: {e}"),
+                                },
+                                Err(e) => log::warn!("gpu world frame: offscreen render failed: {e}"),
+                            }
+                        } else {
+                            log::info!(
+                                "gpu world frame: offscreen readback skipped (opt-in via PROTOTYPE_CAPTURE_WORLD_FRAME=1)"
+                            );
                         }
                         self.captured_world_frame = true;
                     }
@@ -5197,6 +5249,13 @@ impl ApplicationHandler for App {
                             }
                             None => r.update_hud(hud, &verts),
                         }
+                    }
+                    if self.game_frame_probe == 3 {
+                        self.game_frame_probe = 4;
+                        log::info!(
+                            "game frame: presenting (hud {})",
+                            if hud_packed.is_some() { "packed" } else { "live" }
+                        );
                     }
                     let frame = if self.screen == crate::frontend::Screen::Loading {
                         // P1-34: opaque black outside the 16:9 stage; the

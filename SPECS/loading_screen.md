@@ -285,3 +285,58 @@ AVM1 `randomNumber` (xorshift32 seeded from the clock).
    tap/Enter after it lands to skip the fade.  Log lines to check:
    `front-end loading ready: protoloading ...`, `loading screen opened`,
    `ReadyToExitLoadingScreen ...`, `front-end: New -> game`.
+
+## 11. P1-34b — p135 device verdict, ANR mitigation and log rotation
+
+**p135 device verdict (POCO X7 Pro, `2412DPC0AI`).**
+* PASS: boot skip -> MAIN MENU -> NEW -> DIFFICULTY -> NORMAL -> shipped
+  `protoloading.gfx` (pulsing red vignette, `[PROTOTYPE]` logo, spinning
+  biohazard + `LOADING`, typewriter hints, 4 s rotation) -> 3D Manhattan
+  in ~35 s.
+* FAIL (P1-34b, this section): pressing NEW -> DIFFICULTY -> NORMAL
+  *after* the background `world_boot` already finished (~40 s+ on the
+  menu) freezes ~0.9 s into `Screen::Loading` and Android raises an ANR.
+  Log forensics (`prototype-rs.log` p135 launch): `world boot: worker
+  finished` landed at `1797748451.753` and was applied during the boot
+  screen (`apply_world_boot` at `8453.082–8453.735`, mission music
+  `8453.867`, member stream loaded 15 members / pool 251 by `8454.686`);
+  the later `NEW` path logs `loading screen opened ... — world boot
+  already ready` `8503.379`, `ReadyToExitLoadingScreen` `8503.414`,
+  `New -> game (screen=Game, real HUD)` `8503.880`, then **zero logs**
+  until the next app launch.  The working path (world boot finishes
+  while Loading is up) continues with `member stream`, `gpu world frame`,
+  `hud packed 2130 vertices` within 0.5 s of entering the Game screen.
+  Since the member stream was already stable and the `front-end: hud
+  packed` log sits after the offscreen readback block, the prime suspect
+  is `Renderer::read_frame_rgba` (`queue.submit` + `device.poll(
+  PollType::Wait)` on the main thread) executed synchronously in the
+  first Game frame.  [UNVERIFIED_HYPOTHESIS: ANR triggered by the
+  blocking GPU readback / device poll; staged probe logs added to confirm
+  or refute on the next device launch.]
+* `CONTINUE` on the menu opens the `LOAD GAME` (`protosaveload.gfx`)
+  page as an empty center with `QUIT` hidden and no working
+  CANCEL/BACK/OK touch control (touch dead-end) — handled by P1-12b.
+
+**Mitigation (P1-34b).**
+* `Renderer::read_frame_rgba` in the first Game frame is now opt-in:
+  enabled only when env `PROTOTYPE_CAPTURE_WORLD_FRAME=1` is set; by
+  default the frame skips the offscreen readback (`gpu world frame:
+  offscreen readback skipped (opt-in via PROTOTYPE_CAPTURE_WORLD_FRAME=1)`)
+  while still marking `captured_world_frame = true`.
+* One-shot staged first-Game-frame probe (`App.game_frame_probe: u8`,
+  reset in `enter_game`) logs so a freeze can be localised to a stage:
+  * `game frame: begin ...` (probe 0->1, after dt/perf, before player
+    update)
+  * `game frame: stream/physics done ...` (1->2, before draw selection)
+  * `game frame: draws ready ...` (2->3, before render)
+  * `game frame: presenting (hud packed|live) ...` (3->4, before present)
+* Log rotation (`crates/prototype-android/src/log_rotate.rs`, host
+  compiled): `rotate_log_if_large(path, max_bytes)` renames the previous
+  `prototype-rs.log` to `prototype-rs.prev.log` (replacing an older one)
+  when it is `>= 4 MiB` (`PROBE_LOG_MAX_BYTES = 4 * 1024 * 1024`), called
+  from `activity.rs::init_logging` before the log is opened, preventing
+  unbounded growth across launches.  Unit tests
+  `log_rotate::tests::rotates_only_when_at_or_over_limit` and
+  `missing_log_is_not_an_error`.
+* Gates after P1-34b: android **218 passed / 1 ignored**, gfx **53**,
+  render **173**, save **38**.

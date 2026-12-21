@@ -44,6 +44,7 @@ pub mod boot;
 pub mod boot_sequence;
 pub mod game_files;
 pub mod frontend;
+pub mod log_rotate;
 #[cfg(feature = "audio-cpal")]
 pub mod gameplay_audio;
 pub mod member_stream;

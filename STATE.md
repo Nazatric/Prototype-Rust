@@ -1,7 +1,7 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 124 — P1-34 mission loading screen implemented (p135; device visual pending)
-**Active task:** P1-34 `needs_device_test` · **Next queued:** `P1-12b` save picker
+**Block:** 125 — P1-12b shipped `storage.gfx` save picker + P1-34b ANR mitigation
+**Active task:** P1-12b `in_progress` · **Next queued:** P1-31 menu music / UI beep
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 ## Last 3 wins
 1. P1-34: decoded + implemented shipped `protoloading.gfx`
@@ -14,22 +14,24 @@
    confirm_difficulty (fe_PrepareGame/fe_StartGame) -> Loading -> (worker
    lands + 0.4 s fade / tap or Enter skip) -> Game`.  Offline preview
    matches retail reference (hint left 169.6 px vs 170; glow samples).
-3. Gates green: android **216 passed / 1 ignored**, gfx **53**, render
-   **173**, save **38**; SPECS `loading_screen.md`; ROADMAP P1-34
-   `needs_device_test`; APK `apk107/prototype-rs-p135.apk` installed and
-   boots to Legal -> Logos at 117 fps on POCO X7 Pro (`2412DPC0AI`).
-## P1-34 device check (manual taps; adb input injection blocked)
-1. Install `apk107/prototype-rs-p135.apk`; finish legal/logos/PRESS
-   ENTER/autosave to MAIN MENU.
-2. Tap `NEW` twice immediately (world boot still running): DIFFICULTY must
-   open at once, no `'New' — the world is still loading` block.
-3. NORMAL -> shipped red-glow loading screen (logo lower right, spinner +
-   deep-red LOADING, amber hint typing left aligned with `|` cursor).
-4. World lands -> fade to real HUD; log `front-end loading ready:
-   protoloading ...`, `loading screen opened`, `ReadyToExitLoadingScreen`.
+3. P1-34b (p135 device verdict PASS visual/flow; ANR on NEW after
+   world_boot done): first-game-frame offscreen readback opt-in
+   (`PROTOTYPE_CAPTURE_WORLD_FRAME=1`), 4 staged `game frame:` probe logs,
+   `prototype-rs.log` 4 MiB rotation (`log_rotate.rs`, 2 tests). Gates:
+   android **218/1**, gfx **53**, render **173**, save **38**.
+## P1-12b (in progress): storage.gfx save picker
+* Decode `storage.gfx` (`Select entry to load`, slot rows, thumbnails,
+  red selection bar, OK/CANCEL hints) over `protosaveload.gfx`; rows from
+  `SaveDirectory::scan()`; dim QUIT; CANCEL/B/Esc -> MAIN MENU; OK/double
+  tap -> `sgm_LoadGame`/Loading.  Spec: `SPECS/save_picker.md`.
+* Reference: `Prototype Real Game Images/save game select.jpg`; fixtures
+  `storage.gfx` (31289 B), `protolistsaveimages.gfx` (4241 B),
+  `protosaveload.gfx` (11127 B); decoded AVM1
+  `p136/storage.actions.txt` (5357 lines) + `p136/storage.tree.txt`.
+* Real saves: `Saves/slot-A.bin` (16600 B), `slot-B.bin` `MEMORY IN
+  DEATH( 2 )` [NORMAL] counter 33 mission e01m01, `profile.bin`.
 ## Open gaps / queue (ROADMAP priorities 2-8)
-1. P1-12b save picker `storage.gfx` + touch CANCEL/OK + dim QUIT.
-2. P1-31 main-menu music (`e02m02_ambient` wrong) + 38-44 s audio delay +
+1. P1-31 P1-31 main-menu music (`e02m02_ambient` wrong) + 38-44 s audio delay +
    UI click gain/cues.
 3. P1-32 QUIT modal (`quit.jpg`); P1-27 CHEAT CODE; P1-30 CREDITS logo.
 4. P1-29b OPTIONS polish: clipped DEFAULT CONTROLLER `Keyboard +`,
