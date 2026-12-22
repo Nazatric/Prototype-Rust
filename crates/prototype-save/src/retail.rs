@@ -35,12 +35,18 @@
 //! 0x00..0x80  slot display name, UTF-16LE, NUL padded
 //! 0x80..0xC0  difficulty string, UTF-16LE, NUL padded
 //! 0xC0..0xC8  u64 save counter (monotonically increasing per save)
+//! 0xC8..0xCE  SlotTime: u16 year, u8 month, day, hour, minute
+//! 0xCE..0xD0  opaque (not checksummed; `0x2e 0x7c` in profile.bin)
+//! 0xD0..0xD2  u16 selection icon (`GetSelectionIcon`)
+//! 0xD2..0xD4  opaque (not checksummed)
 //! 0xD4..0xD8  u32 CRC-32/MPEG-2 checksum
 //! ```
 //!
-//! Everything else in the header (`0xC8..0xD4`) is not covered by the
-//! checksum and contains engine leftovers; it is exposed as opaque
-//! bytes rather than given a false meaning.
+//! `0xC8..0xD4` is not covered by the checksum.  `0xC8..0xCE` and
+//! `0xD0..0xD2` are decoded because the storage dialog reads them
+//! (`FUN_108748a0` record +0xD0..+0xDA, `storagedialog.cpp`
+//! `GetSelectionDate`/`GetSelectionTime`/`GetSelectionIcon`); the two
+//! remaining words are kept opaque rather than guessed.
 //!
 //! Body layout (fixed capacity buffer):
 //!
@@ -90,6 +96,12 @@ pub const NAME_LEN: usize = 0x80;
 pub const DIFFICULTY_LEN: usize = 0x40;
 /// Save-counter offset in the header.
 pub const COUNTER_OFF: usize = 0xC0;
+/// `SlotTime` offset in the header (`0xC8..0xCE`).
+pub const SLOT_TIME_OFF: usize = 0xC8;
+/// `SlotTime` length in the header (year u16 + month/day/hour/minute u8).
+pub const SLOT_TIME_LEN: usize = 6;
+/// Selection thumbnail index (u16) at `header[0xD0..0xD2]` (`GetSelectionIcon`).
+pub const ICON_OFF: usize = 0xD0;
 /// Checksum offset in the header.
 pub const CHECKSUM_OFF: usize = 0xD4;
 /// Body header length (used length + magic).
@@ -167,6 +179,83 @@ impl fmt::Display for RetailError {
 
 impl std::error::Error for RetailError {}
 
+/// Timestamp stored inside the save header at `0xC8..0xCE`.
+///
+/// The engine records it in `FUN_10874a40` via `core::GetDate` and the
+/// storage dialog formats it with `GetSelectionDate` / `GetSelectionTime`
+/// (`re/arefaris/src/code/engine/frontend/storagedialog.cpp`).  `hour >= 0x18`
+/// is the engine's "no timestamp" sentinel (both strings empty).
+///
+/// [EVIDENCE: `prototypeenginef.dll` `FUN_108748a0` `mov byte ptr [ebp+0xd4],
+/// 0x18` sets the record's hour byte, which is `header[0xCC]`; real
+/// `Saves/slot-A.bin` bytes `C8..CE` = `ea 07 0a 1f 01 06` =
+/// 2026-10-31 01:06; `Saves/slot-B.bin` = `ea 07 0b 1a 0f 27` =
+/// 2026-11-26 15:39; `storagedialog.cpp` `GetSelectionDate`/`GetSelectionTime`]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SlotTime {
+    pub year: u16,
+    pub month: u8,
+    pub day: u8,
+    pub hour: u8,
+    pub minute: u8,
+}
+
+impl SlotTime {
+    /// Decode the six bytes at `header[0xC8..0xCE]`.
+    pub fn from_bytes(bytes: &[u8; SLOT_TIME_LEN]) -> Self {
+        Self {
+            year: u16::from_le_bytes([bytes[0], bytes[1]]),
+            month: bytes[2],
+            day: bytes[3],
+            hour: bytes[4],
+            minute: bytes[5],
+        }
+    }
+
+    /// Encode back to the six header bytes.
+    pub fn to_bytes(self) -> [u8; SLOT_TIME_LEN] {
+        let y = self.year.to_le_bytes();
+        [y[0], y[1], self.month, self.day, self.hour, self.minute]
+    }
+
+    /// The engine's empty timestamp sentinel (`hour >= 0x18`).
+    pub fn is_empty(self) -> bool {
+        self.hour >= 0x18
+    }
+
+    /// `GetSelectionDate`: `"%d/%d/%d"` with month/day/year, or empty for
+    /// the sentinel hour.
+    ///
+    /// [EVIDENCE: `storagedialog.cpp` `GetSelectionDate`; retail
+    /// `save game select.jpg` shows `10/31/2026` and `11/26/2026`]
+    pub fn date_string(self) -> String {
+        if self.is_empty() {
+            String::new()
+        } else {
+            format!("{}/{}/{}", self.month, self.day, self.year)
+        }
+    }
+
+    /// `GetSelectionTime`: `"%d:%.2d %s"` 12-hour clock (`0` -> `12 AM`,
+    /// `>= 12` -> PM, `> 12` subtract 12), or empty for the sentinel hour.
+    ///
+    /// [EVIDENCE: `storagedialog.cpp` `GetSelectionTime`; retail
+    /// `save game select.jpg` shows `1:06 AM` and `3:39 PM`]
+    pub fn time_string(self) -> String {
+        if self.is_empty() {
+            return String::new();
+        }
+        let mut hour = self.hour;
+        let suffix = if hour >= 12 { "PM" } else { "AM" };
+        if hour == 0 {
+            hour = 12;
+        } else if hour > 12 {
+            hour -= 12;
+        }
+        format!("{}:{:02} {}", hour, self.minute, suffix)
+    }
+}
+
 /// A parsed retail save container.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RetailSave {
@@ -177,6 +266,11 @@ pub struct RetailSave {
     pub difficulty: String,
     /// The checksummed 64-bit save counter at `header[0xC0..0xC8]`.
     pub counter: u64,
+    /// Save timestamp at `header[0xC8..0xCE]` (`SlotTime`).
+    pub slot_time: SlotTime,
+    /// Selection thumbnail index (`GetSelectionIcon`, `header[0xD0..0xD2]`);
+    /// 1-based into `protolistsaveimages.gfx` `slotImage` (33 frames).
+    pub icon: u16,
     /// Stored CRC-32/MPEG-2 checksum.
     pub checksum: u32,
     /// Whole fixed-capacity body buffer (`0x4000` slot, `0x1400` profile).
@@ -556,6 +650,10 @@ fn parse_with_kind(bytes: &[u8], kind: RetailKind) -> Result<RetailSave, RetailE
             got: magic,
         });
     }
+    let time_bytes: [u8; SLOT_TIME_LEN] = header
+        [SLOT_TIME_OFF..SLOT_TIME_OFF + SLOT_TIME_LEN]
+        .try_into()
+        .unwrap();
     Ok(RetailSave {
         kind,
         name: decode_utf16_field(&header[0..NAME_LEN], "name")?,
@@ -566,6 +664,8 @@ fn parse_with_kind(bytes: &[u8], kind: RetailKind) -> Result<RetailSave, RetailE
         counter: u64::from_le_bytes(
             header[COUNTER_OFF..COUNTER_OFF + 8].try_into().unwrap(),
         ),
+        slot_time: SlotTime::from_bytes(&time_bytes),
+        icon: u16::from_le_bytes(header[ICON_OFF..ICON_OFF + 2].try_into().unwrap()),
         checksum: stored,
         body: body.to_vec(),
     })
@@ -635,6 +735,19 @@ mod tests {
         assert_eq!(save.name, "UNEXPECTED FAMILY( 1 )");
         assert_eq!(save.difficulty, "NORMAL");
         assert_eq!(save.counter, 6);
+        assert_eq!(
+            save.slot_time,
+            SlotTime {
+                year: 2026,
+                month: 10,
+                day: 31,
+                hour: 1,
+                minute: 6,
+            }
+        );
+        assert_eq!(save.slot_time.date_string(), "10/31/2026");
+        assert_eq!(save.slot_time.time_string(), "1:06 AM");
+        assert_eq!(save.icon, 3);
         assert_eq!(save.body_used(), 0x37D4);
         assert_eq!(save.body_magic(), SLOT_BODY_MAGIC);
         assert_eq!(save.checksum, container_checksum(&bytes[..HEADER_LEN], &save.body));
@@ -652,6 +765,19 @@ mod tests {
         assert_eq!(save.name, "MEMORY IN DEATH( 2 )");
         assert_eq!(save.difficulty, "NORMAL");
         assert_eq!(save.counter, 0x21);
+        assert_eq!(
+            save.slot_time,
+            SlotTime {
+                year: 2026,
+                month: 11,
+                day: 26,
+                hour: 15,
+                minute: 39,
+            }
+        );
+        assert_eq!(save.slot_time.date_string(), "11/26/2026");
+        assert_eq!(save.slot_time.time_string(), "3:39 PM");
+        assert_eq!(save.icon, 2);
         assert_eq!(save.body_used(), 0x37D4);
         assert_eq!(save.body_magic(), SLOT_BODY_MAGIC);
     }
@@ -932,4 +1058,50 @@ mod tests {
             Err(InnerError::PoolBytesMismatch { .. })
         ));
     }
+
+    #[test]
+    fn slot_time_formats_like_the_storage_dialog() {
+        let noon = SlotTime {
+            year: 2026,
+            month: 1,
+            day: 2,
+            hour: 12,
+            minute: 5,
+        };
+        assert_eq!(noon.date_string(), "1/2/2026");
+        assert_eq!(noon.time_string(), "12:05 PM");
+        let midnight = SlotTime {
+            hour: 0,
+            minute: 0,
+            ..noon
+        };
+        assert_eq!(midnight.time_string(), "12:00 AM");
+        let late = SlotTime {
+            hour: 23,
+            minute: 59,
+            ..noon
+        };
+        assert_eq!(late.time_string(), "11:59 PM");
+        let empty = SlotTime {
+            hour: 0x18,
+            ..noon
+        };
+        assert!(empty.is_empty());
+        assert_eq!(empty.date_string(), "");
+        assert_eq!(empty.time_string(), "");
+        let bytes = empty.to_bytes();
+        assert_eq!(SlotTime::from_bytes(&bytes), empty);
+    }
+
+    #[test]
+    fn profile_slot_time_decodes_but_is_not_a_slot_icon() {
+        let Some(bytes) = read_fixture("profile.bin") else {
+            return;
+        };
+        let save = parse_profile(&bytes).expect("profile parses");
+        assert_eq!(save.slot_time.date_string(), "11/4/2026");
+        assert_eq!(save.slot_time.time_string(), "11:18 AM");
+        assert_eq!(save.icon, 0xCEC0);
+    }
+
 }

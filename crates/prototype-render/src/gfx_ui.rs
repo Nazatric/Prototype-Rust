@@ -453,6 +453,12 @@ impl GfxScreen {
         self.path_labels.get(path).map(String::as_str)
     }
 
+    /// The forced sprite frame stored for a dotted path, if any.  Tests use
+    /// this to prove `SetImage` pinned the right `slotImage` thumbnail.
+    pub fn path_sprite_frame(&self, path: &str) -> Option<u16> {
+        self.path_sprite_frames.get(path).copied()
+    }
+
     /// Every dotted-path text override whose path starts with `prefix`, in
     /// sorted path order.  Used by regression tests that prove a row draws
     /// its value from exactly one text field.

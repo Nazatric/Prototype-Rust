@@ -913,7 +913,7 @@
       "id": "P1-12b",
       "phase": 1,
       "title": "Retail save picker storage.gfx (\"Select entry to load\") + dim QUIT on SaveLoad",
-      "status": "todo",
+      "status": "needs_device_test",
       "evidence_refs": [
         "Prototype Real Game Images/save game select.jpg (DIFFICULTY / slot rows / 03 Create new slot / OK-CANCEL dialog)",
         "re_notes/storage.actions.txt (AVM1)",
@@ -922,7 +922,7 @@
         "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
       ],
       "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
-      "notes": "Replace the static protosaveload.gfx Continue page with the interactive storage.gfx slot picker: title \"Select entry to load\", slot rows from prototype-save::slots (name/difficulty/date/counter), thumbnails, dim QUIT button, OK/CANCEL create-new-slot dialog, selection sound; protosaveload.gfx remains the load transition. p134 device verdict: tapping CONTINUE (LOAD GAME) is a touch dead-end - empty center, QUIT hidden, no BACK/CANCEL/OK hints; needs working retail CANCEL/OK touch exits + storage.gfx picker + dim QUIT. Queued after P1-34; feeds P1-13.",
+      "notes": "Implemented 2026-12-22: PageId::SaveLoad composites shipped art.rcf storage.gfx (root frame 20) over protosaveload.gfx; ScreenInitialize/Initialize02 outcome simulated in Rust (hide mcBackdrop/mcContentBG/mcGridTop/mcGridBottom/mcSlotList/mcSlotListItemAnchor/mcButton2; contentOffset {52,10}; txtDesc y -51.8; buttons dy +56.5/+56.4; title 'Select entry to load'; OK/CANCEL BodyFont 20 hints). paint_saveload keeps QUIT visible dim frame 2 labelled. Rows from SaveDirectory::scan().picker_rows_with_labels: slot-A UNEXPECTED FAMILY #1 1:06 AM 10/31/2026 NORMAL icon 3 frame 2; slot-B MEMORY IN DEATH #2 3:39 PM 11/26/2026 NORMAL icon 2 frame 1; synthetic Create new slot #3 frame 0; saveentry overlay rows at x=709.1 y=159.5+97i, red bar frame 1, text #ffa448/#ffcc99, thumbnails via path frame; page_frame injects surface-space rects slotRow0..3/saveloadOK/saveloadCancel. app.rs: row tap selects, second tap/OK/Enter on Valid logs sgm_LoadGame + enter_loading (world-state restore P1-13 gap), CANCEL/Escape/Backspace -> main menu, arrows move cursor. Offline preview p136/prev_picker/page-saveload-reveal0.png matches retail geometry (title x609..790 y82..100; OK 411..434; CANCEL 921..991; rows x402..1003 pitch 97). SPECS/save_picker.md + boot_and_menus.md 6.10 updated. Gates: save 43, android 218 passed/1 ignored, render 173, gfx 53. Honest differences: retail save game select.jpg is the SAVE flow over DIFFICULTY with dark panel/scrollbar, while load flow follows PC noDialogBox=true (panel/scrollbar hidden); no AVM1 interpreter. APK apk107/prototype-rs-p136.apk (3,289,541 B, md5 616c7bc82776afdf1407f3f17e228a2b) built; device install/tap verification pending (ADB localhost:44797 disconnected).",
       "priority": 2
     },
     {

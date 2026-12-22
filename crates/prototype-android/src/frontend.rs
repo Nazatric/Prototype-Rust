@@ -20,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use prototype_gfx::ImageAtlas;
-use prototype_render::gfx_ui::{GfxFrame, GfxScreen};
+use prototype_render::gfx_ui::{fit_stage, GfxFrame, GfxScreen};
 use prototype_render::ui_bitmaps;
 
 use prototype_engine::missions_load::find_mission_members;
@@ -51,7 +51,7 @@ const MENU_LABEL_KEYS: [(&str, &str); 5] = [
 /// `$AUDIO` and `$PAUSE_CONTROLLER` are the exact `SetLabel` arguments in
 /// `protooptions.gfx`'s `Initialize01`; `$OPTIONS` is its header, and
 /// `$HINT_BACK`/`$HINT_CONFIRM` are the `NavigationHintInit` texts.
-const PAGE_TEXT_KEYS: [&str; 65] = [
+const PAGE_TEXT_KEYS: [&str; 74] = [
     "VIDEO",
     "AUDIO",
     "PAUSE_CONTROLLER",
@@ -133,6 +133,18 @@ const PAGE_TEXT_KEYS: [&str; 65] = [
     "NEXT",
     "PRESS_BUTTON_TO_START",
     "PRESS_BUTTON_TO_START_XENON",
+    // P1-12b: shipped `storage.gfx` save picker (`$SelectLoadEntry`,
+    // `$SelectSaveEntry`, `$NewDataSlot`, `$SlotCorrupted`, `$OK`,
+    // `$CANCEL`, and the `%0:BUTTONxx` hint symbols its AVM1 resolves).
+    "SelectLoadEntry",
+    "SelectSaveEntry",
+    "NewDataSlot",
+    "SlotCorrupted",
+    "OK",
+    "CANCEL",
+    "BJU_SYMBOL",
+    "BGR_SYMBOL",
+    "BAT_SYMBOL",
 ];
 
 // ---------------------------------------------------------------------------
@@ -1608,7 +1620,11 @@ impl PageId {
         match self {
             PageId::Video => 1,
             PageId::Difficulty => 1,
-            PageId::SaveLoad => SAVELOAD_CONTINUE_ROW,
+            // P1-12b: the load picker starts on its first row (retail's
+            // default selection for the load flow is not decoded yet;
+            // `$SelectSaveEntry` starts on the last/new slot instead).
+            // [UNVERIFIED_HYPOTHESIS: first scanned row]
+            PageId::SaveLoad => 0,
             _ => 0,
         }
     }
@@ -1665,6 +1681,10 @@ pub struct LoadedPage {
     /// `NeedsApply()` (working value differs from the committed profile)
     /// and call `mcOverlay.SetNavigationHintVisible(2, bool)`.
     pub hint3_visible: bool,
+    /// P1-12b: the shipped `storage.gfx` save picker composited over
+    /// `protosaveload.gfx` while this page is open.  `Some` only for
+    /// [`PageId::SaveLoad`].
+    pub picker: Option<SavePicker>,
 }
 
 impl Screen {
@@ -2103,22 +2123,17 @@ fn paint_extras(screen: &mut GfxScreen, strings: &[(&'static str, String)], sele
 
 /// Paint `protosaveload.gfx` the way `Initialize01` arrives at on the PC
 /// (`RAD_WIN32`) build: CONTINUE carries `OnHighlight(0)` (frame 1 with the
-/// bracketed amber label); NEW, OPTIONS and EXTRAS are disabled (frame 2,
-/// plain red label); QUIT is `_visible = false`, so it is hidden and left
-/// unlabelled just like the AVM1 branch that never calls its `SetLabel`.
+/// bracketed amber label); NEW, OPTIONS, EXTRAS and QUIT are disabled
+/// (frame 2, plain dim red label).
+///
+/// The shipped PC branch hides `mcBtnQuit` (`_visible = false`); the port
+/// deliberately keeps it as the dim, disabled QUIT row required by the
+/// P1-12b UI (the real `storage.gfx` picker composites over this screen).
 ///
 /// [EVIDENCE: `protosaveload.gfx` AVM1 `Initialize01`; `protoButton`
 /// frames 0 normal / 1 `Highlight` / 2 `Disabled`; `protocontrols.gfx`]
 fn paint_saveload(screen: &mut GfxScreen, strings: &[(&'static str, String)]) {
     for &(placement, key, fallback, enabled) in SAVELOAD_BUTTONS.iter() {
-        if placement == "mcBtnQuit" {
-            // `not (PLATFORM == RAD_WIN32)` is false on PC, so the ActionIf
-            // jumps past the non-PC label/enable path to `_visible = false`.
-            if !screen.hide_placement(placement) {
-                log::warn!("saveload page: '{placement}' missing from protosaveload.gfx");
-            }
-            continue;
-        }
         let text = bible(strings, key).unwrap_or(fallback);
         let (label, frame) = if enabled {
             (option_row_html(&format!("[{text}]"), true), 1u16)
@@ -2128,6 +2143,176 @@ fn paint_saveload(screen: &mut GfxScreen, strings: &[(&'static str, String)]) {
         screen.set_placement_label(placement, label);
         if !screen.set_sprite_frame(placement, frame) {
             log::warn!("saveload page: '{placement}' has no protoButton sprite");
+        }
+    }
+}
+
+// --- P1-12b: the shipped `storage.gfx` save picker ------------------------
+
+/// `art\hud\storage.gfx` — the shipped save/load picker component that
+/// `protosaveload.gfx`'s host flow composites over its base screen.
+const STORAGE_PICKER_MEMBER: &str = r"art\hud\storage.gfx";
+
+/// Root timeline frame of `storage.gfx` holding the settled picker:
+/// `mcContent` sits at x 583.8 on frames 9..21 (the intro slide ends at
+/// frame 9; the content offset is applied on top by `ScreenInitialize`).
+pub const STORAGE_PICKER_FRAME: usize = 20;
+
+/// `storage.gfx` `InitializeSlotList` passes `NUM_VISIBLE_SLOTS` (4) to
+/// `ProtoList.Initialize`; the retail save-select screenshot shows three
+/// rows plus the red bar at the same 97 px pitch.
+///
+/// [EVIDENCE: `storage.gfx` AVM1 `InitializeSlotList` /
+/// `ScreenInitialize`; retail `save game select.jpg` row bands y 111/208/
+/// 305/402 at 1280x720]
+pub const SAVELOAD_VISIBLE_SLOTS: usize = 4;
+
+/// Row pitch in stage pixels (`ProtoList.Initialize(..., 97, ...)`).
+pub const SAVELOAD_ROW_PITCH: f32 = 97.0;
+
+/// Synthetic `saveentry` row origin x: `mcContent` settles at 583.8, the
+/// `contentOffset {52,10}` moves it to 635.8, and `mcSlotListItemAnchor`
+/// sits at local x 73.3 (world 709.1).
+///
+/// [EVIDENCE: `storage.gfx` root frame 20 `mcContent` tx=583.8; sprite 52
+/// child `mcSlotListItemAnchor` tx=73.3; `storage.contentOffset` {52,10}]
+pub const SAVELOAD_ROW_X: f32 = 709.1;
+
+/// First visible row origin y in stage pixels: `ProtoList.Initialize`
+/// places rows at `spacing/2 + spacing*i` under the list anchor at world
+/// y 346.7 + 7.0 = 353.7?  The retail screenshot measures the first row
+/// band at y 111..208 (origin 159.5) and the next at 256.5/353.5; the port
+/// matches the measured retail origins.
+///
+/// [EVIDENCE: retail `save game select.jpg` at 1280x720: row 1 info bbox
+/// y 124..195, row 2 y 221..292, row 3 y 317..332; red bar y 307..400]
+pub const SAVELOAD_ROW_Y: f32 = 159.5;
+
+/// Retail save-select bottom hint hit targets (stage pixels, 1280x720).
+/// The shipped `OK` glyphs measure x 415..435 / y 614..627 and `CANCEL`
+/// x 921..989 / y 614..627; these rectangles keep a fingertip margin and
+/// never overlap the four 97 px row bands (y 111..402).
+///
+/// [EVIDENCE: retail `save game select.jpg` decoded pixel bounds]
+pub const SAVELOAD_OK_RECT: [f32; 4] = [396.0, 598.0, 500.0, 646.0];
+/// `CANCEL` bottom hint hit target (stage pixels, 1280x720).
+pub const SAVELOAD_CANCEL_RECT: [f32; 4] = [860.0, 598.0, 1010.0, 646.0];
+
+/// The live `storage.gfx` picker composited over `protosaveload.gfx` while
+/// the Save/Load page is open.
+pub struct SavePicker {
+    /// The shipped `storage.gfx` movie, configured the way
+    /// `ScreenInitialize` + `Initialize02` arrive for `$SelectLoadEntry`.
+    pub screen: GfxScreen,
+    /// Rows produced by `SaveDirectory::scan().picker_rows_with_labels`:
+    /// valid slots, corrupt slots and the synthetic trailing
+    /// `$NewDataSlot`, in the order `FUN_10875100` + `Initialize01` give.
+    pub rows: Vec<prototype_save::slots::PickerRow>,
+    /// First visible row index (0..=rows.len()); scrolls with selection
+    /// when there are more than [`SAVELOAD_VISIBLE_SLOTS`] rows.
+    pub top: usize,
+    /// `saveentry` export character id (`char#17` in the shipped movie).
+    pub saveentry: u16,
+}
+
+/// `saveentry.txtSaveInfo` HTML for one row: the field's shipped BodyFont
+/// 20 px, `#ffa448` normal / `#ffcc99` highlighted, letterSpacing 2.  The
+/// three `UpdateSlotList` lines are separated by `<br>` because the HTML
+/// parser has no raw-newline handling and `<br>` starts a left paragraph.
+///
+/// [EVIDENCE: `storage.gfx` text 4/5 (normal `#ffa448`) and 15/16
+/// (highlight `#ffcc99`), both BodyFont size 20 letterSpacing 2; AVM1
+/// `UpdateSlotList` builds `episode + "\n" + time + "  " + date + "\n" +
+/// difficulty`]
+fn save_info_html(row: &prototype_save::slots::PickerRow, selected: bool) -> String {
+    let colour = if selected { "#ffcc99" } else { "#ffa448" };
+    let lines: Vec<String> = row
+        .description()
+        .split('\n')
+        .map(|line| escape_html(line))
+        .collect();
+    format!(
+        "<p align=\"left\"><font face=\"BodyFont\" size=\"20\" color=\"{colour}\" \
+         letterSpacing=\"2.000000\" kerning=\"1\">{}</font></p>",
+        lines.join("<br>")
+    )
+}
+
+/// `saveentry.txtSlotIndex` HTML (`SetSlotIndex` text, same BodyFont 20
+/// colours as `txtSaveInfo`).
+fn slot_index_html(row: &prototype_save::slots::PickerRow, selected: bool) -> String {
+    let colour = if selected { "#ffcc99" } else { "#ffa448" };
+    format!(
+        "<p align=\"left\"><font face=\"BodyFont\" size=\"20\" color=\"{colour}\" \
+         letterSpacing=\"2.000000\" kerning=\"1\">{}</font></p>",
+        escape_html(&row.index_text())
+    )
+}
+
+/// Rebuild the synthetic `saveentry` row instances on the picker screen:
+/// visible rows `top..top+NUM_VISIBLE_SLOTS`, `slotRow{i}` named
+/// `saveentry` frame 0 (normal) or frame 1 (highlight + red bar), their
+/// `mcSlotImage` thumbnail pinned to the row's icon frame, and the two
+/// text fields filled from the scanned save record.
+///
+/// [EVIDENCE: `storage.gfx` export `saveentry -> char#17`; sprite 17
+/// frames 0/1/2; `protosaveentry.SetImage` (`gotoAndStop(icon)` 1-based),
+/// `SetSlotIndex`, `SetSaveInfo`; `protolist.gfx` `ProtoList.Initialize`
+/// row pitch 97, `SetUseScrollBar(-319, true, 3, false)`]
+fn paint_saveload_picker(picker: &mut SavePicker, selection: usize) {
+    let visible = SAVELOAD_VISIBLE_SLOTS;
+    if selection < picker.top {
+        picker.top = selection;
+    }
+    if selection >= picker.top + visible {
+        picker.top = selection + 1 - visible;
+    }
+    if picker.top + visible > picker.rows.len() {
+        picker.top = picker.rows.len().saturating_sub(visible);
+    }
+    picker.screen.clear_overlay();
+    for i in 0..visible {
+        let idx = picker.top + i;
+        let Some(row) = picker.rows.get(idx) else {
+            break;
+        };
+        let name = format!("slotRow{i}");
+        let y = SAVELOAD_ROW_Y + SAVELOAD_ROW_PITCH * i as f32;
+        let selected = idx == selection;
+        if !picker.screen.add_overlay_sprite(
+            &name,
+            picker.saveentry,
+            SAVELOAD_ROW_X,
+            y,
+            1.0,
+            if selected { 1 } else { 0 },
+        ) {
+            log::warn!(
+                "saveload picker: saveentry char#{} is not a drawable sprite",
+                picker.saveentry
+            );
+            break;
+        }
+        let image_path = format!("{name}.mcSlotImage");
+        if !picker
+            .screen
+            .set_path_sprite_frame(&image_path, row.image_frame())
+        {
+            log::warn!("saveload picker: '{image_path}' missing from saveentry");
+        }
+        let info_path = format!("{name}.txtSaveInfo");
+        if !picker
+            .screen
+            .set_path_label(&info_path, save_info_html(row, selected))
+        {
+            log::warn!("saveload picker: '{info_path}' missing from saveentry");
+        }
+        let index_path = format!("{name}.txtSlotIndex");
+        if !picker
+            .screen
+            .set_path_label(&index_path, slot_index_html(row, selected))
+        {
+            log::warn!("saveload picker: '{index_path}' missing from saveentry");
         }
     }
 }
@@ -3194,6 +3379,25 @@ impl FrontEnd {
         let page_movie = prototype_gfx::Movie::parse(&page_bytes)
             .map_err(|e| format!("{}: parse failed: {e:?}", id.member()))?;
 
+        // P1-12b: the shipped `storage.gfx` picker composites over
+        // `protosaveload.gfx` and imports `protolistsaveimages.swf`,
+        // `protolist.swf`, `stdframe.swf` and `gfxfontlib.swf`; parse it
+        // here so its imports join the same fetch queue.
+        let storage_bytes = if id == PageId::SaveLoad {
+            match read(&mut file, STORAGE_PICKER_MEMBER) {
+                Some(bytes) => Some(bytes),
+                None => {
+                    log::warn!(
+                        "front-end page: {STORAGE_PICKER_MEMBER} missing from {}",
+                        self.art_archive.display()
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         // Resolve the page's imports and theirs, by SWF basename.  The
         // archive stores the same movies under `art\hud\*.gfx`; the leaf
         // name is what `ImportAssets2` records.
@@ -3203,6 +3407,12 @@ impl FrontEnd {
             .iter()
             .map(|(url, _, _)| url.clone())
             .collect();
+        if let Some(bytes) = storage_bytes.as_ref() {
+            match prototype_gfx::Movie::parse(bytes) {
+                Ok(m) => queue.extend(m.imports.iter().map(|(u, _, _)| u.clone())),
+                Err(e) => log::warn!("front-end page: storage.gfx parse failed: {e:?}"),
+            }
+        }
         while let Some(url) = queue.pop() {
             let base = url.trim_end_matches(".swf").trim_end_matches(".SWF");
             let leaf = base
@@ -3304,10 +3514,11 @@ impl FrontEnd {
         let selection = match id {
             PageId::Difficulty => selection_for_difficulty(self.difficulty),
             PageId::Extras => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
-            PageId::SaveLoad => SAVELOAD_CONTINUE_ROW,
+            PageId::SaveLoad => 0,
             _ => id.initial_selection(),
         };
         let settings = self.profile;
+        let mut picker: Option<SavePicker> = None;
         match id {
             PageId::Options => {
                 let hid = screen.hide_placement("mcOptionBtn3");
@@ -3443,12 +3654,11 @@ impl FrontEnd {
                     format!("<p align=\"left\">{header}</p>"),
                 );
                 paint_saveload(&mut screen, &self.page_strings);
-                if let Some(dir) = self
-                    .art_archive
-                    .parent()
-                    .map(|d| d.join("Saves"))
-                {
-                    let scan = prototype_save::slots::SaveDirectory::scan(&dir);
+                let save_dir = self.art_archive.parent().map(|d| d.join("Saves"));
+                let scan = save_dir
+                    .as_ref()
+                    .map(|d| prototype_save::slots::SaveDirectory::scan(d));
+                if let (Some(dir), Some(scan)) = (save_dir.as_ref(), scan.as_ref()) {
                     let valid = scan.valid_slots().len();
                     let corrupt = scan.corrupt_slots().len();
                     match scan.newest() {
@@ -3468,6 +3678,133 @@ impl FrontEnd {
                             "saveload page: save dir {} -> no valid slot ({valid} valid, {corrupt} corrupt)",
                             dir.display()
                         ),
+                    }
+                }
+                // P1-12b: load the shipped `storage.gfx` picker and compose
+                // it the way `ScreenInitialize` + `Initialize02` do for
+                // `$SelectLoadEntry` (noDialogBox / skipBG / no provided
+                // buttons; contentOffset {52,10}; `mcContent.txtDesc` at
+                // `_y = -272` i.e. -51.8 from its authored -220.2; OK /
+                // CANCEL hints; rows from `SaveDirectory::scan`).
+                if let Some(bytes) = storage_bytes.as_ref() {
+                    match GfxScreen::load(
+                        "storage",
+                        bytes,
+                        |base| {
+                            let base = base
+                                .trim_end_matches(".swf")
+                                .trim_end_matches(".SWF");
+                            let leaf = base
+                                .rsplit(|c| c == '\\' || c == '/')
+                                .next()
+                                .unwrap_or(base);
+                            let key = leaf.to_ascii_lowercase();
+                            fetched
+                                .iter()
+                                .find(|(k, _)| *k == key)
+                                .map(|(_, b)| b.clone())
+                        },
+                        &self.library,
+                    ) {
+                        Ok(mut storage) => {
+                            storage.set_atlas(self.atlas.clone());
+                            for name in [
+                                "mcBackdrop",
+                                "mcContentBG",
+                                "mcGridTop",
+                                "mcGridBottom",
+                                "mcSlotList",
+                                "mcSlotListItemAnchor",
+                                "mcButton2",
+                            ] {
+                                if !storage.hide_placement(name) {
+                                    log::warn!(
+                                        "storage picker: '{name}' missing from storage.gfx"
+                                    );
+                                }
+                            }
+                            for (path, dx, dy) in [
+                                ("mcContent", 52.0f32, 10.0f32),
+                                ("mcContent.txtDesc", 0.0, -51.8),
+                                ("mcContent.mcButton1", 0.0, 56.5),
+                                ("mcContent.mcButton3", 0.0, 56.4),
+                            ] {
+                                if !storage.set_path_offset(path, dx, dy) {
+                                    log::warn!(
+                                        "storage picker: path '{path}' missing for offset"
+                                    );
+                                }
+                            }
+                            let title = self
+                                .page_string("SelectLoadEntry")
+                                .unwrap_or("Select entry to load");
+                            if !storage.set_path_label(
+                                "mcContent.txtDesc",
+                                format!(
+                                    "<p align=\"center\">{}</p>",
+                                    escape_html(title)
+                                ),
+                            ) {
+                                log::warn!(
+                                    "storage picker: mcContent.txtDesc missing for title"
+                                );
+                            }
+                            let ok = self.page_string("OK").unwrap_or("OK");
+                            let cancel = self.page_string("CANCEL").unwrap_or("CANCEL");
+                            if !storage.set_path_label(
+                                "mcContent.mcButton1",
+                                format!(
+                                    "<p align=\"left\"><font size=\"20\">{}</font></p>",
+                                    escape_html(ok)
+                                ),
+                            ) {
+                                log::warn!(
+                                    "storage picker: mcContent.mcButton1 missing for OK"
+                                );
+                            }
+                            if !storage.set_path_label(
+                                "mcContent.mcButton3",
+                                format!(
+                                    "<p align=\"right\"><font size=\"20\">{}</font></p>",
+                                    escape_html(cancel)
+                                ),
+                            ) {
+                                log::warn!(
+                                    "storage picker: mcContent.mcButton3 missing for CANCEL"
+                                );
+                            }
+                            let saveentry = character_named(&storage.movie, "saveentry")
+                                .unwrap_or(17);
+                            let new_label = self
+                                .page_string("NewDataSlot")
+                                .unwrap_or("Create new slot");
+                            let corrupt_label = self
+                                .page_string("SlotCorrupted")
+                                .unwrap_or("Slot corrupted");
+                            let rows = scan
+                                .as_ref()
+                                .map(|s| {
+                                    s.picker_rows_with_labels(new_label, corrupt_label)
+                                })
+                                .unwrap_or_default();
+                            log::info!(
+                                "storage picker: {} row(s) (saveentry char#{saveentry}, {} sprites, {} imports)",
+                                rows.len(),
+                                storage.movie.sprites.len(),
+                                storage.movie.imports.len(),
+                            );
+                            let mut p = SavePicker {
+                                screen: storage,
+                                rows,
+                                top: 0,
+                                saveentry,
+                            };
+                            paint_saveload_picker(&mut p, selection);
+                            picker = Some(p);
+                        }
+                        Err(e) => {
+                            log::warn!("storage picker: storage.gfx load failed: {e}");
+                        }
                     }
                 }
             }
@@ -3540,6 +3877,7 @@ impl FrontEnd {
             skip_reveal: false,
             layout,
             hint3_visible: false,
+            picker,
         });
         self.update_page_hints();
         self.page_revision = self.page_revision.wrapping_add(1);
@@ -3769,16 +4107,21 @@ impl FrontEnd {
             return false;
         };
         if id == PageId::SaveLoad {
-            // `Initialize01` highlights CONTINUE and disables the other
-            // visible rows; there is no cursor movement on this screen.
-            if index != SAVELOAD_CONTINUE_ROW {
-                return false;
-            }
+            // P1-12b: the shipped `storage.gfx` picker rows (valid slots,
+            // corrupt slots and the trailing new-data row) are the cursor
+            // targets; `OnSelectSlotEntry` / `SetSelectedByIndex` move the
+            // red highlight bar and repaint the windowed rows.
             let Some(page) = self.page.as_mut() else {
                 return false;
             };
-            page.selection = SAVELOAD_CONTINUE_ROW;
-            paint_saveload(&mut page.screen, &self.page_strings);
+            let Some(picker) = page.picker.as_mut() else {
+                return false;
+            };
+            if index >= picker.rows.len() {
+                return false;
+            }
+            page.selection = index;
+            paint_saveload_picker(picker, index);
             self.page_revision = self.page_revision.wrapping_add(1);
             return true;
         }
@@ -3875,7 +4218,7 @@ impl FrontEnd {
         let index = match self.page.as_ref().map(|p| p.id) {
             Some(PageId::Difficulty) => selection_for_difficulty(self.difficulty),
             Some(PageId::Extras) => self.extras_selection.min(EXTRAS_BUTTONS.len() - 1),
-            Some(PageId::SaveLoad) => SAVELOAD_CONTINUE_ROW,
+            Some(PageId::SaveLoad) => 0,
             Some(id) => id.initial_selection(),
             None => 0,
         };
@@ -4206,7 +4549,48 @@ impl FrontEnd {
         // The page movie stops on its own last authored frame
         // (`protooptions.gfx`: root frame 2 of 3), not frame 0.
         let root = page.screen.movie.stop_frame.unwrap_or(0);
-        Some(page.screen.frame_with_overlay(root, overlay, w, h))
+        let mut out = page.screen.frame_with_overlay(root, overlay, w, h);
+        // P1-12b: composite the shipped `storage.gfx` picker (settled root
+        // frame 20) over `protosaveload.gfx`; its synthetic `saveentry`
+        // rows, title, OK/CANCEL hints and hit rectangles join the frame.
+        if let Some(picker) = page.picker.as_ref() {
+            let storage = picker
+                .screen
+                .frame(STORAGE_PICKER_FRAME, w, h);
+            out.verts.extend(storage.verts);
+            out.buttons.extend(storage.buttons);
+            out.rects.extend(storage.rects);
+            out.triangles += storage.triangles;
+            out.texts += storage.texts;
+            let fit = fit_stage((1280.0, 720.0), w, h);
+            let map = |r: [f32; 4]| -> [f32; 4] {
+                [
+                    fit.ox + r[0] * fit.scale,
+                    fit.oy + r[1] * fit.scale,
+                    fit.ox + r[2] * fit.scale,
+                    fit.oy + r[3] * fit.scale,
+                ]
+            };
+            for i in 0..SAVELOAD_VISIBLE_SLOTS {
+                if picker.top + i >= picker.rows.len() {
+                    break;
+                }
+                let y0 = 111.0 + SAVELOAD_ROW_PITCH * i as f32;
+                let y1 = y0 + SAVELOAD_ROW_PITCH;
+                out.rects
+                    .insert(format!("slotRow{i}"), map([402.0, y0, 1003.0, y1]));
+            }
+            out.rects.insert("saveloadOK".to_string(), map(SAVELOAD_OK_RECT));
+            out.rects
+                .insert("saveloadCancel".to_string(), map(SAVELOAD_CANCEL_RECT));
+        }
+        Some(out)
+    }
+
+    /// P1-12b: the live `storage.gfx` picker composited over the Save/Load
+    /// page, if that page is open and the movie loaded.
+    pub fn page_picker(&self) -> Option<&SavePicker> {
+        self.page.as_ref().and_then(|p| p.picker.as_ref())
     }
 
     // --- the shipped developer menu -----------------------------------
@@ -7773,11 +8157,16 @@ mod tests {
     }
 
     /// P1-12: `protosaveload.gfx` opens as the shipped load screen — header
-    /// `$LOAD_GAME`, only CONTINUE enabled and highlighted (`[CONTINUE]`
-    /// amber frame 1), NEW/OPTIONS/EXTRAS disabled (red frame 2), QUIT +
-    /// `mcStorageBackdrop` + `mcStatic` hidden on the PC (`RAD_WIN32`)
-    /// branch.  The real `Saves/` directory maps through
-    /// `prototype_save::slots` (newest = `slot-B.bin`, counter 33).
+    /// `$LOAD_GAME`, CONTINUE highlighted (`[CONTINUE]` amber frame 1),
+    /// NEW/OPTIONS/EXTRAS disabled (red frame 2), QUIT dim-disabled
+    /// (frame 2, labelled) per the P1-12b UI, `mcStorageBackdrop` +
+    /// `mcStatic` hidden on the PC (`RAD_WIN32`) branch.
+    ///
+    /// P1-12b: the shipped `storage.gfx` picker is composited over it: title
+    /// `Select entry to load`, three rows scanned from the real `Saves/`
+    /// directory (slot-A, slot-B, synthetic new slot), OK/CANCEL hints, the
+    /// red selection bar on row 0, thumbnails pinned to the slot icons, and
+    /// row/OK/CANCEL hit rectangles.
     #[test]
     fn the_saveload_page_loads_as_the_shipped_load_screen() {
         let Some(path) = retail_art() else {
@@ -7787,12 +8176,12 @@ mod tests {
         let mut fe = FrontEnd::load(std::slice::from_ref(&path)).expect("load front-end");
         fe.open_page(PageId::SaveLoad).expect("open saveload");
         assert_eq!(fe.page_id(), Some(PageId::SaveLoad));
-        assert_eq!(fe.page_selection(), 1, "CONTINUE is the fixed focus");
+        assert_eq!(fe.page_selection(), 0, "the picker opens on its first row");
         assert_eq!(fe.page_reveal_frames(), 0, "saveload has no INTRO container");
 
         let page = fe.page.as_ref().expect("page loaded");
         let screen = &page.screen;
-        for name in ["mcStatic", "mcStorageBackdrop", "mcBtnQuit"] {
+        for name in ["mcStatic", "mcStorageBackdrop"] {
             assert!(screen.is_hidden(name), "{name} must be hidden on PC");
         }
         let label = |placement: &str| {
@@ -7810,23 +8199,96 @@ mod tests {
         assert!(label("mcBtnOptions").contains("#c80000") && !label("mcBtnOptions").contains('['));
         assert!(label("mcBtnCredits").contains("EXTRAS"));
         assert!(label("mcBtnCredits").contains("#c80000") && !label("mcBtnCredits").contains('['));
+        assert!(label("mcBtnQuit").contains("QUIT"), "dim QUIT keeps its label");
         assert!(label("mcScreenName").contains("LOAD GAME"));
         assert_eq!(
             screen.forced_sprite_frame("mcBtnContinue"),
             Some(1),
             "OnHighlight frames the CONTINUE row"
         );
-        for name in ["mcBtnNew", "mcBtnOptions", "mcBtnCredits"] {
+        for name in ["mcBtnNew", "mcBtnOptions", "mcBtnCredits", "mcBtnQuit"] {
             assert_eq!(
                 screen.forced_sprite_frame(name),
                 Some(2),
                 "{name} disabled frame"
             );
         }
-        assert!(
-            screen.forced_sprite_frame("mcBtnQuit").is_none(),
-            "the hidden PC QUIT row is never labelled/enabled"
+        assert!(!screen.is_hidden("mcBtnQuit"), "P1-12b keeps QUIT dim-visible");
+
+        // P1-12b: the storage.gfx picker composited over the page.
+        let picker = fe.page_picker().expect("storage picker loaded");
+        assert_eq!(picker.screen.name, "storage");
+        assert_eq!(picker.top, 0);
+        for hidden in [
+            "mcBackdrop",
+            "mcContentBG",
+            "mcGridTop",
+            "mcGridBottom",
+            "mcSlotList",
+            "mcSlotListItemAnchor",
+            "mcButton2",
+        ] {
+            assert!(
+                picker.screen.is_hidden(hidden),
+                "storage.gfx {hidden} must be hidden (noDialogBox/skipBG)"
+            );
+        }
+        assert_eq!(picker.screen.path_offset("mcContent"), Some((52.0, 10.0)));
+        assert_eq!(
+            picker.screen.path_offset("mcContent.txtDesc"),
+            Some((0.0, -51.8))
         );
+        assert!(picker
+            .screen
+            .path_label("mcContent.txtDesc")
+            .is_some_and(|l| l.contains("Select entry to load")));
+        assert!(picker
+            .screen
+            .path_label("mcContent.mcButton1")
+            .is_some_and(|l| l.contains("OK")));
+        assert!(picker
+            .screen
+            .path_label("mcContent.mcButton3")
+            .is_some_and(|l| l.contains("CANCEL")));
+        if let Some(scan) = fe.scan_saves() {
+            if scan.slots[0].valid().is_some() && scan.slots[1].valid().is_some() {
+                assert_eq!(picker.rows.len(), 3);
+                assert_eq!(picker.rows[0].episode, "UNEXPECTED FAMILY");
+                assert_eq!(picker.rows[0].save_number, 1);
+                assert_eq!(picker.rows[0].time, "1:06 AM");
+                assert_eq!(picker.rows[0].date, "10/31/2026");
+                assert_eq!(picker.rows[0].difficulty, "NORMAL");
+                assert_eq!(picker.rows[1].episode, "MEMORY IN DEATH");
+                assert_eq!(picker.rows[1].save_number, 2);
+                assert_eq!(picker.rows[1].time, "3:39 PM");
+                assert_eq!(picker.rows[1].date, "11/26/2026");
+                assert_eq!(
+                    picker.rows[2].state,
+                    prototype_save::slots::PickerRowState::New
+                );
+                assert_eq!(picker.rows[2].episode, "Create new slot");
+            }
+        }
+        assert!(picker.screen.forced_sprite_frame("slotRow0") == Some(1));
+        assert!(picker
+            .screen
+            .path_label("slotRow0.txtSaveInfo")
+            .is_some_and(|l| l.contains("UNEXPECTED FAMILY") && l.contains("#ffcc99")));
+        assert!(picker
+            .screen
+            .path_label("slotRow0.txtSlotIndex")
+            .is_some_and(|l| l.contains("01")));
+        let rows = picker.rows.clone();
+        assert_eq!(
+            picker.screen.path_sprite_frame("slotRow0.mcSlotImage"),
+            Some(rows[0].image_frame())
+        );
+        if rows.len() > 1 {
+            assert_eq!(
+                picker.screen.path_sprite_frame("slotRow1.mcSlotImage"),
+                Some(rows[1].image_frame())
+            );
+        }
 
         let frame = fe
             .page_frame(0, PAGE_OVERLAY_SETTLED, 1280.0, 720.0)
@@ -7840,9 +8302,15 @@ mod tests {
         rows.sort_unstable();
         assert_eq!(
             rows,
-            vec!["mcBtnContinue", "mcBtnCredits", "mcBtnNew", "mcBtnOptions"]
+            vec![
+                "mcBtnContinue",
+                "mcBtnCredits",
+                "mcBtnNew",
+                "mcBtnOptions",
+                "mcBtnQuit"
+            ]
         );
-        for hidden in ["mcBtnQuit", "mcStatic", "mcStorageBackdrop"] {
+        for hidden in ["mcStatic", "mcStorageBackdrop", "mcBackdrop", "mcContentBG"] {
             assert!(!frame.rects.contains_key(hidden), "{hidden} must not draw");
         }
         for shown in ["mcBtnContinue", "mcBtnNew", "mcBtnOptions", "mcBtnCredits", "mcScreenName"] {
@@ -7852,6 +8320,9 @@ mod tests {
                 frame.rects.keys().collect::<Vec<_>>()
             );
         }
+        for hit in ["slotRow0", "saveloadOK", "saveloadCancel"] {
+            assert!(frame.rects.contains_key(hit), "{hit} hit rect missing");
+        }
         let cont = frame.rects.get("mcBtnContinue").copied().expect("continue rect");
         let (cx, cy) = ((cont[0] + cont[2]) * 0.5, (cont[1] + cont[3]) * 0.5);
         assert_eq!(
@@ -7859,12 +8330,39 @@ mod tests {
                 .map(|b| b.placement.as_str()),
             Some("mcBtnContinue")
         );
+        // Row 0's band is y 111..208, x 402..1003 at 1280x720; OK and CANCEL
+        // sit at the retail bottom-hint positions.
+        let row0 = frame.rects.get("slotRow0").copied().expect("slotRow0 rect");
+        assert!(row0[0] <= 402.0 && row0[2] >= 1003.0, "row0 x {row0:?}");
+        assert!(row0[1] <= 111.0 && row0[3] >= 208.0, "row0 y {row0:?}");
+        let ok = frame.rects.get("saveloadOK").copied().expect("OK rect");
+        assert!(ok[0] <= 420.0 && ok[2] >= 420.0 && ok[1] <= 622.0 && ok[3] >= 622.0);
+        let cancel = frame
+            .rects
+            .get("saveloadCancel")
+            .copied()
+            .expect("CANCEL rect");
+        assert!(cancel[0] <= 950.0 && cancel[2] >= 950.0 && cancel[1] <= 622.0 && cancel[3] >= 622.0);
 
-        // Disabled rows cannot take focus; CONTINUE is the only selection.
-        assert!(!fe.page_select(0));
-        assert!(!fe.page_select(2));
+        // Rows are the selection targets; row 1 moves the red bar and
+        // paints the `#ffcc99` highlight text, out-of-range rows fail.
         assert!(fe.page_select(1));
         assert_eq!(fe.page_selection(), 1);
+        let picker = fe.page_picker().expect("picker");
+        assert_eq!(picker.screen.forced_sprite_frame("slotRow0"), Some(0));
+        assert_eq!(picker.screen.forced_sprite_frame("slotRow1"), Some(1));
+        assert!(picker
+            .screen
+            .path_label("slotRow1.txtSaveInfo")
+            .is_some_and(|l| l.contains("#ffcc99")));
+        assert!(picker
+            .screen
+            .path_label("slotRow0.txtSaveInfo")
+            .is_some_and(|l| l.contains("#ffa448")));
+        if rows.len() == 3 {
+            assert!(fe.page_select(2));
+            assert!(!fe.page_select(3));
+        }
 
         // The Save/Load page's log path scans <art parent>/Saves through
         // the decoded slot mapping; with the shipped fixtures slot B is the

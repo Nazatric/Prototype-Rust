@@ -42,7 +42,8 @@
 use std::path::{Path, PathBuf};
 
 use crate::retail::{
-    self, RetailKind, RetailSave, HEADER_LEN, NAME_LEN, DIFFICULTY_LEN, COUNTER_OFF,
+    self, RetailKind, RetailSave, SlotTime, COUNTER_OFF, DIFFICULTY_LEN, HEADER_LEN, ICON_OFF,
+    NAME_LEN, SLOT_TIME_LEN, SLOT_TIME_OFF,
 };
 
 /// Number of save slots (`settings+0x750`, copied to `[0x1131671c]`).
@@ -245,6 +246,225 @@ impl SaveDirectory {
     }
 }
 
+/// English fallback for `$NewDataSlot` (textbible.tsv line 2497).
+pub const NEW_DATA_SLOT_TEXT: &str = "Create new slot";
+/// English fallback for `$SlotCorrupted` (textbible.tsv line 2498).
+pub const SLOT_CORRUPTED_TEXT: &str = "Slot corrupted";
+
+/// Which kind of host record a `storage.gfx` picker row came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PickerRowState {
+    /// Existing container that passed validation (`FUN_108748a0` state 1).
+    Valid,
+    /// File present but invalid (`FUN_108748a0` state 2, name `SlotCorrupted`).
+    Corrupt,
+    /// Synthetic trailing `NewDataSlot` record (`FUN_10875100` state 0).
+    New,
+}
+
+/// One row of the `storage.gfx` `Select entry to load` / `Select entry to
+/// save` picker, after the host scan (`FUN_10875100`) and the AVM1
+/// `Initialize01` name/gap post-processing.
+///
+/// [EVIDENCE: `prototypeenginef.dll` `FUN_108748a0` (0xE0-byte record:
+/// state +0x00, slot index +0x04, name +0x08, difficulty +0x88, counter
+/// +0xC8, SlotTime +0xD0, icon +0xD8), `FUN_10875100` (walk slots 0..19,
+/// append the first free index as `NewDataSlot`), `storage.gfx`
+/// `Initialize01` (parse trailing `( N )`, gap splice); `storagedialog.cpp`
+/// `GetSelectionName/Icon/Date/Time/Detail`]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PickerRow {
+    /// Physical slot index `0..=19` (the record's `slotIndex`).
+    pub slot_index: u8,
+    /// Valid save, corrupt file, or the synthetic new-data row.
+    pub state: PickerRowState,
+    /// Display name with the trailing `( N )` removed.
+    pub episode: String,
+    /// Save number shown in `txtSlotIndex` (`SetSlotIndex` zero-pads < 10).
+    pub save_number: u32,
+    /// `GetSelectionDate` (`10/31/2026`), or empty for no/sentinel time.
+    pub date: String,
+    /// `GetSelectionTime` (`1:06 AM`), or empty for no/sentinel time.
+    pub time: String,
+    /// `GetSelectionDetail` (difficulty; empty for new/corrupt rows).
+    pub difficulty: String,
+    /// `GetSelectionIcon` (1-based into `slotImage`; 0 -> frame 0).
+    pub icon: u16,
+}
+
+impl PickerRow {
+    /// The three-line `UpdateSlotList` string:
+    /// `episode + "\n" + time + "  " + date + "\n" + difficulty`.
+    pub fn description(&self) -> String {
+        format!(
+            "{}\n{}  {}\n{}",
+            self.episode, self.time, self.date, self.difficulty
+        )
+    }
+
+    /// Zero-based `protolistsaveimages.gfx` `slotImage` frame for the
+    /// thumbnail: `SetImage(icon)` calls `gotoAndStop(icon)` (1-based) when
+    /// `1 <= icon <= 33`, else frame 0 (`gotoAndStop(1)`).
+    ///
+    /// [EVIDENCE: `storage.gfx` `protosaveentry.SetImage`; 33-frame
+    /// `slotImage` export in `protolistsaveimages.gfx`]
+    pub fn image_frame(&self) -> u16 {
+        if (1..=33).contains(&self.icon) {
+            self.icon - 1
+        } else {
+            0
+        }
+    }
+
+    /// `txtSlotIndex` text: `SetSlotIndex` prefixes a zero below 10.
+    pub fn index_text(&self) -> String {
+        if self.save_number < 10 {
+            format!("{:02}", self.save_number)
+        } else {
+            self.save_number.to_string()
+        }
+    }
+}
+
+/// Split a retail slot name the way `storage.gfx` `Initialize01` does:
+/// when the name contains `"( "`, the save number is
+/// `toNumber(substring(pos+2, len-2))` and the episode is the prefix
+/// before `"( "`; otherwise the episode is the whole name and the save
+/// number is the selection index + 1 (`fallback_number`).
+///
+/// [EVIDENCE: `storage.gfx` `Initialize01` AVM1: `indexOf("( ")` /
+/// `lastIndexOf("( ")`, `substring`, `toNumber`]
+pub fn split_episode_number(name: &str, fallback_number: u32) -> (String, u32, bool) {
+    let Some(pos) = name.rfind("( ") else {
+        return (name.to_string(), fallback_number, false);
+    };
+    let num_text = if name.ends_with(" )") && name.len() >= pos + 5 {
+        &name[pos + 2..name.len() - 2]
+    } else {
+        &name[pos + 2..]
+    };
+    let number = num_text.trim().parse::<u32>().unwrap_or(0);
+    (name[..pos].to_string(), number, true)
+}
+
+impl SaveDirectory {
+    /// Build the rows `storage.gfx` shows for `Select entry to load` /
+    /// `Select entry to save`, reproducing the retail host scan and
+    /// `Initialize01` post-processing:
+    ///
+    /// 1. Walk physical slots `0..19`; valid and corrupt files become
+    ///    records in physical order, empty slots are skipped (corrupt
+    ///    rows carry the localized `SlotCorrupted` name and empty
+    ///    date/time/difficulty/icon).
+    /// 2. If any slot is empty, append a `NewDataSlot` record for the
+    ///    first empty physical index (localized `Create new slot`).
+    /// 3. Each record gets `default saveNumber = selection index + 1`;
+    ///    names containing `"( "` override it with the parsed number.
+    /// 4. While walking numbered names, the first jump `saveNumber >
+    ///    previous + 1` remembers the gap position and missing number.
+    ///    If the last record is `NewDataSlot` the synthesized row is
+    ///    moved into that gap and given the missing number.
+    ///
+    /// [EVIDENCE: `FUN_10875100`; `storage.gfx` `Initialize01`;
+    /// `FUN_108748a0`; `storagedialog.cpp` `GetSelectionDate/Time`]
+    pub fn picker_rows(&self) -> Vec<PickerRow> {
+        self.picker_rows_with_labels(NEW_DATA_SLOT_TEXT, SLOT_CORRUPTED_TEXT)
+    }
+
+    /// [`picker_rows`](Self::picker_rows) with the text-bible labels for
+    /// `$NewDataSlot` and `$SlotCorrupted`.
+    pub fn picker_rows_with_labels(
+        &self,
+        new_data_slot: &str,
+        slot_corrupted: &str,
+    ) -> Vec<PickerRow> {
+        // (slot_index, state, raw display name, date, time, difficulty, icon)
+        let mut records: Vec<(u8, PickerRowState, String, String, String, String, u16)> =
+            Vec::new();
+        for (i, state) in self.slots.iter().enumerate() {
+            match state {
+                SlotState::Valid(info) => {
+                    records.push((
+                        i as u8,
+                        PickerRowState::Valid,
+                        info.name().to_string(),
+                        info.save.slot_time.date_string(),
+                        info.save.slot_time.time_string(),
+                        info.difficulty().to_string(),
+                        info.save.icon,
+                    ));
+                }
+                SlotState::Corrupt(_) => {
+                    records.push((
+                        i as u8,
+                        PickerRowState::Corrupt,
+                        slot_corrupted.to_string(),
+                        String::new(),
+                        String::new(),
+                        String::new(),
+                        0,
+                    ));
+                }
+                SlotState::Empty => {}
+            }
+        }
+        if let Some(free) = self.first_free_slot() {
+            records.push((
+                free,
+                PickerRowState::New,
+                new_data_slot.to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                0,
+            ));
+        }
+
+        let mut rows: Vec<PickerRow> = Vec::with_capacity(records.len());
+        let mut gap: Option<(usize, u32)> = None;
+        let mut prev_number: u32 = 0;
+        for (i, (slot_index, state, raw_name, date, time, difficulty, icon)) in
+            records.into_iter().enumerate()
+        {
+            let fallback = (i + 1) as u32;
+            let (episode, mut save_number, numbered) =
+                split_episode_number(&raw_name, fallback);
+            if numbered {
+                if gap.is_none() && save_number > prev_number.saturating_add(1) {
+                    gap = Some((i, prev_number + 1));
+                }
+                prev_number = save_number;
+            }
+            // `Initialize01` keeps the original name when there is no
+            // "( " suffix; split_episode_number already does that.
+            save_number = if numbered { save_number } else { fallback };
+            rows.push(PickerRow {
+                slot_index,
+                state,
+                episode,
+                save_number,
+                date,
+                time,
+                difficulty,
+                icon,
+            });
+        }
+        let last_is_new = rows
+            .last()
+            .is_some_and(|r| r.state == PickerRowState::New);
+        if last_is_new {
+            if let Some((insert_at, missing)) = gap {
+                if let Some(mut new_slot) = rows.pop() {
+                    new_slot.save_number = missing;
+                    let at = insert_at.min(rows.len());
+                    rows.insert(at, new_slot);
+                }
+            }
+        }
+        rows
+    }
+}
+
 fn scan_one(
     dir: &Path,
     index: u8,
@@ -314,10 +534,35 @@ pub fn synth_file(
     counter: u64,
     body_payload: Option<&[u8]>,
 ) -> Vec<u8> {
+    synth_file_full(
+        kind,
+        name,
+        difficulty,
+        counter,
+        SlotTime::default(),
+        0,
+        body_payload,
+    )
+}
+
+/// [`synth_file`] with the header's `SlotTime` and selection icon set.
+#[doc(hidden)]
+pub fn synth_file_full(
+    kind: RetailKind,
+    name: &str,
+    difficulty: &str,
+    counter: u64,
+    slot_time: SlotTime,
+    icon: u16,
+    body_payload: Option<&[u8]>,
+) -> Vec<u8> {
     let mut header = vec![0u8; HEADER_LEN];
     write_utf16(&mut header[0..NAME_LEN], name);
     write_utf16(&mut header[NAME_LEN..NAME_LEN + DIFFICULTY_LEN], difficulty);
     header[COUNTER_OFF..COUNTER_OFF + 8].copy_from_slice(&counter.to_le_bytes());
+    header[SLOT_TIME_OFF..SLOT_TIME_OFF + SLOT_TIME_LEN]
+        .copy_from_slice(&slot_time.to_bytes());
+    header[ICON_OFF..ICON_OFF + 2].copy_from_slice(&icon.to_le_bytes());
 
     let cap = kind.body_capacity();
     let mut body = vec![0u8; cap];
@@ -535,4 +780,99 @@ mod tests {
         assert_eq!(scan.newest(), None);
         assert_eq!(scan.first_free_slot(), Some(0));
     }
+
+    #[test]
+    fn real_slots_build_the_retail_picker_rows() {
+        let dir = fixture_dir();
+        if !dir.join("slot-A.bin").is_file() || !dir.join("slot-B.bin").is_file() {
+            eprintln!("skipping: no retail saves at {}", dir.display());
+            return;
+        }
+        let scan = SaveDirectory::scan(&dir);
+        let rows = scan.picker_rows();
+        assert_eq!(rows.len(), 3, "slot-A, slot-B and NewDataSlot for slot-C");
+        assert_eq!(rows[0].state, PickerRowState::Valid);
+        assert_eq!(rows[0].slot_index, 0);
+        assert_eq!(rows[0].episode, "UNEXPECTED FAMILY");
+        assert_eq!(rows[0].save_number, 1);
+        assert_eq!(rows[0].index_text(), "01");
+        assert_eq!(rows[0].date, "10/31/2026");
+        assert_eq!(rows[0].time, "1:06 AM");
+        assert_eq!(rows[0].difficulty, "NORMAL");
+        assert_eq!(rows[0].icon, 3);
+        assert_eq!(rows[0].image_frame(), 2);
+        assert_eq!(
+            rows[0].description(),
+            "UNEXPECTED FAMILY\n1:06 AM  10/31/2026\nNORMAL"
+        );
+        assert_eq!(rows[1].episode, "MEMORY IN DEATH");
+        assert_eq!(rows[1].save_number, 2);
+        assert_eq!(rows[1].date, "11/26/2026");
+        assert_eq!(rows[1].time, "3:39 PM");
+        assert_eq!(rows[1].icon, 2);
+        assert_eq!(rows[1].image_frame(), 1);
+        assert_eq!(rows[2].state, PickerRowState::New);
+        assert_eq!(rows[2].slot_index, 2);
+        assert_eq!(rows[2].episode, "Create new slot");
+        assert_eq!(rows[2].save_number, 3);
+        assert_eq!(rows[2].index_text(), "03");
+        assert_eq!(rows[2].description(), "Create new slot\n  \n");
+        assert_eq!(rows[2].image_frame(), 0, "NewDataSlot uses frame 0 logo");
+    }
+
+    #[test]
+    fn picker_rows_fill_a_gap_with_the_new_slot() {
+        let tmp = TempDir::new("picker-gap");
+        let time = SlotTime {
+            year: 2026,
+            month: 11,
+            day: 26,
+            hour: 15,
+            minute: 39,
+        };
+        // Slot A empty, slot B numbered "( 2 )": Initialize01 finds the gap
+        // after the first record and moves NewDataSlot into it with 01.
+        let b = synth_file_full(
+            RetailKind::Slot,
+            "MEMORY IN DEATH( 2 )",
+            "NORMAL",
+            33,
+            time,
+            2,
+            None,
+        );
+        std::fs::write(tmp.0.join("slot-B.bin"), &b).unwrap();
+        let scan = SaveDirectory::scan(&tmp.0);
+        let rows = scan.picker_rows();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].state, PickerRowState::New);
+        assert_eq!(rows[0].slot_index, 0, "first empty physical slot");
+        assert_eq!(rows[0].save_number, 1);
+        assert_eq!(rows[1].state, PickerRowState::Valid);
+        assert_eq!(rows[1].slot_index, 1);
+        assert_eq!(rows[1].episode, "MEMORY IN DEATH");
+        assert_eq!(rows[1].save_number, 2);
+    }
+
+    #[test]
+    fn picker_rows_keep_corrupt_files_visible() {
+        let tmp = TempDir::new("picker-corrupt");
+        let a = synth_file(RetailKind::Slot, "SLOT A( 1 )", "NORMAL", 1, None);
+        std::fs::write(tmp.0.join("slot-A.bin"), &a).unwrap();
+        std::fs::write(tmp.0.join("slot-B.bin"), b"broken").unwrap();
+        let scan = SaveDirectory::scan(&tmp.0);
+        let rows = scan.picker_rows_with_labels("NEW SLOT", "CORRUPT");
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[1].state, PickerRowState::Corrupt);
+        assert_eq!(rows[1].episode, "CORRUPT");
+        assert_eq!(rows[1].save_number, 2);
+        assert_eq!(rows[1].date, "");
+        assert_eq!(rows[1].time, "");
+        assert_eq!(rows[1].difficulty, "");
+        assert_eq!(rows[1].image_frame(), 0);
+        assert_eq!(rows[2].state, PickerRowState::New);
+        assert_eq!(rows[2].episode, "NEW SLOT");
+        assert_eq!(rows[2].slot_index, 2);
+    }
+
 }

@@ -786,21 +786,30 @@ and `mcOverlay.OnInit(0.0)`; `WaitForLoadComplete` reads `sgm_IsActive` /
 [EVIDENCE: `re_notes/protosaveload.actions.txt`; `protosaveload.gfx` display
 tree `p111/ps.txt`; `prototypeenginef.dll` gfx path table `0x1109ca14`]
 
-Port page `PageId::SaveLoad` (`art\hud\protosaveload.gfx`, title
-`LOAD_GAME`, 5 rows, fixed selection index 1 = CONTINUE, no reveal
-container): hides `mcStatic`, `mcStorageBackdrop`, `mcBtnQuit` and the four
-unpushed hint bars; labels header `LOAD_GAME`; paints CONTINUE bracketed
-amber frame 1, NEW/OPTIONS/EXTRAS plain red frame 2 (disabled).  Offline
-preview `p112/page-saveload-reveal0.png`: 5 texts, visible rows NEW /
-`[CONTINUE]` / OPTIONS / EXTRAS, QUIT absent, header LOAD GAME.  Main menu
-CONTINUE now opens `SaveLoad` (tap select sound); BACK/Escape returns to the
-main menu.  Tapping CONTINUE logs the newest slot from `scan_saves()`
-(`slot-B.bin` `MEMORY IN DEATH( 2 )` counter 33 mission `e01m01`) and
-records the P1-13 gap (no `sgm_LoadGame` world load yet).  [EVIDENCE:
-`crates/prototype-android/src/frontend.rs` `SAVELOAD_BUTTONS`/
-`paint_saveload` + test `the_saveload_page_loads_as_the_shipped_load_screen`;
-`app.rs` `Screen::Menu` Continue arm + `Screen::Page(SaveLoad)` handlers;
-`examples/subpage_preview.rs saveload`]
+Port page `PageId::SaveLoad` (`art\hud\protosaveload.gfx` + shipped
+`art\hud\storage.gfx` picker composited over it, P1-12b; see
+`SPECS/save_picker.md`): hides `mcStatic`, `mcStorageBackdrop` and the
+four unpushed hint bars; labels header `LOAD_GAME`; paints CONTINUE
+bracketed amber frame 1, NEW/OPTIONS/EXTRAS dim red frame 2 (disabled)
+and keeps **QUIT visible dim frame 2** (labelled, a deliberate P1-12b UI
+difference from the PC AVM1 hide).  The `storage.gfx` picker hides
+`mcBackdrop`/`mcContentBG`/grid/`mcSlotList`/`mcButton2`, applies
+`contentOffset {52,10}` and the `noDialogBox` offsets, labels the centred
+title `Select entry to load` and bottom hints `OK`/`CANCEL`, and attaches
+synthetic `saveentry` rows from `SaveDirectory::scan()` (valid slots,
+corrupt slots, trailing `Create new slot`) with thumbnails from
+`protolistsaveimages.gfx` and the red selection bar.  Offline preview
+`p136/prev_picker/page-saveload-reveal0.png` matches the retail geometry
+(title x≈609..790 / y≈82..100, rows at x≈402..1003 pitch 97, OK
+x≈411..434, CANCEL x≈921..991).  Main menu CONTINUE opens `SaveLoad`;
+row tap selects (second tap = OK), OK/Enter on a valid slot logs
+`sgm_LoadGame` + enters `protoloading.gfx` (world-state restore is the
+P1-13 gap), CANCEL/Escape/Backspace returns to the main menu, arrow keys
+move the cursor.  [EVIDENCE: `crates/prototype-android/src/frontend.rs`
+`SAVELOAD_BUTTONS`/`paint_saveload`/`SavePicker`/`paint_saveload_picker`
++ test `the_saveload_page_loads_as_the_shipped_load_screen`; `app.rs`
+`activate_saveload_selection`/`Screen::Page(SaveLoad)` handlers;
+`examples/subpage_preview.rs saveload`; `SPECS/save_picker.md`]
 
 ### 6.11 P1-28 option-page parity: compact AUDIO meters, VIDEO layout, dynamic APPLY, dim left-nav siblings, retail audit
 
@@ -886,7 +895,7 @@ log `1797491779–1797491792` shows taps on `tglResolution`/`tglAntiAlias`/
 | CONTROLS rows & order | `controls menu.jpg`: row 1 `KEYBOARD MAPPING` (focused red band, `btnKeyMap`), then `INVERT X AXIS - ALEX OFF`, `INVERT Y AXIS - ALEX OFF`, `INVERT Y AXIS - ARMOR OFF`, `INVERT Y AXIS - HELI OFF`, `INVERT MOUSE WHEEL - HELI OFF`, `TARGET TOGGLE DISABLED`, `VIBRATION DISABLED` (visible), `DEFAULT CONTROLLER Keyboard + Mouse`, `MOUSE SENSITIVITY SLOW - 8`; bottom hints `BACK` / `DEFAULTS` / `EDIT` | **fixed in P1-29 (§6.12)**, device-verified on p132 |
 | CREDITS | `credits.webp`: header `CREDITS` with `[CREDITS]` amber + dim `CHEAT CODE` sibling; left roll column; `[PROTOTYPE]™` logo line and spacing not matched | **P1-30** |
 | Main-menu music & UI SFX | `main menu.jpg` shows main menu; port maps `fe_music` to `e02m02_ambient` and binds `ui_fe_*` via DESIGN clip table because `audio\global.p3d` patch bodies are not decoded | cue investigation → **P1-31** |
-| Save picker / QUIT | `save game select.jpg` is `storage.gfx` "Select entry to load" list with dim QUIT; `quit.jpg` modal | P1-12 wired only the `protosaveload.gfx` load screen; interactive picker + dim QUIT → **P1-12b**, QUIT modal → **P1-32** |
+| Save picker / QUIT | `save game select.jpg` is `storage.gfx` "Select entry to load" list with dim QUIT; `quit.jpg` modal | **P1-12b done** (§6.10, `SPECS/save_picker.md`): shipped `storage.gfx` picker composited over `protosaveload.gfx`, rows from real saves, thumbnails, red bar, OK/CANCEL, dim QUIT; QUIT modal → **P1-32**; world-state restore → **P1-13** |
 | Boot / loading | `loading.jpg`, `loading2.jpg`, `game load when opened.png`, `enter starting.jpg` | boot sequence parity **P1-33**, mission loading screen **P1-34** |
 | CHEAT CODE | `protoextras` CHEAT CODE row opens promo-code page | still log-only → **P1-27** (queued after picker/QUIT) |
 
@@ -1030,8 +1039,10 @@ carry the revert plus P1-33).
   equivalents (no AVM1 `P1-08`); CONTROLS row order/labels/VIBRATION/EDIT
   hint are fixed and device-verified on p132 (§6.12); the key-mapping screen
   behind EDIT is still unwired.  Extras/Credits are wired (§6.8, §6.9); CHEAT CODE promo-code
-  page is `P1-27`; Save/Load page is wired (§6.10) but interactive picker +
-  dim QUIT is `P1-12b` and `sgm_LoadGame`/Continue/Quit is `P1-13`.
+  page is `P1-27`; the Save/Load page composites the shipped `storage.gfx`
+  picker over `protosaveload.gfx` (§6.10, `SPECS/save_picker.md`, P1-12b)
+  with dim QUIT, scanned rows, thumbnails, red bar and OK/CANCEL;
+  `sgm_LoadGame` world-state restore / Quit modal is `P1-13`/`P1-32`.
 * **VIDEO preview photo + frame rails are device-verified** (p123): the box
   shows the shipped Manhattan street photo and the left/right rails (§6.2,
   §6.3).  Device screenshots `catalogs/device-7.png`, log

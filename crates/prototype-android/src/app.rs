@@ -2348,6 +2348,81 @@ impl App {
         self.enter_loading();
     }
 
+    /// P1-12b: OK / double-tap / Enter on the open `storage.gfx` picker.
+    /// A valid slot runs the retail `sgm_LoadGame` path and pushes the
+    /// shipped loading screen (`protoloading.gfx`); world-state restore from
+    /// the slot container is still the P1-13 gap and is logged as such.
+    fn activate_saveload_selection(&mut self) {
+        let info = self.frontend.as_ref().and_then(|fe| {
+            let picker = fe.page_picker()?;
+            let sel = fe.page_selection();
+            let row = picker.rows.get(sel)?;
+            Some((
+                sel,
+                row.slot_index,
+                row.state,
+                row.episode.clone(),
+                row.save_number,
+                row.time.clone(),
+                row.date.clone(),
+                row.difficulty.clone(),
+            ))
+        });
+        let Some((sel, slot_index, state, episode, save_number, time, date, difficulty)) = info
+        else {
+            log::warn!("front-end: saveload OK with no picker row selected");
+            return;
+        };
+        match state {
+            prototype_save::slots::PickerRowState::Valid => {
+                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Select);
+                log::info!(
+                    "front-end: saveload OK row {sel} -> sgm_LoadGame slot-{} '{episode}' #{save_number} {time} {date} [{difficulty}] — world state restore not wired yet (P1-13 gap); entering protoloading.gfx",
+                    (b'A' + slot_index) as char,
+                );
+                self.enter_loading();
+            }
+            prototype_save::slots::PickerRowState::Corrupt => {
+                log::info!(
+                    "front-end: saveload OK row {sel} is a corrupted slot (slot-{}) — cannot load",
+                    (b'A' + slot_index) as char,
+                );
+            }
+            prototype_save::slots::PickerRowState::New => {
+                log::info!(
+                    "front-end: saveload OK row {sel} is 'Create new slot' — nothing to load on the load picker"
+                );
+            }
+        }
+    }
+
+    /// Move the `storage.gfx` picker cursor by `delta` rows (arrow keys).
+    fn move_saveload_selection(&mut self, delta: isize) {
+        let (len, current) = match self.frontend.as_ref() {
+            Some(fe) => {
+                let len = fe
+                    .page_picker()
+                    .map(|p| p.rows.len())
+                    .unwrap_or(0);
+                (len, fe.page_selection())
+            }
+            None => return,
+        };
+        if len == 0 {
+            return;
+        }
+        let next = (current as isize + delta).clamp(0, len as isize - 1) as usize;
+        if next == current {
+            return;
+        }
+        if let Some(fe) = self.frontend.as_mut() {
+            fe.page_select(next);
+        }
+        self.page_cache = None;
+        self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Nav);
+        log::info!("front-end: saveload cursor -> row {next}");
+    }
+
     /// P1-34: once the world boot has landed, the loading screen fades
     /// (`fe_loadingFadeToBlack` + `fe_customFadeFromBlack`) and the game
     /// screen takes over.  Called once per frame from the render tail.
@@ -5847,52 +5922,109 @@ impl ApplicationHandler for App {
                                 return;
                             }
                             if page == crate::frontend::PageId::SaveLoad {
-                                // P1-12: `mcBtnContinue` is the only enabled
-                                // row (`Initialize01` highlights it and
-                                // disables NEW/OPTIONS/EXTRAS; QUIT is hidden
-                                // on PC).  Tapping CONTINUE is the retail
-                                // `sgm_LoadGame` path, wired in P1-13.
-                                if let Some(btn) = hit {
-                                    if btn.placement == "mcBtnContinue" {
-                                        self.play_menu_sound(
-                                            MenuSoundFamily::Main,
-                                            MenuSound::Select,
-                                        );
-                                        let newest = self
-                                            .frontend
-                                            .as_ref()
-                                            .and_then(|fe| fe.scan_saves())
-                                            .and_then(|scan| {
-                                                scan.newest().map(|s| {
-                                                    (
-                                                        s.index,
-                                                        s.name().to_string(),
-                                                        s.mission.clone(),
-                                                        s.counter(),
-                                                    )
-                                                })
-                                            });
-                                        match newest {
-                                            Some((index, name, mission, counter)) => log::info!(
-                                                "front-end: saveload CONTINUE -> sgm_LoadGame newest slot-{} '{name}' [{}] counter {counter} — world load not wired yet (P1-13 gap)",
-                                                (b'A' + index) as char,
-                                                mission.as_deref().unwrap_or("?"),
-                                            ),
-                                            None => log::info!(
-                                                "front-end: saveload CONTINUE -> sgm_LoadGame with no valid save slot (P1-13 gap)"
-                                            ),
+                                // P1-12b: the shipped `storage.gfx` picker
+                                // composited over `protosaveload.gfx`: row
+                                // tap selects (second tap = OK), OK loads the
+                                // selected valid slot (`sgm_LoadGame` ->
+                                // `protoloading.gfx`), CANCEL returns to the
+                                // main menu.
+                                let (rect_ok, rect_cancel, row_hit, top, selected) =
+                                    match self.page_cache.as_ref() {
+                                        Some((_, f)) => {
+                                            let inside = |r: &[f32; 4]| {
+                                                x >= r[0] - 12.0
+                                                    && x <= r[2] + 12.0
+                                                    && y >= r[1] - 12.0
+                                                    && y <= r[3] + 12.0
+                                            };
+                                            let ok = f
+                                                .rects
+                                                .get("saveloadOK")
+                                                .is_some_and(&inside);
+                                            let cancel = f
+                                                .rects
+                                                .get("saveloadCancel")
+                                                .is_some_and(&inside);
+                                            let mut row_hit = None;
+                                            for i in 0..crate::frontend::SAVELOAD_VISIBLE_SLOTS
+                                            {
+                                                if f.rects
+                                                    .get(&format!("slotRow{i}"))
+                                                    .is_some_and(&inside)
+                                                {
+                                                    row_hit = Some(i);
+                                                    break;
+                                                }
+                                            }
+                                            let top = self
+                                                .frontend
+                                                .as_ref()
+                                                .and_then(|fe| fe.page_picker())
+                                                .map(|p| p.top)
+                                                .unwrap_or(0);
+                                            let selected = self
+                                                .frontend
+                                                .as_ref()
+                                                .map(|fe| fe.page_selection())
+                                                .unwrap_or(0);
+                                            (ok, cancel, row_hit, top, selected)
                                         }
-                                    } else {
-                                        log::info!(
-                                            "front-end: saveload row '{}' is disabled/hidden on this screen",
-                                            btn.placement
-                                        );
-                                    }
-                                } else {
-                                    log::debug!(
-                                        "front-end: tap outside the saveload rows ({x:.0},{y:.0})"
+                                        None => (false, false, None, 0, 0),
+                                    };
+                                if rect_cancel {
+                                    log::info!(
+                                        "front-end: saveload CANCEL -> main menu"
                                     );
+                                    self.play_menu_sound(
+                                        MenuSoundFamily::Main,
+                                        MenuSound::Back,
+                                    );
+                                    self.open_menu();
+                                    self.touch_stick = None;
+                                    self.look_stick = None;
+                                    return;
                                 }
+                                if let Some(window) = row_hit {
+                                    let idx = top + window;
+                                    let exists = self
+                                        .frontend
+                                        .as_ref()
+                                        .and_then(|fe| fe.page_picker())
+                                        .is_some_and(|p| idx < p.rows.len());
+                                    if exists {
+                                        if idx != selected {
+                                            if let Some(fe) =
+                                                self.frontend.as_mut()
+                                            {
+                                                fe.page_select(idx);
+                                            }
+                                            self.page_cache = None;
+                                            self.play_menu_sound(
+                                                MenuSoundFamily::Main,
+                                                MenuSound::Nav,
+                                            );
+                                            log::info!(
+                                                "front-end: saveload cursor -> row {idx}"
+                                            );
+                                        } else {
+                                            // Double-tap on the selected row
+                                            // is the pad's OK.
+                                            self.activate_saveload_selection();
+                                        }
+                                    }
+                                    self.touch_stick = None;
+                                    self.look_stick = None;
+                                    return;
+                                }
+                                if rect_ok {
+                                    self.activate_saveload_selection();
+                                    self.touch_stick = None;
+                                    self.look_stick = None;
+                                    return;
+                                }
+                                log::debug!(
+                                    "front-end: tap outside the saveload picker ({x:.0},{y:.0})"
+                                );
                                 self.touch_stick = None;
                                 self.look_stick = None;
                                 return;
@@ -6232,6 +6364,34 @@ impl ApplicationHandler for App {
                         if self.world_boot.is_none() {
                             log::info!("front-end: loading Enter/Space skip -> Game");
                             self.enter_game();
+                        }
+                    }
+                    // P1-12b: keyboard routing for the `storage.gfx` save
+                    // picker — Up/Down moves the red bar, Enter/Space is OK
+                    // (valid slot -> sgm_LoadGame / loading screen),
+                    // Backspace is the pad's B (CANCEL -> main menu);
+                    // Escape is handled below.
+                    if matches!(
+                        self.screen,
+                        crate::frontend::Screen::Page(crate::frontend::PageId::SaveLoad)
+                    ) {
+                        match event.logical_key {
+                            Key::Named(NamedKey::Enter)
+                            | Key::Named(NamedKey::Space) => {
+                                self.activate_saveload_selection();
+                            }
+                            Key::Named(NamedKey::ArrowDown) => {
+                                self.move_saveload_selection(1);
+                            }
+                            Key::Named(NamedKey::ArrowUp) => {
+                                self.move_saveload_selection(-1);
+                            }
+                            Key::Named(NamedKey::Backspace) => {
+                                log::info!("front-end: saveload B/Backspace -> main menu");
+                                self.play_menu_sound(MenuSoundFamily::Main, MenuSound::Back);
+                                self.open_menu();
+                            }
+                            _ => {}
                         }
                     }
                     // Block 106: Escape leaves the dev screen (the retail
