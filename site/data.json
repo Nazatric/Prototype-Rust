@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-23 07:14 UTC",
- "generated_at_ist": "2026-12-23 12:44 IST",
+ "generated_at": "2026-12-23 07:18 UTC",
+ "generated_at_ist": "2026-12-23 12:48 IST",
  "repo_url": "https://github.com/Nazatric/Prototype-Rust",
  "pages_url": "https://nazatric.github.io/Prototype-Rust/",
- "head": "7e46fb6",
+ "head": "0e6377c",
  "block": 126,
  "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
  "roadmap_updated": "2026-12-23",
@@ -12,13 +12,13 @@
  "gates_note": "Latest verified host gate counts (Block 126 / APK p136).",
  "headline": {
   "total": 83,
-  "verified": 26,
-  "verified_pct": 31.3,
+  "verified": 27,
+  "verified_pct": 32.5,
   "needs_device_test": 2,
-  "in_progress": 3,
+  "in_progress": 2,
   "todo": 52,
   "needs_device_test_pct": 2.4,
-  "in_progress_pct": 3.6,
+  "in_progress_pct": 2.4,
   "todo_pct": 62.7,
   "phase1": {
    "verified": 22,
@@ -36,12 +36,12 @@
    "span": "sm",
    "status": "partial",
    "total": 7,
-   "verified": 4,
-   "pct": 57.1,
+   "verified": 5,
+   "pct": 71.4,
    "counts": {
-    "verified": 4,
+    "verified": 5,
     "needs_device_test": 0,
-    "in_progress": 1,
+    "in_progress": 0,
     "todo": 2
    },
    "tasks": [
@@ -132,9 +132,9 @@
     {
      "id": "P0-07",
      "title": "Public GitHub progress dashboard (GitHub Pages) + generated task map",
-     "status": "in_progress",
+     "status": "verified",
      "priority": null,
-     "verified_at": null,
+     "verified_at": "2026-12-23",
      "rect": {
       "x": 0.57143,
       "y": 0.66667,
@@ -1405,8 +1405,8 @@
    "id": 0,
    "label": "Foundations",
    "status": "partial",
-   "pct": 57.1,
-   "verified": 4,
+   "pct": 71.4,
+   "verified": 5,
    "total": 7
   },
   {
@@ -1592,7 +1592,7 @@
    "phase": 0,
    "phase_name": "Foundations & hygiene",
    "title": "Public GitHub progress dashboard (GitHub Pages) + generated task map",
-   "status": "in_progress",
+   "status": "verified",
    "priority": null,
    "notes": "Generated dashboard at https://nazatric.github.io/Prototype-Rust/ from ROADMAP.json, SPECS, crates, git log and site/metrics.json: headline verified progress, phase treemap of 83 tasks with per-task evidence/notes/exit-gate drawer, pipeline, active/next queue, gate counts, crate audit, evidence specs, devlog and device/preview screenshots. Auto-deploys on push to main via .github/workflows/pages.yml.",
    "evidence_refs": [
@@ -1607,8 +1607,8 @@
     "site/gallery.json"
    ],
    "exit_gate_cmd": "python3 scripts/gen_site.py --check && gh run list --workflow pages.yml --limit 1 && curl -sI https://nazatric.github.io/Prototype-Rust/ | head -1",
-   "verified_at": null,
-   "status_note": null
+   "verified_at": "2026-12-23",
+   "status_note": "Live at https://nazatric.github.io/Prototype-Rust/ — Pages workflow run 51274081283 success (39s); HTTP 200 for index/style/app/data.json/shots; dashboard shows 26/83 verified (pre-P0-07), 487 gate tests, 129 evidence tags, 6 shots. Archive older main history at branch archive/legacy-main (b0b3bdd)."
   },
   "P1-01": {
    "id": "P1-01",
@@ -3105,7 +3105,7 @@
   "crates": 19,
   "specs": 8,
   "evidence_tags": 129,
-  "commits_logged": 25
+  "commits_logged": 26
  },
  "crates": [
   {
@@ -3339,6 +3339,15 @@
   }
  ],
  "commits": [
+  {
+   "sha": "0e6377c",
+   "date": "2026-12-23 12:45:01 +0530",
+   "subject": "P0-07: add GitHub Pages progress dashboard generated from roadmap, specs, crates and git history",
+   "bullets": [
+    "Static dashboard in site/ with task treemap, pipeline, gates, crate audit, evidence specs, devlog and 6 device/preview screenshots. scripts/gen_site.py builds site/data.json from ROADMAP.json, SPECS/*.md, crate LOC/tests, STATE.md, git log, metrics.json and gallery.json; .github/workflows/pages.yml validates and deploys site/ to GitHub Pages on push to main. README updated with current Block 126 status and dashboard links."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/0e6377c"
+  },
   {
    "sha": "7e46fb6",
    "date": "2026-12-23 01:09:12 +0530",

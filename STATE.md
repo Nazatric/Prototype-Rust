@@ -1,23 +1,26 @@
 # STATE — Prototype (2009) Rust + wgpu rewrite (hybrid headless ECS)
 **Phase:** 1 — boot, input, main menu, dev menu, menu audio
-**Block:** 126 — P1-12b shipped `storage.gfx` save picker + dim QUIT
-**Active task:** P1-12b `needs_device_test` · **Next queued:** P1-31 menu music / UI beep
+**Block:** 126 — P1-12b picker + live GitHub progress dashboard (P0-07 verified)
+**Active task:** P1-31 menu music / UI beep · **Device check pending:** P1-12, P1-12b
 **Data:** `/storage/emulated/0/Antigem` · refs `re/arefaris`, `re/pablopenna`, `Always Use this/Prototype UE 5.9`
 ## Last 3 wins
-1. P1-12b: `PageId::SaveLoad` composites shipped `storage.gfx` root
+1. P0-07: live progress dashboard at https://nazatric.github.io/Prototype-Rust/
+   (`site/` + `scripts/gen_site.py` + `.github/workflows/pages.yml`, auto-deploys on
+   push to `main`; old remote history kept at `archive/legacy-main`). Shows 27/83
+   verified tasks, task treemap, gates, crate audit, specs, devlog and 6 screenshots.
+2. P1-12b: `PageId::SaveLoad` composites shipped `storage.gfx` root
    frame 20 over `protosaveload.gfx`: centred `Select entry to load`,
    `saveentry` rows from `SaveDirectory::scan()` (slot-A / slot-B /
    `Create new slot`), `protolistsaveimages` thumbnails, red selection
    bar, `OK`/`CANCEL` hints, dim labelled QUIT, surface hit rects.
-2. `app.rs` routing: row tap selects, second tap / OK / Enter on a valid
+3. `app.rs` routing: row tap selects, second tap / OK / Enter on a valid
    slot logs `sgm_LoadGame` + enters `protoloading.gfx` (P1-13
    world-state gap), CANCEL / Escape / Backspace -> main menu, arrows
    move cursor.  Preview `p136/prev_picker/page-saveload-reveal0.png`
    matches retail geometry (title x≈609..790 y≈82..100, OK x≈411..434,
    CANCEL x≈921..991, rows x≈402..1003 pitch 97).
-3. Specs written: `SPECS/save_picker.md` (all decoded AVM1/layout/slot
-   evidence) + `SPECS/boot_and_menus.md` §6.10 updated.  Gates: save
-   **43**, android **218 pass / 1 ignored**, render **173**, gfx **53**.
+   Specs: `SPECS/save_picker.md` + `SPECS/boot_and_menus.md` §6.10.
+   Gates: save **43**, android **218 pass / 1 ignored**, render **173**, gfx **53**.
 ## P1-12b notes / honest differences
 * Retail `save game select.jpg` is the SAVE flow over DIFFICULTY (dark
   panel + scrollbar); load flow follows PC `noDialogBox=true` (panel and
@@ -47,6 +50,8 @@
 | audio, lua, save, boot | partial | banks/menu SFX edge; Lua parse only; slots/picker rows decoded; loose-vs-rcf unproven (`P1-07`) |
 ## Next command
 ```sh
-# Read STATE.md -> ROADMAP.json P1-31 -> SPECS/audio.md; one atomic task.
+# P1-31: read STATE.md -> ROADMAP.json P1-31 -> SPECS/audio.md; one atomic task.
 cargo test -q -p prototype-android --features winit-app --lib
+# Dashboard refresh after any ROADMAP/SPECS/source change:
+python3 scripts/gen_site.py --check && python3 scripts/gen_site.py
 ```

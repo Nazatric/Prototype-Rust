@@ -24,7 +24,7 @@ jobs:
           key: release-apk
 
       - name: Install Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       - name: Install Android NDK
         uses: nttld/setup-ndk@v1

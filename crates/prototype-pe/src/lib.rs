@@ -386,11 +386,11 @@ impl<'a> PeFile<'a> {
         // Find the import directory data directory entry (index 1).
         // We re-read the data directories from the optional header
         // position to extract the import directory RVA + size.
-        let data_dir_offset = pe_off + 4 + 20 + optional.magic as usize * 0 + 96;
+        let data_dir_offset = pe_off + 4 + 20 + 96;
         // For PE32, the optional header ends at offset 96; the data
         // directories follow.
         let mut dd = Reader::from_at(data, data_dir_offset);
-        let _ = dd.skip(8)?; // export table
+        dd.skip(8)?; // export table
         let import_rva = dd.read_u32()?;
         let _import_size = dd.read_u32()?;
 

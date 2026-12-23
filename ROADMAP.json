@@ -93,7 +93,7 @@
       "id": "P0-07",
       "phase": 0,
       "title": "Public GitHub progress dashboard (GitHub Pages) + generated task map",
-      "status": "in_progress",
+      "status": "verified",
       "evidence_refs": [
         "site/index.html",
         "site/style.css",
@@ -106,7 +106,9 @@
         "site/gallery.json"
       ],
       "exit_gate_cmd": "python3 scripts/gen_site.py --check && gh run list --workflow pages.yml --limit 1 && curl -sI https://nazatric.github.io/Prototype-Rust/ | head -1",
-      "notes": "Generated dashboard at https://nazatric.github.io/Prototype-Rust/ from ROADMAP.json, SPECS, crates, git log and site/metrics.json: headline verified progress, phase treemap of 83 tasks with per-task evidence/notes/exit-gate drawer, pipeline, active/next queue, gate counts, crate audit, evidence specs, devlog and device/preview screenshots. Auto-deploys on push to main via .github/workflows/pages.yml."
+      "notes": "Generated dashboard at https://nazatric.github.io/Prototype-Rust/ from ROADMAP.json, SPECS, crates, git log and site/metrics.json: headline verified progress, phase treemap of 83 tasks with per-task evidence/notes/exit-gate drawer, pipeline, active/next queue, gate counts, crate audit, evidence specs, devlog and device/preview screenshots. Auto-deploys on push to main via .github/workflows/pages.yml.",
+      "verified_at": "2026-12-23",
+      "status_note": "Live at https://nazatric.github.io/Prototype-Rust/ — Pages workflow run 51274081283 success (39s); HTTP 200 for index/style/app/data.json/shots; dashboard shows 26/83 verified (pre-P0-07), 487 gate tests, 129 evidence tags, 6 shots. Archive older main history at branch archive/legacy-main (b0b3bdd)."
     },
     {
       "id": "P1-01",
