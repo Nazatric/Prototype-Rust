@@ -63,19 +63,6 @@ fn walk(
                         name = img.file.clone();
                     }
                 }
-                for tri in &part.triangles { println!("    raw tri {:?}", tri); }
-                    for tri in &part.triangles {
-                        for p in tri {
-                            let (tx, ty) = world.apply(p[0].round() as i32, p[1].round() as i32);
-                            let (x, y) = (tx as f32 / 20.0, ty as f32 / 20.0);
-                            if let Some(m) = matrix.inverse_px() {
-                                let bx = m[0] * x + m[2] * y + m[4];
-                                let by = m[1] * x + m[3] * y + m[5];
-                                println!("    stage ({x:.1},{y:.1}) -> bitmap ({bx:.1},{by:.1})");
-                            }
-                        }
-                    }
-                }
                 for tri in &part.triangles {
                     tris += 1;
                     for p in tri {

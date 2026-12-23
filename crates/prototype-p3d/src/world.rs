@@ -1959,8 +1959,9 @@ mod tests {
         assert!((pl.pos[0] - 199.99554).abs() < 1e-3);
         assert!((pl.pos[1] - 27.7564).abs() < 1e-3);
         assert!((pl.pos[2] - 331.50858).abs() < 1e-3);
-        assert!((pl.quat_xyzw[1] - 0.70711).abs() < 1e-4);
-        assert!((pl.quat_xyzw[3] - (-0.70711)).abs() < 1e-4);
+        let half_sqrt2 = std::f32::consts::FRAC_1_SQRT_2;
+        assert!((pl.quat_xyzw[1] - half_sqrt2).abs() < 1e-4);
+        assert!((pl.quat_xyzw[3] - (-half_sqrt2)).abs() < 1e-4);
         assert!(sign.placement.is_unit_quat());
         // the BINARY billBoard001 record is the CloudSpawner world
         // placement of the same drawable the prop-table stage record

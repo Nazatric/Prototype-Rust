@@ -59,7 +59,6 @@ fn main() {
                 ])
             );
         }
-        break;
     }
     let _ = Matrix::IDENTITY;
 }

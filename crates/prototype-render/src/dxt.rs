@@ -1066,7 +1066,7 @@ mod tests {
         assert_eq!(q[2] as u32, 254 / 5);
         assert_eq!(q[5] as u32, (4 * 254) / 5);
         let p2 = bc3_alpha_palette(255, 0);
-        assert_eq!(p2[7] as u32, (255 + 6 * 0) / 7);
+        assert_eq!(p2[7] as u32, 255 / 7);
         // degenerate: a0 == a1 -> the a0<=a1 table
         let p3 = bc3_alpha_palette(128, 128);
         assert_eq!(p3[0], 128);

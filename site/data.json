@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-23 07:18 UTC",
- "generated_at_ist": "2026-12-23 12:48 IST",
+ "generated_at": "2026-12-23 07:24 UTC",
+ "generated_at_ist": "2026-12-23 12:54 IST",
  "repo_url": "https://github.com/Nazatric/Prototype-Rust",
  "pages_url": "https://nazatric.github.io/Prototype-Rust/",
- "head": "0e6377c",
+ "head": "9534025",
  "block": 126,
  "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
  "roadmap_updated": "2026-12-23",
@@ -3099,13 +3099,13 @@
  "gates_passed": 487,
  "gates_ignored": 1,
  "metrics": {
-  "rust_lines": 193668,
+  "rust_lines": 193669,
   "rust_files": 477,
   "tests_in_source": 1170,
   "crates": 19,
   "specs": 8,
   "evidence_tags": 129,
-  "commits_logged": 26
+  "commits_logged": 27
  },
  "crates": [
   {
@@ -3156,7 +3156,7 @@
   {
    "name": "prototype-p3d",
    "short": "p3d",
-   "loc": 10713,
+   "loc": 10714,
    "files": 8,
    "tests": 93,
    "status": "partial",
@@ -3339,6 +3339,15 @@
   }
  ],
  "commits": [
+  {
+   "sha": "9534025",
+   "date": "2026-12-23 12:48:48 +0530",
+   "subject": "P0-07: verify live dashboard; fix CI clippy erasing-op + setup-android v4",
+   "bullets": [
+    "Mark P0-07 verified after GitHub Pages run 51274081283 succeeded (https://nazatric.github.io/Prototype-Rust/ returns 200 and serves data.json/shots) and regenerate site/data.json (27/83 verified, 32.5%). Remove the dead optional.magic * 0 expression and unit let-binding in prototype-pe that broke CI clippy, and upgrade android-actions/setup-android to v4 whose default packages no longer ask sdkmanager for the removed 'tools' package."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/9534025"
+  },
   {
    "sha": "0e6377c",
    "date": "2026-12-23 12:45:01 +0530",
