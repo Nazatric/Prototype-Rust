@@ -1,0 +1,38 @@
+[
+  {
+    "file": "shots/main-menu.webp",
+    "title": "MAIN MENU on device",
+    "note": "Shipped protomainmenu.gfx running on the POCO X7 Pro over the ambient Bink movie: [NEW], CONTINUE, OPTIONS, EXTRAS, QUIT and DEV MENU (APK p126).",
+    "tag": "ON DEVICE"
+  },
+  {
+    "file": "shots/video-options.webp",
+    "title": "VIDEO options page",
+    "note": "Shipped protovideooption.gfx page rendered on the POCO X7 Pro: preview photo, gamma strip, resolution row and settings (APK p126).",
+    "tag": "ON DEVICE"
+  },
+  {
+    "file": "shots/audio-options.webp",
+    "title": "AUDIO options page",
+    "note": "Shipped protoaudiooption.gfx page on device: MUSIC meter segments, SOUND FX, DIALOGUE, SUBTITLES and LATENCY rows (APK p126).",
+    "tag": "ON DEVICE"
+  },
+  {
+    "file": "shots/difficulty.webp",
+    "title": "Difficulty select",
+    "note": "EASY / NORMAL / HARD selection before the mission loading screen, with the ambient Bink movie continuing behind the frame (APK p110).",
+    "tag": "ON DEVICE"
+  },
+  {
+    "file": "shots/loading.webp",
+    "title": "Mission loading screen",
+    "note": "Shipped protoloading.gfx: additive red vignette, spinner, typed story hint with blinking cursor, [PROTOTYPE] wordmark. Offline render preview, p135.",
+    "tag": "OFFLINE RENDER"
+  },
+  {
+    "file": "shots/save-picker.webp",
+    "title": "LOAD GAME picker",
+    "note": "storage.gfx root frame 20 composited over protosaveload.gfx, populated from real save slots (slot A, slot B, create new slot). Offline preview, p136.",
+    "tag": "OFFLINE PREVIEW"
+  }
+]

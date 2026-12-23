@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prototype Rust — Rewrite Progress</title>
+<meta name="description" content="Live progress dashboard for the clean-room Prototype (2009) native Rust + wgpu rewrite: verified milestones, task map, evidence specs, test gates, crates and devlog.">
+<meta name="theme-color" content="#070a0d">
+<meta property="og:title" content="Prototype Rust — Rewrite Progress">
+<meta property="og:description" content="Verified milestones, task treemap, evidence specs, test gates and devlog for the native Rust + wgpu Prototype (2009) rewrite.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="masthead">
+  <div class="hazard" aria-hidden="true"></div>
+  <div class="wrap mast-in">
+    <a class="logo" href="#top" aria-label="Prototype Rust rewrite progress home">
+      <span class="logo-brk">[</span>PROTOTYPE<span class="logo-brk">]</span>
+      <span class="logo-sub">RUST + WGPU REWRITE <i>//</i> PROGRESS</span>
+    </a>
+    <div class="mast-right">
+      <span class="live"><i></i>LIVE FROM REPO</span>
+      <span id="head-line" class="mono muted">Block — · —</span>
+      <a class="btn" id="gh-link" href="https://github.com/Nazatric/Prototype-Rust" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+  <nav class="wrap nav" aria-label="Sections">
+    <a href="#overview">Overview</a>
+    <a href="#pipeline">Pipeline</a>
+    <a href="#focus">Focus</a>
+    <a href="#gates">Gates</a>
+    <a href="#crates">Crates</a>
+    <a href="#evidence">Evidence</a>
+    <a href="#devlog">Devlog</a>
+    <a href="#gallery">Screenshots</a>
+  </nav>
+</header>
+
+<main id="main" class="wrap">
+  <section id="overview" class="top-grid" aria-label="Overview">
+    <aside class="summary card">
+      <div class="eyebrow">VERIFIED PROGRESS</div>
+      <div class="big-pct" id="big-pct">—</div>
+      <div class="hero-cap">of tracked milestones verified</div>
+      <div class="hero-chip" id="hero-chip">—</div>
+      <p class="hero-copy" id="hero-copy">Loading progress data…</p>
+      <div class="stack-bar" id="stack-bar" role="img" aria-label="Status breakdown"></div>
+      <ul class="legend" id="legend"></ul>
+      <div class="facts" id="facts"></div>
+      <div class="summary-foot" id="summary-foot"></div>
+    </aside>
+
+    <section class="map-wrap" aria-label="Milestone map">
+      <div class="map-head">
+        <div>
+          <h2 class="section-inline">Milestone map</h2>
+          <p class="sub">Every tile is one tracked task from <code>ROADMAP.json</code>, grouped by phase. Tile area is task count. Click a tile for its notes, evidence references and exit gate.</p>
+        </div>
+        <div class="map-legend" id="tile-legend" aria-hidden="true"></div>
+      </div>
+      <div class="map-grid" id="map-grid"></div>
+    </section>
+  </section>
+
+  <section id="pipeline" aria-label="Pipeline">
+    <h2 class="section-title">Pipeline</h2>
+    <ol class="pipeline" id="pipeline-list"></ol>
+    <div class="next-banner" id="next-banner"></div>
+  </section>
+
+  <section id="focus" class="focus-grid" aria-label="Current focus">
+    <article class="card focus-card">
+      <div class="eyebrow">ACTIVE TASK</div>
+      <div id="active-task"></div>
+    </article>
+    <article class="card focus-card">
+      <div class="eyebrow">UP NEXT · FRONT-END QUEUE</div>
+      <div id="next-tasks"></div>
+    </article>
+    <article class="card focus-card">
+      <div class="eyebrow">AWAITING DEVICE CHECK</div>
+      <div id="device-tasks"></div>
+    </article>
+  </section>
+
+  <section id="gates" aria-label="Host gates and metrics">
+    <h2 class="section-title">Verified by gates</h2>
+    <div class="gate-grid" id="gate-grid"></div>
+    <p class="fine" id="gates-note"></p>
+  </section>
+
+  <section class="two-col">
+    <div id="crates">
+      <h2 class="section-title">Crates <span class="section-note" id="crate-note"></span></h2>
+      <div class="card table-card"><div id="crate-list"></div></div>
+    </div>
+    <div id="evidence">
+      <h2 class="section-title">Evidence specs <span class="section-note" id="evidence-note"></span></h2>
+      <div class="card table-card"><div id="spec-list"></div></div>
+    </div>
+  </section>
+
+  <section id="devlog" aria-label="Devlog">
+    <h2 class="section-title">Devlog <span class="section-note">from git history</span></h2>
+    <div class="entries" id="devlog-entries"></div>
+  </section>
+
+  <section id="gallery" aria-label="Seen so far">
+    <h2 class="section-title">Seen so far <span class="section-note">our own renderer and previews, on the real game files</span></h2>
+    <div class="gallery" id="gallery-grid"></div>
+  </section>
+
+  <section class="honesty card" aria-label="How these numbers are made">
+    <div>
+      <div class="eyebrow">HOW THESE NUMBERS ARE MADE</div>
+      <h2>Traceable, not marketing.</h2>
+      <p>Every count on this page is generated by <code>scripts/gen_site.py</code> from files in the public repository:
+      task status from <code>ROADMAP.json</code>, evidence tags from <code>SPECS/*.md</code>, source size and
+      <code>#[test]</code> counts from <code>crates/*/src</code>, gate counts from <code>site/metrics.json</code>,
+      and devlog entries from <code>git log</code>. The GitHub Actions workflow regenerates this data and deploys
+      the <code>site/</code> folder on every push to <code>main</code>.</p>
+      <p><strong>What “verified” means here:</strong> the task's exit gate ran green against real game files or unit tests,
+      or it was checked on the POCO X7 Pro test device. This is a clean-room Rust rewrite of formats, runtime and
+      gameplay — not a binary match — so we report milestone progress honestly rather than a matched-code percentage.
+      Implemented work still waiting for a manual on-device tap pass is counted separately as <em>device check</em>.</p>
+      <div class="honesty-links" id="honesty-links"></div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-in">
+    <div>
+      <div class="logo-foot"><span>[</span>PROTOTYPE<span>]</span> RUST REWRITE</div>
+      <p>Clean-room reimplementation of file formats, runtime and front-end using legally-owned game data. No game code or assets are distributed. Screenshots show our own renderer or preview harness running against the test device's game files.</p>
+    </div>
+    <div class="footer-meta" id="footer-meta"></div>
+  </div>
+</footer>
+
+<div class="scrim" id="scrim"></div>
+
+<aside class="drawer" id="drawer" aria-hidden="true" aria-label="Task details" role="dialog" aria-modal="true">
+  <button class="drawer-close" id="drawer-close" type="button" aria-label="Close task details">×</button>
+  <div id="drawer-body"></div>
+</aside>
+
+<div class="lightbox" id="lightbox" hidden>
+  <button class="lightbox-close" id="lightbox-close" type="button" aria-label="Close image">×</button>
+  <figure>
+    <img id="lightbox-img" src="" alt="">
+    <figcaption id="lightbox-cap"></figcaption>
+  </figure>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

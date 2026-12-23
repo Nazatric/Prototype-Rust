@@ -1,0 +1,57 @@
+name: Pages
+
+# Builds the progress dashboard in site/ and deploys it to GitHub Pages.
+# The data file (site/data.json) is regenerated from the repository on
+# every push, so ROADMAP.json / SPECS / crate counts / git log are always
+# current on the public site.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build dashboard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+      - name: Generate site data
+        run: |
+          python3 scripts/gen_site.py --check
+          python3 scripts/gen_site.py
+      - name: Validate output
+        run: |
+          test -s site/index.html
+          test -s site/style.css
+          test -s site/app.js
+          test -s site/data.json
+          node --check site/app.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    name: deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,3626 @@
+{
+ "generated_at": "2026-12-23 07:14 UTC",
+ "generated_at_ist": "2026-12-23 12:44 IST",
+ "repo_url": "https://github.com/Nazatric/Prototype-Rust",
+ "pages_url": "https://nazatric.github.io/Prototype-Rust/",
+ "head": "7e46fb6",
+ "block": 126,
+ "project": "Prototype (2009) native Rust + wgpu rewrite (hybrid headless ECS)",
+ "roadmap_updated": "2026-12-23",
+ "device": "POCO X7 Pro · Android 16 (API 36) · Mali-G720 MC7",
+ "apk": "apk107/prototype-rs-p136.apk · 3.29 MB",
+ "gates_note": "Latest verified host gate counts (Block 126 / APK p136).",
+ "headline": {
+  "total": 83,
+  "verified": 26,
+  "verified_pct": 31.3,
+  "needs_device_test": 2,
+  "in_progress": 3,
+  "todo": 52,
+  "needs_device_test_pct": 2.4,
+  "in_progress_pct": 3.6,
+  "todo_pct": 62.7,
+  "phase1": {
+   "verified": 22,
+   "total": 38,
+   "pct": 57.9,
+   "needs_device_test": 2
+  }
+ },
+ "phases": [
+  {
+   "id": 0,
+   "name": "Foundations & hygiene",
+   "short": "Foundations",
+   "blurb": "Git baseline, health gate, evidence specs, roadmap memory.",
+   "span": "sm",
+   "status": "partial",
+   "total": 7,
+   "verified": 4,
+   "pct": 57.1,
+   "counts": {
+    "verified": 4,
+    "needs_device_test": 0,
+    "in_progress": 1,
+    "todo": 2
+   },
+   "tasks": [
+    {
+     "id": "P0-01",
+     "title": "Git baseline + .gitignore per AGENTS.md",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.28571,
+      "h": 0.5
+     },
+     "tone": 2
+    },
+    {
+     "id": "P0-02",
+     "title": "Health check gate",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.28571,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P0-03",
+     "title": "Baseline SPECS with evidence tags",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.28571,
+      "y": 0.0,
+      "w": 0.28571,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P0-04",
+     "title": "External memory (ROADMAP.json + STATE.md)",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.28571,
+      "y": 0.5,
+      "w": 0.28571,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P0-05",
+     "title": "Make the workspace rustfmt-clean",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.57143,
+      "y": 0.0,
+      "w": 0.21429,
+      "h": 0.66667
+     },
+     "tone": 2
+    },
+    {
+     "id": "P0-06",
+     "title": "Make the workspace clippy-clean (-D warnings)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.78571,
+      "y": 0.0,
+      "w": 0.21429,
+      "h": 0.66667
+     },
+     "tone": 3
+    },
+    {
+     "id": "P0-07",
+     "title": "Public GitHub progress dashboard (GitHub Pages) + generated task map",
+     "status": "in_progress",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.57143,
+      "y": 0.66667,
+      "w": 0.42857,
+      "h": 0.33333
+     },
+     "tone": 0
+    }
+   ]
+  },
+  {
+   "id": 1,
+   "name": "Front-end: boot, menus, dev menu & audio",
+   "short": "Boot & menus",
+   "blurb": "Shipped GFx screens, boot sequence, options, dev menu, pickers and audio edge.",
+   "span": "xl",
+   "status": "active",
+   "total": 38,
+   "verified": 22,
+   "pct": 57.9,
+   "counts": {
+    "verified": 22,
+    "needs_device_test": 2,
+    "in_progress": 1,
+    "todo": 13
+   },
+   "tasks": [
+    {
+     "id": "P1-01",
+     "title": "Boot from the user's real .rcf archives",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-02",
+     "title": "Shipped main menu (protomainmenu.gfx) with text bible + amber selection",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.2,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-03",
+     "title": "Shipped HUD (protohud.gfx) packed once per surface",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.4,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-04",
+     "title": "Shipped dev menu (protodevmenu.gfx): 14 rows, 70 missions, mission start",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.6,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-05",
+     "title": "Ambient Bink behind the front-end, covering the panel",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.8,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-06",
+     "title": "On-screen Xbox gamepad overlay drives gameplay",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.13158,
+      "y": 0.0,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-07",
+     "title": "Prove loose-file vs RCF precedence from the engine binary",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.13158,
+      "y": 0.2,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-08",
+     "title": "AVM1 interpreter subset for the menu movies",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.13158,
+      "y": 0.4,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-09",
+     "title": "Resolve ImportAssets2 page siblings and render the Options page",
+     "status": "verified",
+     "priority": null,
+     "verified_at": "2026-12-13",
+     "rect": {
+      "x": 0.13158,
+      "y": 0.6,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-10",
+     "title": "Difficulty page reveal + persistent difficulty state",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.13158,
+      "y": 0.8,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-11",
+     "title": "Extras and Credits pages",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.26316,
+      "y": 0.0,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-12",
+     "title": "Save/load slot mapping + protosaveload.gfx page",
+     "status": "needs_device_test",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.26316,
+      "y": 0.2,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-12b",
+     "title": "Retail save picker storage.gfx (\"Select entry to load\") + dim QUIT on SaveLoad",
+     "status": "needs_device_test",
+     "priority": 2,
+     "verified_at": null,
+     "rect": {
+      "x": 0.26316,
+      "y": 0.4,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-13",
+     "title": "Continue / Quit behaviour",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.26316,
+      "y": 0.6,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-14",
+     "title": "HUD health-bar scale to retail",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.26316,
+      "y": 0.8,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-15",
+     "title": "Menu music + UI navigation SFX",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.39474,
+      "y": 0.0,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-16",
+     "title": "RAD_FINAL/RAD_RELEASE xrefs and in-game Pause Debug Menu",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.39474,
+      "y": 0.2,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-17",
+     "title": "Gamepad overlay drives every menu, pause and debug route",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.39474,
+      "y": 0.4,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-18",
+     "title": "Find the reference frame border with corner dots",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.39474,
+      "y": 0.6,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-19",
+     "title": "Per-slot CONFIRM hint text (mcHint1..4 share one DefineEditText 32772)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.39474,
+      "y": 0.8,
+      "w": 0.13158,
+      "h": 0.2
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-20",
+     "title": "Options subpages: Video, Audio and Controller rows open their shipped pages",
+     "status": "verified",
+     "priority": null,
+     "verified_at": "2026-12-14",
+     "rect": {
+      "x": 0.52632,
+      "y": 0.0,
+      "w": 0.11842,
+      "h": 0.22222
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-21",
+     "title": "Decode the skipped DefineShape4 tags and the video page preview photo",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.64474,
+      "y": 0.0,
+      "w": 0.11842,
+      "h": 0.22222
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-22",
+     "title": "Load the gamma gradient image anchor",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.76316,
+      "y": 0.0,
+      "w": 0.11842,
+      "h": 0.22222
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-23",
+     "title": "Option sub-pages: stop the nav flash before the page settles",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.88158,
+      "y": 0.0,
+      "w": 0.11842,
+      "h": 0.22222
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-24",
+     "title": "AUDIO page: paint the MUSIC / SOUND FX / DIALOGUE meter bars",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.52632,
+      "y": 0.22222,
+      "w": 0.13534,
+      "h": 0.19444
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-25",
+     "title": "Option sub-pages: interactive sliders/toggles, RESTORE DEFAULTS, APPLY with persisted overrides",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.52632,
+      "y": 0.41667,
+      "w": 0.13534,
+      "h": 0.19444
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-26",
+     "title": "Option sub-page visuals: upright DDS bitmaps, full CXFORM (mul+bias) shader, retail row layout (pitch 32, 5-slot window), VIDEO opens on RESOLUTION",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.52632,
+      "y": 0.61111,
+      "w": 0.13534,
+      "h": 0.19444
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-27",
+     "title": "Promo-code (CHEAT CODE) page protopromocode.gfx",
+     "status": "todo",
+     "priority": 5,
+     "verified_at": null,
+     "rect": {
+      "x": 0.52632,
+      "y": 0.80556,
+      "w": 0.13534,
+      "h": 0.19444
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-28",
+     "title": "Option sub-page parity: compact AUDIO meters (DDS alpha + CXFORM), VIDEO 5-row layout, dim left-nav siblings, dynamic APPLY hint",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66165,
+      "y": 0.22222,
+      "w": 0.11278,
+      "h": 0.23333
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-28b",
+     "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, AUDIO meter mapping, visible-red nav siblings",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.77444,
+      "y": 0.22222,
+      "w": 0.11278,
+      "h": 0.23333
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-29",
+     "title": "CONTROLS page exact retail parity: row order, labels, VIBRATION row, EDIT hint",
+     "status": "verified",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.88722,
+      "y": 0.22222,
+      "w": 0.11278,
+      "h": 0.23333
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-29b",
+     "title": "OPTIONS page polish (p134 verdict): clipped DEFAULT CONTROLLER, RESOLUTION gap, gamma row touch scroll, cache sub-pages",
+     "status": "todo",
+     "priority": 7,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66165,
+      "y": 0.45556,
+      "w": 0.14501,
+      "h": 0.18148
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-30",
+     "title": "CREDITS retail parity: [PROTOTYPE]™ logo line and roll spacing",
+     "status": "todo",
+     "priority": 6,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66165,
+      "y": 0.63704,
+      "w": 0.14501,
+      "h": 0.18148
+     },
+     "tone": 1
+    },
+    {
+     "id": "P1-31",
+     "title": "Main-menu music and UI SFX cue investigation (wrong cues)",
+     "status": "in_progress",
+     "priority": 3,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66165,
+      "y": 0.81852,
+      "w": 0.14501,
+      "h": 0.18148
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-32",
+     "title": "QUIT confirmation modal (retail quit.jpg)",
+     "status": "todo",
+     "priority": 4,
+     "verified_at": null,
+     "rect": {
+      "x": 0.80666,
+      "y": 0.45556,
+      "w": 0.09667,
+      "h": 0.27222
+     },
+     "tone": 3
+    },
+    {
+     "id": "P1-33",
+     "title": "Retail boot sequence parity",
+     "status": "verified",
+     "priority": null,
+     "verified_at": "2026-12-19",
+     "rect": {
+      "x": 0.90333,
+      "y": 0.45556,
+      "w": 0.09667,
+      "h": 0.27222
+     },
+     "tone": 0
+    },
+    {
+     "id": "P1-33b",
+     "title": "Boot Bink audio parity (Logos movie silent)",
+     "status": "todo",
+     "priority": 8,
+     "verified_at": null,
+     "rect": {
+      "x": 0.80666,
+      "y": 0.72778,
+      "w": 0.09667,
+      "h": 0.27222
+     },
+     "tone": 2
+    },
+    {
+     "id": "P1-34",
+     "title": "Mission loading screen parity",
+     "status": "verified",
+     "priority": 1,
+     "verified_at": "2026-12-23",
+     "rect": {
+      "x": 0.90333,
+      "y": 0.72778,
+      "w": 0.09667,
+      "h": 0.27222
+     },
+     "tone": 1
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "name": "Open world: Manhattan, buildings, streaming",
+   "short": "Open world",
+   "blurb": "World grid, city mesh, collision, cell streaming and sky/fog/lighting.",
+   "span": "sm",
+   "status": "queued",
+   "total": 5,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 5
+   },
+   "tasks": [
+    {
+     "id": "P2-01",
+     "title": "Manhattan world grid, districts, building meshes, roads, props, collision hulls",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.4,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P2-02",
+     "title": "Dynamic cell/chunk streaming + LOD under mobile RAM budget",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.4,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P2-03",
+     "title": "Skybox, fog, directional light and shadows",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.4,
+      "y": 0.0,
+      "w": 0.4,
+      "h": 0.5
+     },
+     "tone": 2
+    },
+    {
+     "id": "P2-04",
+     "title": "Dev-menu world warps, free-cam and LOD/shader debug toggles",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.4,
+      "y": 0.5,
+      "w": 0.4,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P2-05",
+     "title": "Dev harness auto_flyover",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.8,
+      "y": 0.0,
+      "w": 0.2,
+      "h": 1.0
+     },
+     "tone": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "name": "Textures, materials, shaders & ECS spike",
+   "short": "Materials + ECS",
+   "blurb": "BCn decode, ASTC/ETC2 cache, material shaders and the headless ECS spike.",
+   "span": "sm",
+   "status": "queued",
+   "total": 6,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 6
+   },
+   "tasks": [
+    {
+     "id": "P3-01",
+     "title": "Runtime TEXTURE_COMPRESSION_BC detection + CPU BCn decode path",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P3-02",
+     "title": "Disk ASTC/ETC2 cache under <PROTOTYPE_DATA_DIR>/.proto_rust_cache/",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 2
+    },
+    {
+     "id": "P3-03",
+     "title": "Material shader parameters + exact UV channel mapping",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.33333,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P3-04",
+     "title": "Daylight/overcast/infected lighting, shadows and atmospheric fog parity",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.33333,
+      "y": 0.5,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P3-05",
+     "title": "Full-corpus texture/material audit (0 unresolved ids)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66667,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P3-06",
+     "title": "Measured hybrid ECS spike (bevy_ecs headless, avian3d vs rapier3d)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66667,
+      "y": 0.5,
+      "w": 0.33333,
+      "h": 0.5
+     },
+     "tone": 2
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "name": "Characters, NPCs, enemies & vehicles",
+   "short": "Characters",
+   "blurb": "Skeletal rigs, animation clips, Alex, NPCs, infected, military and vehicles.",
+   "span": "wide",
+   "status": "partial",
+   "total": 6,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 1,
+    "todo": 5
+   },
+   "tasks": [
+    {
+     "id": "P4-01",
+     "title": "Skeletal rigs, bone hierarchies, skinning weights",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 2
+    },
+    {
+     "id": "P4-02",
+     "title": "Animation clips and blend trees",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.16667,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 3
+    },
+    {
+     "id": "P4-03",
+     "title": "Alex Mercer + facial/body animation",
+     "status": "in_progress",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.33333,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 0
+    },
+    {
+     "id": "P4-04",
+     "title": "Civilians, Blackwatch/Marines, Walkers/Hunters/Hydras/Leaders",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 1
+    },
+    {
+     "id": "P4-05",
+     "title": "Vehicles: cars, APCs, tanks, helicopters",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66667,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 2
+    },
+    {
+     "id": "P4-06",
+     "title": "Dev-menu entity/vehicle spawner + inspect_entities harness",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.83333,
+      "y": 0.0,
+      "w": 0.16667,
+      "h": 1.0
+     },
+     "tone": 3
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "name": "Missions, cutscenes & story scripting",
+   "short": "Missions",
+   "blurb": "Mission scripts, triggers, objectives, cutscenes, Web of Intrigue.",
+   "span": "sm",
+   "status": "queued",
+   "total": 4,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 4
+   },
+   "tasks": [
+    {
+     "id": "P5-01",
+     "title": "Mission scripts, trigger volumes, objective state machines",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P5-02",
+     "title": "Cutscene cameras + in-engine and Bink cutscenes",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P5-03",
+     "title": "Web of Intrigue, subtitles, dialogue/voice triggers",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P5-04",
+     "title": "Dev-menu mission/cutscene selector + mission-graph validator",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 2
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "name": "Abilities, parkour & combat",
+   "short": "Combat",
+   "blurb": "Locomotion constants, every power, combos and the auto-combat harness.",
+   "span": "sm",
+   "status": "queued",
+   "total": 4,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 4
+   },
+   "tasks": [
+    {
+     "id": "P6-01",
+     "title": "Locomotion: sprint, charged jump, air-dash, glide, wall-run, vault, hijack, fall impact",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P6-02",
+     "title": "Offensive powers: Claws, Blade, Hammerfist, Whipfist, Musclemass, Groundspike, Devastators",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P6-03",
+     "title": "Defensive/utility powers: Shield, Armor, Consume, Disguise, Patsy, Artillery, vision modes",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 2
+    },
+    {
+     "id": "P6-04",
+     "title": "auto_combat_parkour bot",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 3
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "name": "City AI, factions & alert system",
+   "short": "World AI",
+   "blurb": "Pedestrians, traffic, Blackwatch, hives, disguise and alert escalation.",
+   "span": "sm",
+   "status": "queued",
+   "total": 3,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 3
+   },
+   "tasks": [
+    {
+     "id": "P7-01",
+     "title": "Pedestrian/traffic spawning and pathfinding",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 1.0
+     },
+     "tone": 1
+    },
+    {
+     "id": "P7-02",
+     "title": "Factions, Blackwatch strike teams, UAVs, hives, bases, alert/disguise escalation",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.33333,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 1.0
+     },
+     "tone": 2
+    },
+    {
+     "id": "P7-03",
+     "title": "chaos_soak_test (50+ high-alert combatants)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.66667,
+      "y": 0.0,
+      "w": 0.33333,
+      "h": 1.0
+     },
+     "tone": 3
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "name": "Audio, VFX, physics & destruction",
+   "short": "Audio + VFX",
+   "blurb": "Spatial SFX, dynamic music stems, voices, particles, ragdolls and destruction.",
+   "span": "sm",
+   "status": "queued",
+   "total": 4,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 4
+   },
+   "tasks": [
+    {
+     "id": "P8-01",
+     "title": "3D spatial SFX + dynamic stealth/combat music stems",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 2
+    },
+    {
+     "id": "P8-02",
+     "title": "Voice banks and dialogue playback",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P8-03",
+     "title": "Particle emitters: blood, biomass, explosions, smoke, debris",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P8-04",
+     "title": "Ragdolls, vehicle physics, destructible props/hives",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 1
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "name": "Touch controls, cross-platform & 60 FPS",
+   "short": "Performance",
+   "blurb": "Native touch controls, pipeline cache, instancing and release parity.",
+   "span": "sm",
+   "status": "queued",
+   "total": 4,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 4
+   },
+   "tasks": [
+    {
+     "id": "P9-01",
+     "title": "Native Android touch controls (power wheel, contextual actions, swipe camera, layout)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 3
+    },
+    {
+     "id": "P9-02",
+     "title": "60-120 FPS optimisation (pipeline cache, instancing, batching, zero-alloc hot loops)",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 0
+    },
+    {
+     "id": "P9-03",
+     "title": "Full Save/Load parity",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 1
+    },
+    {
+     "id": "P9-04",
+     "title": "Android + Linux + Windows builds verified",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.5,
+      "w": 0.5,
+      "h": 0.5
+     },
+     "tone": 2
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "name": "Campaign parity & release packaging",
+   "short": "Release",
+   "blurb": "Full campaign regression, collectibles, upgrade shop and signed builds.",
+   "span": "wide",
+   "status": "queued",
+   "total": 2,
+   "verified": 0,
+   "pct": 0.0,
+   "counts": {
+    "verified": 0,
+    "needs_device_test": 0,
+    "in_progress": 0,
+    "todo": 2
+   },
+   "tasks": [
+    {
+     "id": "P10-01",
+     "title": "Full campaign regression, side events, collectibles, EP upgrade shop",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.0,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 1.0
+     },
+     "tone": 3
+    },
+    {
+     "id": "P10-02",
+     "title": "Release packaging: README, setup guide, signed APK/Linux/Windows builds",
+     "status": "todo",
+     "priority": null,
+     "verified_at": null,
+     "rect": {
+      "x": 0.5,
+      "y": 0.0,
+      "w": 0.5,
+      "h": 1.0
+     },
+     "tone": 0
+    }
+   ]
+  }
+ ],
+ "pipeline": [
+  {
+   "id": 0,
+   "label": "Foundations",
+   "status": "partial",
+   "pct": 57.1,
+   "verified": 4,
+   "total": 7
+  },
+  {
+   "id": 1,
+   "label": "Boot & menus",
+   "status": "active",
+   "pct": 57.9,
+   "verified": 22,
+   "total": 38
+  },
+  {
+   "id": 2,
+   "label": "Open world",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 5
+  },
+  {
+   "id": 3,
+   "label": "Materials + ECS",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 6
+  },
+  {
+   "id": 4,
+   "label": "Characters",
+   "status": "partial",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 6
+  },
+  {
+   "id": 5,
+   "label": "Missions",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 4
+  },
+  {
+   "id": 6,
+   "label": "Combat",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 4
+  },
+  {
+   "id": 7,
+   "label": "World AI",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 3
+  },
+  {
+   "id": 8,
+   "label": "Audio + VFX",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 4
+  },
+  {
+   "id": 9,
+   "label": "Performance",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 4
+  },
+  {
+   "id": 10,
+   "label": "Release",
+   "status": "queued",
+   "pct": 0.0,
+   "verified": 0,
+   "total": 2
+  }
+ ],
+ "task_details": {
+  "P0-01": {
+   "id": "P0-01",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Git baseline + .gitignore per AGENTS.md",
+   "status": "verified",
+   "priority": null,
+   "notes": "Repo only inside rust/. Ignore list exactly as AGENTS.md §1.3.",
+   "evidence_refs": [
+    "git log -1 (baseline block 107)",
+    ".gitignore"
+   ],
+   "exit_gate_cmd": "git -C /storage/emulated/0/Antigem/rust log --oneline -1",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-02": {
+   "id": "P0-02",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Health check gate",
+   "status": "verified",
+   "priority": null,
+   "notes": "PASS with documented Android limits: Ghidra native decompiler is x86-only on this arm64 host; rust-anything optional tools missing (go/ruby/php/dotnet).",
+   "evidence_refs": [
+    "scripts/health_check.sh",
+    "STATE.md"
+   ],
+   "exit_gate_cmd": "bash scripts/health_check.sh",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-03": {
+   "id": "P0-03",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Baseline SPECS with evidence tags",
+   "status": "verified",
+   "priority": null,
+   "notes": "Block 107 facts only; unresolved claims marked UNVERIFIED_HYPOTHESIS.",
+   "evidence_refs": [
+    "SPECS/rcf_format.md",
+    "SPECS/p3d_chunks.md",
+    "SPECS/boot_and_menus.md",
+    "SPECS/dev_menu.md"
+   ],
+   "exit_gate_cmd": "ls SPECS/rcf_format.md SPECS/p3d_chunks.md SPECS/boot_and_menus.md SPECS/dev_menu.md",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-04": {
+   "id": "P0-04",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "External memory (ROADMAP.json + STATE.md)",
+   "status": "verified",
+   "priority": null,
+   "notes": "Session start/end rituals in AGENTS.md §6 followed.",
+   "evidence_refs": [
+    "ROADMAP.json",
+    "STATE.md"
+   ],
+   "exit_gate_cmd": "jq -e '.tasks | length > 0' ROADMAP.json",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-05": {
+   "id": "P0-05",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Make the workspace rustfmt-clean",
+   "status": "todo",
+   "priority": null,
+   "notes": "Block 107 baseline was never rustfmt'd; run cargo fmt at a dedicated block, then re-run tests.",
+   "evidence_refs": [
+    "session0-fmt.log (6395 diff hunks)"
+   ],
+   "exit_gate_cmd": "cargo fmt --check",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-06": {
+   "id": "P0-06",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Make the workspace clippy-clean (-D warnings)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Pre-existing lints (redundant closures, type complexity, too many arguments). Fix without changing behaviour.",
+   "evidence_refs": [
+    "session0-clippy.log (20 errors in prototype-gfx)"
+   ],
+   "exit_gate_cmd": "cargo clippy --workspace --all-targets -- -D warnings",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P0-07": {
+   "id": "P0-07",
+   "phase": 0,
+   "phase_name": "Foundations & hygiene",
+   "title": "Public GitHub progress dashboard (GitHub Pages) + generated task map",
+   "status": "in_progress",
+   "priority": null,
+   "notes": "Generated dashboard at https://nazatric.github.io/Prototype-Rust/ from ROADMAP.json, SPECS, crates, git log and site/metrics.json: headline verified progress, phase treemap of 83 tasks with per-task evidence/notes/exit-gate drawer, pipeline, active/next queue, gate counts, crate audit, evidence specs, devlog and device/preview screenshots. Auto-deploys on push to main via .github/workflows/pages.yml.",
+   "evidence_refs": [
+    "site/index.html",
+    "site/style.css",
+    "site/app.js",
+    "site/data.json",
+    "scripts/gen_site.py",
+    ".github/workflows/pages.yml",
+    "site/shots/",
+    "site/metrics.json",
+    "site/gallery.json"
+   ],
+   "exit_gate_cmd": "python3 scripts/gen_site.py --check && gh run list --workflow pages.yml --limit 1 && curl -sI https://nazatric.github.io/Prototype-Rust/ | head -1",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-01": {
+   "id": "P1-01",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Boot from the user's real .rcf archives",
+   "status": "verified",
+   "priority": null,
+   "notes": "Device-verified cold start, block 107 APK.",
+   "evidence_refs": [
+    "PROGRESS.md block 73",
+    "PROGRESS.md block 107",
+    "crates/prototype-android/src/boot.rs"
+   ],
+   "exit_gate_cmd": "device log: `bootable: 11 archive(s), 2 loose p3d`, `world READY`",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-02": {
+   "id": "P1-02",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Shipped main menu (protomainmenu.gfx) with text bible + amber selection",
+   "status": "verified",
+   "priority": null,
+   "notes": "Two-stage taps; cache invalidated on selection change.",
+   "evidence_refs": [
+    "PROGRESS.md block 104",
+    "PROGRESS.md block 107",
+    "SPECS/boot_and_menus.md §3"
+   ],
+   "exit_gate_cmd": "device: MAIN MENU + [NEW]; tap once selects, twice enters",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-03": {
+   "id": "P1-03",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Shipped HUD (protohud.gfx) packed once per surface",
+   "status": "verified",
+   "priority": null,
+   "notes": "HUD health-bar scale gap tracked as P1-14.",
+   "evidence_refs": [
+    "PROGRESS.md block 105",
+    "crates/prototype-render/src/hud.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-04": {
+   "id": "P1-04",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Shipped dev menu (protodevmenu.gfx): 14 rows, 70 missions, mission start",
+   "status": "verified",
+   "priority": null,
+   "notes": "Device-verified label tap opens list; PropTest_10 starts.",
+   "evidence_refs": [
+    "SPECS/dev_menu.md",
+    "PROGRESS.md blocks 106-107"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-05": {
+   "id": "P1-05",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Ambient Bink behind the front-end, covering the panel",
+   "status": "verified",
+   "priority": null,
+   "notes": "covering_stage_rect; interactive GFx stage stays fit_stage 16:9.",
+   "evidence_refs": [
+    "PROGRESS.md block 103",
+    "PROGRESS.md block 107",
+    "crates/prototype-android/src/app.rs"
+   ],
+   "exit_gate_cmd": "device: edge-to-edge ambient, no pillarbox",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-06": {
+   "id": "P1-06",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "On-screen Xbox gamepad overlay drives gameplay",
+   "status": "verified",
+   "priority": null,
+   "notes": "Corner taps inert; radial power wheel is Phase 9.",
+   "evidence_refs": [
+    "PROGRESS.md block 104",
+    "crates/prototype-render/src/hud.rs"
+   ],
+   "exit_gate_cmd": "device: sticks move/look, chips toggle pad and pause",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-07": {
+   "id": "P1-07",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Prove loose-file vs RCF precedence from the engine binary",
+   "status": "todo",
+   "priority": null,
+   "notes": "Port currently prefers RCF; AGENTS.md says loose overrides. Unresolved hypothesis. Ghidra unavailable on this host; use re/tools/x86dis.py fallback.",
+   "evidence_refs": [
+    "SPECS/rcf_format.md §6"
+   ],
+   "exit_gate_cmd": "rea function /storage/emulated/0/Antigem/prototypeenginef.dll --procedure=<archive lookup> --provider ghidra --json | jq '.evidence'",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-08": {
+   "id": "P1-08",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "AVM1 interpreter subset for the menu movies",
+   "status": "todo",
+   "priority": null,
+   "notes": "Must cover ActionRecord decoding, function calls, string/array, _alpha/_x/_visible, CXFORM. Exit proof: dev-menu highlight alpha/sweep comes from bytecode, baked 90/256 removed.",
+   "evidence_refs": [
+    "PROGRESS.md block 102 AVM1 census",
+    "SPECS/dev_menu.md §2-3"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib avm1 && cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-09": {
+   "id": "P1-09",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Resolve ImportAssets2 page siblings and render the Options page",
+   "status": "verified",
+   "priority": null,
+   "notes": "On-demand page load (no boot cost), recursive ImportAssets2 sibling fetch from art.rcf, Screen::Page route, 32-frame row reveal, StdOverlay STATIC_INTRO 61 -> STATIC_INTRO_END 87 at movie fps, VIDEO/AUDIO/CONTROLS + OPTIONS + BACK/CONFIRM labels, label-aware hit rects. Back hint / B / Escape returns to main menu; row taps log the subpage gap. Gates: 169 render, 178 android/1 ignored. Device-verified 2026-12-13 on APK apk107/prototype-rs-p109.apk (3,162,565 B, md5 00060d7e462c8be2ee975af718962ea6): tap OPTIONS, shipped page with OPTIONS header, three rows, BACK/CONFIRM hints, amber VIDEO highlight, ambient behind; BACK returns. Dev menu + 3D world unaffected.",
+   "evidence_refs": [
+    "game_data/art.rcf protooptions.gfx @ 36231168",
+    "protooptionsoverlay.gfx @ 36241408",
+    "crates/prototype-android/src/frontend.rs open_page/PageId/LoadedPage",
+    "crates/prototype-android/src/app.rs enter_page/page_cache",
+    "crates/prototype-render/src/gfx_ui.rs character_bounds_labeled",
+    "test the_options_page_loads_on_demand_with_imported_rows (prototype-android, real art.rcf)",
+    "test the_options_page_draws_its_imported_rows (prototype-render)",
+    "examples/options_preview.rs settled 1280x720 page PNG"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && offline preview PNG",
+   "verified_at": "2026-12-13",
+   "status_note": null
+  },
+  "P1-10": {
+   "id": "P1-10",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Difficulty page reveal + persistent difficulty state",
+   "status": "verified",
+   "priority": null,
+   "notes": "Device-verified on apk107/prototype-rs-p127.apk: NEW -> protoselectdifficulty.gfx (EASY/[NORMAL]/dim HARD, BACK/CONFIRM), focus switch, HARD rejected, BACK -> main menu, CONFIRM writes <data>/.proto_rust_cache/ui_difficulty.cfg (OLS_Profile_GameDifficulty=0) and fe_PrepareGame(Normal, 0, e01m01) -> world. HARD story unlock and mcButton3..5 + variants remain open (honest gap in SPECS §6.7).",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.7",
+    "catalogs/diff/actions.txt",
+    "catalogs/diff/difficulty-probe.txt",
+    "catalogs/device-p110-difficulty.png",
+    "catalogs/device-p110-easy2.png",
+    "catalogs/device-p110-back-to-menu.png",
+    "catalogs/device-p110-confirm-game.png"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-11": {
+   "id": "P1-11",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Extras and Credits pages",
+   "status": "verified",
+   "priority": null,
+   "notes": "Device-verified on apk107/prototype-rs-p128.apk: main menu Extra -> protoextras.gfx (CREDITS / CHEAT CODE, two-stage focus, BACK), CREDITS -> protocredits.gfx with shipped credits_english.txt roll at retail column/pitch scrolling, BACK -> Extras, CHEAT CODE confirm stays on Extras and logs P1-27 gap, selection persisted to <art parent>/.proto_rust_cache/ui_extras.cfg (EXTRASMENU_CURSELECTION=N), BACK -> main menu. Honest gaps: no AVM1 (P1-08), typewriter intro / LOGO: movie attachments / hold-A 5x speed missing, promo-code entry page is P1-27.",
+   "evidence_refs": [
+    "game_data/art.rcf protoextras.gfx @ 35710976",
+    "protocredits.gfx @ 34394112 (602375 B)",
+    "SPECS/boot_and_menus.md #6.8, #6.9",
+    "scripts\\credits_english.txt (scripts.rcf)",
+    "Prototype Real Game Images/extras.jpg, credits.webp",
+    "crates/prototype-android/src/frontend.rs (4 new tests)"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-12": {
+   "id": "P1-12",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Save/load slot mapping + protosaveload.gfx page",
+   "status": "needs_device_test",
+   "priority": null,
+   "notes": "Decoded storage config (20 slots + profile sentinel 20, slot-A..T.bin / profile.bin, dir My Documents\\\\Prototype fallback Player Data); prototype-save::slots scans 21 fixed names, valid summaries name/difficulty/counter/mission, corrupt reporting, newest (counter 33 slot-B) and first free (slot C); 38 save tests pass. Correction 2026-12-16: protosaveload.gfx (art.rcf, engine screen table 0x1109ca14 index 15) is the load-in-progress screen, NOT the slot picker; AVM1 Initialize01/02 hides QUIT on RAD_WIN32, disables NEW/OPTIONS/EXTRAS, pushes only mcBtnContinue, and WaitForLoadComplete calls sgm_LoadGame + PopScreen. PageId::SaveLoad currently mirrors that movie as a static LOAD_GAME page with fixed [CONTINUE] selection and labels, BACK/Escape -> menu, main menu Continue arm; tapping CONTINUE only logs newest slot-B MEMORY IN DEATH( 2 ) counter 33 mission e01m01. The retail interactive picker is storage.gfx ('Select entry to load', slot rows, OK/CANCEL dialog, dim QUIT) tracked as P1-12b; real load/exit in P1-13. Offline preview p112/page-saveload-reveal0.png. Gates: save 38, android 196/1, render 173, gfx 52. APK p129/p130 built, ADB disconnected so device check pending.",
+   "evidence_refs": [
+    "game_data/art.rcf protosaveload.gfx @ 36669440",
+    "re_notes/protosaveload.actions.txt + p111/ps.txt (LoadGame screen, not picker)",
+    "Prototype Real Game Images/save game select.jpg (storage.gfx Select entry to load picker)",
+    "Prototype Real Game Images/quit.jpg",
+    "prototypeenginef.dll 0x104e3000/0x108745a0/0x108750e0/0x108748a0",
+    "re_notes/platform_m20.txt lines 352-389",
+    "SPECS/boot_and_menus.md §6.10",
+    "crates/prototype-save/src/slots.rs (7 tests)",
+    "crates/prototype-android/src/frontend.rs test the_saveload_page_loads_as_the_shipped_load_screen",
+    "Saves/slot-A.bin, slot-B.bin, profile.bin"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-12b": {
+   "id": "P1-12b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Retail save picker storage.gfx (\"Select entry to load\") + dim QUIT on SaveLoad",
+   "status": "needs_device_test",
+   "priority": 2,
+   "notes": "Implemented 2026-12-22: PageId::SaveLoad composites shipped art.rcf storage.gfx (root frame 20) over protosaveload.gfx; ScreenInitialize/Initialize02 outcome simulated in Rust (hide mcBackdrop/mcContentBG/mcGridTop/mcGridBottom/mcSlotList/mcSlotListItemAnchor/mcButton2; contentOffset {52,10}; txtDesc y -51.8; buttons dy +56.5/+56.4; title 'Select entry to load'; OK/CANCEL BodyFont 20 hints). paint_saveload keeps QUIT visible dim frame 2 labelled. Rows from SaveDirectory::scan().picker_rows_with_labels: slot-A UNEXPECTED FAMILY #1 1:06 AM 10/31/2026 NORMAL icon 3 frame 2; slot-B MEMORY IN DEATH #2 3:39 PM 11/26/2026 NORMAL icon 2 frame 1; synthetic Create new slot #3 frame 0; saveentry overlay rows at x=709.1 y=159.5+97i, red bar frame 1, text #ffa448/#ffcc99, thumbnails via path frame; page_frame injects surface-space rects slotRow0..3/saveloadOK/saveloadCancel. app.rs: row tap selects, second tap/OK/Enter on Valid logs sgm_LoadGame + enter_loading (world-state restore P1-13 gap), CANCEL/Escape/Backspace -> main menu, arrows move cursor. Offline preview p136/prev_picker/page-saveload-reveal0.png matches retail geometry (title x609..790 y82..100; OK 411..434; CANCEL 921..991; rows x402..1003 pitch 97). SPECS/save_picker.md + boot_and_menus.md 6.10 updated. Gates: save 43, android 218 passed/1 ignored, render 173, gfx 53. Honest differences: retail save game select.jpg is the SAVE flow over DIFFICULTY with dark panel/scrollbar, while load flow follows PC noDialogBox=true (panel/scrollbar hidden); no AVM1 interpreter. APK apk107/prototype-rs-p136.apk (3,289,541 B, md5 616c7bc82776afdf1407f3f17e228a2b) built; device install/tap verification pending (ADB localhost:44797 disconnected). p136 device verdict: PASS core flow (3 rows, thumbnails, red selection bar, OK/CANCEL hints, selection moves, valid load enters loading -> Manhattan); CANCEL tap not yet exercised on device.",
+   "evidence_refs": [
+    "Prototype Real Game Images/save game select.jpg (DIFFICULTY / slot rows / 03 Create new slot / OK-CANCEL dialog)",
+    "re_notes/storage.actions.txt (AVM1)",
+    "art.rcf storage.gfx",
+    "SPECS/boot_and_menus.md §6.10/§6.11",
+    "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-13": {
+   "id": "P1-13",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Continue / Quit behaviour",
+   "status": "todo",
+   "priority": null,
+   "notes": "Continue must load the newest valid slot into the live world (sgm_LoadGame); Quit must show the retail confirmation modal (P1-32) and exit the activity cleanly. Depends on P1-12b interactive picker (storage.gfx) for slot selection; currently main-menu Continue opens protosaveload.gfx which logs the newest slot and stops.",
+   "evidence_refs": [
+    "crates/prototype-android/src/app.rs menu arm",
+    "re_notes/protosaveload.actions.txt WaitForLoadComplete",
+    "SPECS/boot_and_menus.md §6.10"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-14": {
+   "id": "P1-14",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "HUD health-bar scale to retail",
+   "status": "todo",
+   "priority": null,
+   "notes": "Design-time ~1230 px vs retail ~220 px at 1024; ActionScript scale not recovered.",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib hud",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-15": {
+   "id": "P1-15",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Menu music + UI navigation SFX",
+   "status": "verified",
+   "priority": null,
+   "notes": "Verified on device via ADB (p123). The picker-dialog blocker is gone; audio focus granted, AudioTrack opens, menu music + nav/select/back SFX serve named clips. Remaining audio gaps are the patch-object bindings and focus-loss handling, tracked separately.",
+   "evidence_refs": [
+    "SPECS/audio.md",
+    "crates/prototype-engine/src/gameplay_sounds.rs (MenuSoundFamily/MenuSound)",
+    "crates/prototype-android/src/audio_track.rs",
+    "art\\hud\\protooptions.gfx InstallMainMenuNavSounds",
+    "art\\hud\\protovideooption.gfx InstallHighTechNavSounds + fe_move/fe_select",
+    "audio\\boot_strap.p3d ui_fe_main_* / ui_fe_ht_* clips",
+    "audio\\boot_strap.p3d fe_music -> e02m02_ambient (block 66)",
+    "device log 1797267060: ui audio: audio focus -> 1; AudioTrack open 48000 Hz x 2 ch; device edge open",
+    "device log: Main Nav/Select/Back + HighTech Select/Back lines with clip frame counts",
+    "device: apk107/prototype-rs-p123.apk on POCO X7 Pro, 118-120 fps"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && cargo test -q -p prototype-android --features winit-app --lib && (device) grep 'ui audio:' prototype-rs.log",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-16": {
+   "id": "P1-16",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "RAD_FINAL/RAD_RELEASE xrefs and in-game Pause Debug Menu",
+   "status": "todo",
+   "priority": null,
+   "notes": "Wire warps, cutscene player, LOD/object toggles, entity spawner, god mode. Ghidra is x86-only on this host.",
+   "evidence_refs": [
+    "prototypeenginef.dll strings RAD_FINAL / RAD_RELEASE"
+   ],
+   "exit_gate_cmd": "re/tools/x86dis.py /storage/emulated/0/Antigem/prototypeenginef.dll --string RAD_FINAL",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-17": {
+   "id": "P1-17",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Gamepad overlay drives every menu, pause and debug route",
+   "status": "todo",
+   "priority": null,
+   "notes": "Menu cursor/confirm/back and pause debug menu via the virtual pad.",
+   "evidence_refs": [
+    "crates/prototype-android/src/app.rs key path"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-18": {
+   "id": "P1-18",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Find the reference frame border with corner dots",
+   "status": "todo",
+   "priority": null,
+   "notes": "mcOverlay (imported StdOverlay) frame 61+ does draw the bars and four 6x6 corner dots; the static main menu has no overlay, so it is invisible there. Options page now holds it at STATIC_INTRO_END (87). Still to check: whether the main menu should also open StdOverlay on the pause/intro timeline.",
+   "evidence_refs": [
+    "PROGRESS.md block 104 'Still missing'",
+    "Prototype Real Game Images/",
+    "SPECS/boot_and_menus.md §6: stdoverlay.gfx frame 61+ draws top/bottom bars + four 6x6 corner dots"
+   ],
+   "exit_gate_cmd": "cargo run -q -p prototype-android --example gfx_members",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-19": {
+   "id": "P1-19",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Per-slot CONFIRM hint text (mcHint1..4 share one DefineEditText 32772)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Needs a synthetic text field owned by the port, clearly marked.",
+   "evidence_refs": [
+    "PROGRESS.md block 104"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-gfx --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-20": {
+   "id": "P1-20",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Options subpages: Video, Audio and Controller rows open their shipped pages",
+   "status": "verified",
+   "priority": null,
+   "notes": "Three shipped sub-pages decode and paint: nav VIDEO/AUDIO/CONTROLS (retail top-to-bottom order, bracket+amber on the active one), rows from PageSettings = Saves/profile.bin, path-addressed overrides so identical child names do not collide, per-page hidden widgets (engine-only rows), Back returns to the Options page, Escape pops it. Added regression tests for the import-id aliasing that drew a 954 px black bar (link_with now drops undecodable placements and returns their id). Not implemented by design: row-to-row navigation, value changes, ProtoList row layout, gamma image anchor. Gates: 170 render, 49 gfx, 179 android/1 ignored. Awaiting device pass. Device-verified 2026-12-14 on apk107/prototype-rs-p120.apk (3.1 MB, signed v2/v3, arm64-v8a): OPTIONS -> VIDEO shows GAMMA LEVEL / RESOLUTION 2560x1600 / ANTI-ALIAS LEVEL NONE / Vsync ENABLED ON / SHADOW DETAIL HIGH / GRAPHIC QUALITY HIGH with [VIDEO] bracketed; nav to [AUDIO] (MUSIC/SOUND FX/DIALOGUE, SUBTITLES ON, LATENCY 32ms) and [CONTROLS] (invert rows, TARGET TOGGLE, DEFAULT CONTROLLER empty, MOUSE SENSITIVITY SLOW - 8, KEYBOARD MAPPING red, no VIBRATION row); BACK returns to OPTIONS, BACK again to MAIN MENU; DEV MENU -> SELECT MISSION -> Infected_Test still loads the 3D Manhattan world with HUD and touch gamepad.",
+   "evidence_refs": [
+    "game_data/art.rcf protovideooption.gfx @ 36777984",
+    "game_data/art.rcf protoaudiooption.gfx @ 34222080",
+    "game_data/art.rcf protocontrolleroption.gfx @ 34291712",
+    "SPECS/boot_and_menus.md §6.1",
+    "crates/prototype-android/src/frontend.rs PageId::member/rows/hidden_widgets/open_page/setup_subpage",
+    "crates/prototype-gfx/src/movie.rs clone_character (dropped undecodable placement)",
+    "test the_option_sub_pages_load_with_the_profile_values (prototype-android, real art.rcf)",
+    "tests an_undecodable_placement_is_dropped_not_given_a_reserved_id / the_linked_pages_have_no_dangling_placements (prototype-gfx)",
+    "examples/subpage_preview.rs per-page PNG"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib && cargo test -q -p prototype-render --lib && offline PNG of each subpage",
+   "verified_at": "2026-12-14",
+   "status_note": null
+  },
+  "P1-21": {
+   "id": "P1-21",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Decode the skipped DefineShape4 tags and the video page preview photo",
+   "status": "verified",
+   "priority": null,
+   "notes": "Done: tag 83's LINESTYLE2 flag word (16-bit, after the width) was being read as colour bytes; all six shipped DefineShape4 tags now decode (0 skipped) and stroke_mesh draws their outlines. Remaining question for the device pass: whether the retail preview *photo* itself is separate art (P1-22 loads the gamma gradient band).",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.2",
+    "crates/prototype-gfx/src/shape.rs read_line_styles (LINESTYLE2 flag word)",
+    "crates/prototype-gfx/src/tess.rs stroke_mesh / shape_mesh_with_strokes",
+    "tests: every_extracted_ui_movie_parses (0 skipped), a_stroke_only_shape_draws_its_outline",
+    "catalogs/page-video-reveal31.png (15690 tris; the left/right frame rails now draw)",
+    "device catalogs/device-7.png: left/right rails + corner brackets + preview photo on the VIDEO page"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-gfx && cargo run -q -p prototype-android --features winit-app --example subpage_preview -- video <out>",
+   "verified_at": null,
+   "status_note": "Device-verified on p123"
+  },
+  "P1-22": {
+   "id": "P1-22",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Load the gamma gradient image anchor",
+   "status": "verified",
+   "priority": null,
+   "notes": "Done and device-verified on p123: load_into_placement clones the loaded movie's root under the anchor; the missing piece for the picture was the texture bank art\\hud\\protogammaimage.p3d.rz (4th UI_BANK_MEMBERS entry). The box now shows the shipped Manhattan street photo.",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.3",
+    "crates/prototype-gfx/src/movie.rs Movie::load_into_placement",
+    "crates/prototype-android/src/frontend.rs open_page (art\\hud\\protogammaimage.gfx)",
+    "tests: a_loaded_movie_fills_the_anchor_clip, the_gamma_anchor_draws_the_loaded_gradient",
+    "device catalogs/device-7.png: the Manhattan preview photo inside the preview box",
+    "device log: ui atlas 590 images; mcGammaImageAnchor.Load 1 clip from 214 B",
+    "art.rcf art\\hud\\protogammaimage.p3d.rz (0xC2CEB6C5), DDS protogammaimage__I1.dds 512x256"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-23": {
+   "id": "P1-23",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Option sub-pages: stop the nav flash before the page settles",
+   "status": "verified",
+   "priority": null,
+   "notes": "skip_reveal clamps mcOptionButtons to its settled last frame from the first converted frame when entered from the app; offline previews keep the authored intro. Asserted intro differs + first frame == last frame.",
+   "evidence_refs": [
+    "device observation 2026-12-14 (P1-20 pass)",
+    "crates/prototype-android/src/frontend.rs open_page/subpage_setup",
+    "SPECS/boot_and_menus.md §6.4",
+    "device catalogs/device-video-page-p124.png: VIDEO/AUDIO/CONTROLS settled within the first second of opening",
+    "device log 1797267758: protovideooption nav row 0 highlighted immediately after entry"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-24": {
+   "id": "P1-24",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "AUDIO page: paint the MUSIC / SOUND FX / DIALOGUE meter bars",
+   "status": "verified",
+   "priority": null,
+   "notes": "P1-24 baked protolist__I1D.dds to white to make add tint visible, which turned ticks into oversized red blocks. P1-28 removed the bake; the bitmap keeps its DXT5 alpha mask and full CXFORM texel*mul+bias paints compact ticks (test the_audio_slider_meters_keep_their_alpha_mask_and_add_tint).",
+   "evidence_refs": [
+    "device observation 2026-12-14 (P1-20 pass)",
+    "art\\hud\\protoaudiooption.gfx mcMeter1..mcMeter10",
+    "art\\hud\\protolist.gfx protoslider.mSound/SM_SLIDER_MOVE",
+    "SPECS/boot_and_menus.md §6.5",
+    "device catalogs/device-audio-page.png: three meter strips red with the (255,204,153) highlight tick",
+    "device log 1797267758/1797267767: 1 slider meter bar fill(s) baked to white for the add tint"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+   "verified_at": null,
+   "status_note": "Superseded in part by P1-28: bake_slider_meter_fills removed; alpha mask + CXFORM restores compact ticks."
+  },
+  "P1-25": {
+   "id": "P1-25",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Option sub-pages: interactive sliders/toggles, RESTORE DEFAULTS, APPLY with persisted overrides",
+   "status": "verified",
+   "priority": null,
+   "notes": "Working copy per page (LoadedPage.settings/committed); BACK discards + reverts live audio gains; RESTORE DEFAULTS paints PageSettings::SHIPPED; APPLY commits to FrontEnd.profile and writes <data>/.proto_rust_cache/ui_options.cfg, which boot layers over Saves/profile.bin (the shipped save is never rewritten). Resolution/controller-name/key-map rows report NotEditable. Device-verified on p125 for slider/toggle edits and APPLY persistence; the boot-time reload of the sidecar is unit-tested but not yet observed on device (phone taken over by the user mid-run). P1-28: APPLY hint visibility now follows UpdateApplyHint (focused row working != committed via NeedsApply), with page_revision in the app cache key.",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.6",
+    "art\\hud\\protolist.gfx constant pool HandleOnPress/FillSlider/SetValueInternal/SetAllowOff",
+    "art\\hud\\protoaudiooption.gfx sldMusic/sldSFX/sldDialog/tglSubs/tglLatency; protovideooption.gfx sldGamma/tglResolution",
+    "tests option_slider_taps_edit_the_working_copy_and_back_discards, the_gamma_slider_maps_the_press_position_to_its_tick, option_toggles_cycle_their_shipped_value_list, restore_defaults_then_apply_persists_the_working_copy",
+    "device log 1797268364-1797268371: row 'sldGamma' -> n edits, APPLY committed to /storage/emulated/0/Antigem/.proto_rust_cache/ui_options.cfg",
+    "device: .proto_rust_cache/ui_options.cfg written with SettingVideoVSyncEnabled=0, SettingVideoGammaCorrection=2",
+    "device screenshot: VSYNC ENABLED ON->OFF and the gamma meter highlight moved to the first tick"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-26": {
+   "id": "P1-26",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Option sub-page visuals: upright DDS bitmaps, full CXFORM (mul+bias) shader, retail row layout (pitch 32, 5-slot window), VIDEO opens on RESOLUTION",
+   "status": "verified",
+   "priority": null,
+   "notes": "Decode-time vertical flip of UI bank DDS rows; HudVertex 48 B with bias, HUD_WGSL texel*color+bias; flat-tint dedupe drops the duplicate focus-band pass; OPTION_ROW_PITCH=32 with 5-row window scroll=min(focus,n-5); PageId::initial_selection -> VIDEO 1. Previews catalogs/p126/*.png match retail (band r=79 vs 80). Device verification pending on apk107/prototype-rs-p126.apk. Device-verified on apk107/prototype-rs-p126.apk: choose_surface_format prefers non-sRGB Rgba8Unorm, fixing double-gamma (photo 134->61 vs retail 58; band 139->72-79 vs retail 80-90).",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.7",
+    "art.rcf art\\hud\\protogammaimage.p3d.rz 512x256 DDS decodes bottom-up",
+    "art\\hud\\protolist__I17.dds 16x8 DXT5: alpha channel is the chevron mask",
+    "protovideooption.gfx root sprite #9 mcVideoOverlay children sldGamma/tglResolution..tglGraphicQuality",
+    "retail video option menu.jpg / audio menu.jpg: band r=80, row pitch 32 stage, VIDEO selection 1 (RESOLUTION)",
+    "device log: surface format: Rgba8Unorm (offered [Rgba8UnormSrgb, Rgba8Unorm, Rgba16Float])",
+    "device screenshots catalogs/device-p126-video.png and device-p126-audio.png (upright photo, dark red band r~72-79, red chevrons, meters, rows RESOLUTION..GRAPHIC QUALITY / MUSIC..LATENCY)"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-27": {
+   "id": "P1-27",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Promo-code (CHEAT CODE) page protopromocode.gfx",
+   "status": "todo",
+   "priority": 5,
+   "notes": "Extras CHEAT CODE row is wired and logs the gap; entry/success/fail cards and code persistence are not decoded yet. Queue order after P1-28: P1-29 CONTROLS -> P1-30 CREDITS -> P1-31 music/SFX -> P1-12b picker + P1-32 QUIT -> P1-27 CHEAT CODE.",
+   "evidence_refs": [
+    "art.rcf protopromocode.gfx",
+    "protoextras.gfx AVM1 GotoPromocode",
+    "re_notes/protopromocode.actions.txt"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-28": {
+   "id": "P1-28",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Option sub-page parity: compact AUDIO meters (DDS alpha + CXFORM), VIDEO 5-row layout, dim left-nav siblings, dynamic APPLY hint",
+   "status": "verified",
+   "priority": null,
+   "notes": "Verified on device 2026-12-18 (p131 installed over p130 via adb, POCO X7 Pro). p130: removed bake_slider_meter_fills so AUDIO meters keep the DDS alpha mask and full CXFORM bias (compact 10 ticks, 9 red + 1 cream highlight; retail/AVM1 mapping kept over the conflicting literal white/red wording); VIDEO 5 rows with gamma strip and RESOLUTION band at 420.8; all mcOptionBtn0..2 siblings render (active frame 1 #ffa448, dim siblings frame 2 #c80000); APPLY (mcHint3) follows focused-row NeedsApply. p130 device check found only APPLY-hidden reproduced (log 1797491779-1797491792 taps on non-focused rows without focus move). p131 fix: page_edit_row focuses tapped row first for all rows (including NotEditable); app.rs drops page_cache on NotEditable; new tests tapping_a_non_focused_row_focuses_it_and_updates_apply and subpage_rows_nav_siblings_and_latency_value_render_once; subpage_preview SELECT/EDIT_ROW hooks; previews p131 after/dirty regenerated and pixel/crop checked; gates save 38, android 198 passed/1 ignored, render 173, gfx 52. Device verification 2026-12-18: VIDEO RESOLUTION focused intact + APPLY hidden; tap ANTI-ALIAS -> focused 4x + APPLY visible; tap RESOLUTION -> focus back + APPLY hidden; AUDIO compact 9 red + 1 cream ticks + single 32ms; log 1797562231.865 row tglAntiAlias -> 2; screenshots ~/projects/p131/device-p131-{audio,video-dirty}.png. APK apk107/prototype-rs-p131.apk (3,244,485 B, md5 bb4c51f744b8913be8ef11814fb40db9, v2/v3 signed). Next queued: P1-29 CONTROLS parity.",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.5, §6.6, §6.11",
+    "protolist__I1D.dds alpha ramp low<32 high>200; protolist.gfx sprite 34 add 25/175/255,204,153",
+    "protoaudiooption/protovideooption/protocontrolleroption AVM1 UpdateApplyHint + protolist NeedsApply",
+    "Prototype Real Game Images/audio menu.jpg, video option menu.jpg, controls menu.jpg",
+    "tests the_audio_slider_meters_keep_their_alpha_mask_and_add_tint, the_apply_hint_follows_the_focused_rows_dirty_state",
+    "previews ~/projects/p130/after/page-{audio,video,controller}-reveal31.png",
+    "APK apk107/prototype-rs-p130.apk",
+    "tests tapping_a_non_focused_row_focuses_it_and_updates_apply, subpage_rows_nav_siblings_and_latency_value_render_once",
+    "previews ~/projects/p131/after/page-{video,audio,credits}-reveal*.png + ~/projects/p131/dirty/page-video-reveal31.png",
+    "APK apk107/prototype-rs-p131.apk (3,244,485 B, md5 bb4c51f744b8913be8ef11814fb40db9)",
+    "device log 1797491779-1797491792 (APPLY stayed hidden tapping non-focused rows); screenshots 2026-12-17 01:46",
+    "device-verified 2026-12-18 on p131: VIDEO RESOLUTION focused/APPLY hidden -> tap ANTI-ALIAS focuses 4x + APPLY visible -> tap RESOLUTION focus back/APPLY hidden; AUDIO 9 red + 1 cream compact ticks + single 32ms; screenshots ~/projects/p131/device-p131-{audio,video-dirty}.png; log 1797562231.865 row tglAntiAlias -> 2"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-28b": {
+   "id": "P1-28b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "P1-28 visual follow-up: VIDEO strip gap, LATENCY single clean value, AUDIO meter mapping, visible-red nav siblings",
+   "status": "verified",
+   "priority": null,
+   "notes": "Device verdict 2026-12-18 on POCO X7 Pro (p133): A pass (clean dark gap between gamma bar and RESOLUTION band, zero clipping), B pass (clean single 32ms), D pass (unselected VIDEO/AUDIO/CONTROLS/CHEAT CODE readable red on all subpages), C failed (cumulative all-white sliders looked wrong). Step 1 revert: set_slider_value_in restored to shipped AVM1 3-state mapping (selected = num-1; i < selected frame 1 on 175/256; i == selected frame 2 highlight 255,204,153; i > selected frame 0 off 25/256); tests updated (`audio_slider_meters_use_shipped_three_state_tint_at_level_seven`, default meter test again asserts 175/highlight); A/B/D code untouched. Gates after revert: save 38, android 203 passed/1 ignored, render 173, gfx 52. APPLY nuance documented in SPECS §6.6. Next APK p134 includes revert + P1-33.",
+   "evidence_refs": [
+    "SPECS/boot_and_menus.md §6.5, §6.6, §6.13",
+    "Prototype Real Game Images/video option menu.jpg (strip 420.2, band 423.7, glyph 431.4), audio menu.jpg",
+    "previews ~/projects/p133/new/{video,audio,audio-sel4,controller,credits,options}/",
+    "tests video_gamma_strip_clears_the_resolution_focus_band_and_label, audio_latency_value_draws_one_clean_non_overlapping_glyph_run, audio_slider_meters_use_shipped_three_state_tint_at_level_seven, the_audio_slider_meters_keep_their_alpha_mask_and_add_tint, subpage_left_nav_siblings_stay_visible_unselected_red",
+    "APK apk107/prototype-rs-p133.apk (3,248,581 B, md5 59bd39c6cb0e1f9cacfed514126c2358, v2/v3 signed)",
+    "user frame-by-frame device verdict on p133 2026-12-18: A/B/D pass, C rejected -> reverted to shipped AVM1 3-state mapping"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-29": {
+   "id": "P1-29",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "CONTROLS page exact retail parity: row order, labels, VIBRATION row, EDIT hint",
+   "status": "verified",
+   "priority": null,
+   "notes": "Verified on device 2026-12-18 with p132 installed via adb (POCO X7 Pro). Fixed CONTROLLER_ROWS to 10 rows in AVM1 push order (btnKeyMap KEYBOARD MAPPING focused first, five invert rows OFF, tglTargetToggle/tglRumble DISABLED, tglDefaultController Keyboard + Mouse via $KEYBOARD_MOUSE, mcMouseSenSlider SLOW - 8); removed tglRumble from CONTROLLER_HIDDEN; rows use pale focused #ffcc99 / amber unfocused #ffa448; added RowValue::Disabled/PageEdit::Disabled (focus moves, input ignored); mcHint3 is $HINT_EDIT while btnKeyMap focused (always visible, page_hint3_is_edit) and APPLY only for dirty non-keymap rows; app routes EDIT to logged keyboard-mapping gap without committing; CONTROLS list_window 145.2 + 32px pitch x 10 visible rows; regression test added and existing APPLY/label tests updated. Gates: save 38, android 199 passed/1 ignored, render 173, gfx 52. Device: fresh page shows all 10 rows + BACK/DEFAULTS/EDIT; tap tglInvertX logged row 'tglInvertX' -> 1 and showed APPLY; tap btnKeyMap restored EDIT; tap tglTargetToggle logged DISABLED input ignored; tap EDIT logged keyboard mapping gap; screenshots ~/projects/p132/device-p132-controls-{fresh,dirty}.png. Next queued: P1-30 CREDITS logo/spacing.",
+   "evidence_refs": [
+    "Prototype Real Game Images/controls menu.jpg",
+    "protocontrolleroption.gfx CustomInitialize02 push order + CustomRefreshLabels SetSupported + CustomOnFocusItem $HINT_EDIT",
+    "protolist.gfx protoListButton.SetLabel/OnHighlight + prototoggle.SetSupported $DISABLED",
+    "re/analysis/textbible.tsv RUMBLE_OPTIONS/DISABLED/KEYBOARD_MOUSE/HINT_EDIT",
+    "SPECS/boot_and_menus.md §6.12",
+    "tests the_controls_page_matches_retail_row_order_values_and_edit_hint, the_apply_hint_follows_the_focused_rows_dirty_state",
+    "previews ~/projects/p132/{after,dirty}/page-controller-reveal31.png",
+    "APK apk107/prototype-rs-p132.apk (3,244,485 B, md5 f043d8495fe5028af0a63275a17d9d74)",
+    "device verification 2026-12-18 POCO X7 Pro: 10 rows in retail order, EDIT hint, tglInvertX -> 1 + APPLY, tglTargetToggle DISABLED input ignored, EDIT gap log; screenshots ~/projects/p132/device-p132-controls-{fresh,dirty}.png"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-29b": {
+   "id": "P1-29b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "OPTIONS page polish (p134 verdict): clipped DEFAULT CONTROLLER, RESOLUTION gap, gamma row touch scroll, cache sub-pages",
+   "status": "todo",
+   "priority": 7,
+   "notes": "p134 device verdict: CONTROLS DEFAULT CONTROLLER clips 'Keyboard + Mouse' to 'Keyboard +'; VIDEO -> RESOLUTION logs unimplemented gap; VIDEO row 0 (GAMMA LEVEL) unreachable by touch scroll; re-opening protooptions/subpages re-decodes 6-7 .gfx siblings on every tap instead of caching. Queued after P1-34.",
+   "evidence_refs": [
+    "Prototype Real Game Images/options*.jpg / video option menu.jpg / audio menu.jpg",
+    "art.rcf protooptions.gfx, protovideooption.gfx, protoaudiooption.gfx, protocontrolleroption.gfx",
+    "SPECS/boot_and_menus.md §6.11",
+    "apk107/prototype-rs-p134.apk device log"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-30": {
+   "id": "P1-30",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "CREDITS retail parity: [PROTOTYPE]™ logo line and roll spacing",
+   "status": "todo",
+   "priority": 6,
+   "notes": "Match retail credits roll: [PROTOTYPE]™ logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes.",
+   "evidence_refs": [
+    "Prototype Real Game Images/credits.webp",
+    "protocredits.gfx + scripts/credits_english.txt",
+    "SPECS/boot_and_menus.md §6.9/§6.11"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-31": {
+   "id": "P1-31",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Main-menu music and UI SFX cue investigation (wrong cues)",
+   "status": "in_progress",
+   "priority": 3,
+   "notes": "p136 device verdict: BUG confirmed — no music from MAIN MENU through subpages/LOADING; at ~40s when world_boot finishes, e02m02_ambient (wrong free-roam bed via fe_music patch) blasts and loops. Root cause decoded: retail FE cue is \"front_end\" in audio\\boot_strap.p3d; its stems frontend_drone/front_end_surround and patches live in 01audio.rcf member audio\\front_end_sounds.p3d (35,587,590 B, 5 AudioFile + 5 Patch), which MusicGraph::from_game_set never opens (it only opens 00audio.rcf). DLL snd_EnterFEMenu plays front_end/music (front_end_surround, surround, vol 0.9, loop, fade 5s); snd_EnterFEStartScreen plays front_end/drone (frontend_drone, vol 0.75, loop, fade 5s). UI beep root cause: boot_strap patch clip_vol (e.g. ui_fe_ht_select 0.125, ui_fe_ht_nav 0.335938) ignored; app passes gain 1.0. Fix in progress: load front_end_sounds.p3d from 01audio.rcf into MusicGraph + audio clip serving, start front_end/music on MAIN MENU independent of world_boot, make world_boot completion idempotent, apply patch clip_vol/pitch, stream/trim long front-end audio to fit Android RAM, add tests.",
+   "evidence_refs": [
+    "audio\\boot_strap.p3d Cue \"front_end\" (transitions drone,music -> cells frontend_drone,frontend_music)",
+    "01audio.rcf member audio\\front_end_sounds.p3d: AudioFile frontend_drone/front_end_surround/ui_fe_main_start_game/ui_fe_start_screen_enter/ui_fe_start_screen_exit; Patch frontend_drone (music_player, vol 0.75, fade_time 5, loop true), frontend_music (music_player_surround, vol 0.9, fade_time 5, loop true)",
+    "audio\\boot_strap.p3d patches ui_fe_ht_select clip_vol 0.125, ui_fe_ht_nav 0.335938, ui_fe_ht_back files ui_fe_main_back 0.5, ui_fe_ht_slider 0.235938, ui_fe_ht_tab 0.328125, ui_fe_ht_menu_end 0.237 pitch 0.25, ui_fe_ht_locked 0.78125, ui_fe_main_nav 0.45, ui_fe_main_select 0.66, ui_fe_main_back 0.5",
+    "prototypeenginef.dll 0x1049c4a0 (snd_EnterFEStartScreen -> MusicChannel Play front_end/drone), 0x1049c640 (snd_EnterFEMenu -> Play front_end/music + duck fe_sounds_duck/fade_to_black), 0x1049c5c0 (snd_ExitFEStartScreen -> PlayPatch ui_fe_start_screen_exit)",
+    "device log p136: no music from MAIN MENU until world_boot completes (~40s) then wrong e02m02_ambient plays; UI SFX logged gain 1.00 vs patch clip_vol"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && (device) grep \"ui audio:\" prototype-rs.log",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-32": {
+   "id": "P1-32",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "QUIT confirmation modal (retail quit.jpg)",
+   "status": "todo",
+   "priority": 4,
+   "notes": "Retail quit.jpg modal (confirm/cancel over dimmed menu) before clean activity exit; main menu QUIT currently logs gap. Blocks P1-13 clean exit. p134 device verdict: QUIT hidden/dead-end on shipped menu; add retail quit.jpg modal before clean activity exit.",
+   "evidence_refs": [
+    "Prototype Real Game Images/quit.jpg",
+    "protosaveload/storage AVM1 QUIT path",
+    "SPECS/boot_and_menus.md §6.10/§6.11"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-33": {
+   "id": "P1-33",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Retail boot sequence parity",
+   "status": "verified",
+   "priority": null,
+   "notes": "Decode and implement retail startup/boot sequence (publisher/engine cards, initial loading screens, transitions into main menu) with shipped movies/art from art.rcf/movies.rcf. Implemented in boot_sequence.rs + app.rs/frontend.rs/ambient.rs with 6+4 new tests (android 213 passed/1 ignored, gfx 53, render 173, save 38). Boot SFX still mapped to ui_fe_main_* [UNVERIFIED_HYPOTHESIS]; retail snd_EnterFEStartScreen/snd_ExitFEStartScreen/PROTO_PUSHBUTTON_PROMPT names remain in P1-31. Legal skip on input is a port convenience [UNVERIFIED_HYPOTHESIS]; %0:BUTTON01/02 glyph substitution still pending.",
+   "evidence_refs": [
+    "Prototype Real Game Images/enter starting.jpg, loading.jpg, loading2.jpg, game load when opened.png",
+    "SPECS/boot_and_menus.md §7",
+    "SPECS/boot_sequence.md (decoded GFX/AVM timelines + §7 p134 device log)",
+    "art.rcf art\\hud\\protolegalscreen.gfx, protostart.gfx, stdframe.gfx, buttonhint.gfx, gfxfontlib.gfx",
+    "movies.rcf activisionRadicalLogos (0x58b1e21c), fe_ambientMovie_start (0x5F4F0178), fe_ambientMovie_1 (0xEC21BDE7)",
+    "apk107/prototype-rs-p134.apk"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": "2026-12-19",
+   "status_note": "p134 device-verified 2026-12-19: Legal (272f, 7/7 images) -> Logos Bink 427f in movies.rcf -> StartIntro (13/13 images, protostart ambient) -> tap -> AutosaveIntro/Wait modal $NEXT hint -> tap -> AutosaveOutro -> Outro -> Done -> GotoNextScreen protomainmenu with ambient_1 loop frame 240 (89.1 fps). Manual taps supplied on device; automated adb input injection remains blocked."
+  },
+  "P1-33b": {
+   "id": "P1-33b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Boot Bink audio parity (Logos movie silent)",
+   "status": "todo",
+   "priority": 8,
+   "notes": "p134 device verdict: boot Logos Bink plays silent (first audio is the tap click on PRESS ENTER). Decode/wire the logos Bink audio track to the Bink audio path with retail timing; related to P1-31 audio cues.",
+   "evidence_refs": [
+    "movies.rcf activisionRadicalLogos (0x58b1e21c)",
+    "SPECS/boot_sequence.md §7 p134 device log",
+    "SPECS/audio.md"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P1-34": {
+   "id": "P1-34",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Mission loading screen parity",
+   "status": "verified",
+   "priority": 1,
+   "notes": "p134 device issue: missing mission loading screen; tapping NEW during background world boot logged 'New - the world is still loading; stay on the menu' and blocked instead of NEW -> DIFFICULTY -> shipped loading screen while world boot finishes. IMPLEMENTED Block 124 (SPECS/loading_screen.md): Screen::Loading renders shipped protoloading.gfx (red additive vignette, logo/spinner loops, 15 cps hint typewriter + blinking cursor, 4 s hint rotation), NEW unblocked -> Difficulty -> confirm_difficulty -> Loading -> (world boot lands + 0.4 s fade / tap skip) -> Game; 3 new tests (android 216 passed/1 ignored, gfx 53, render 173, save 38); APK p135. Device checklist SPECS/loading_screen.md §10: tap NEW twice immediately on menu -> DIFFICULTY -> NORMAL -> loading screen red glow/hint typing -> world. P1-34b (Block 124 follow-up): p135 device verdict PASS on loading screen visual/flow (red glow, logo, spinner, 15 cps hint typing, 4 s rotation -> Manhattan ~35 s); FAIL on NEW after world_boot finished (ANR ~0.9 s into Loading) and CONTINUE touch dead-end (-> P1-12b). Mitigation: first-game-frame offscreen readback now opt-in (PROTOTYPE_CAPTURE_WORLD_FRAME=1), 4 staged 'game frame:' probe logs, 4 MiB prototype-rs.log rotation to prototype-rs.prev.log (log_rotate.rs, 2 tests). Gates android 218/1, gfx 53, render 173, save 38. p136 verified: NEW in-flight and ready both reach shipped loading screen -> Manhattan; P1-34 closed.",
+   "evidence_refs": [
+    "Prototype Real Game Images/loading into game.webp (retail mission loading reference: dark/red vignette, amber hint text left, bottom-center spinner + deep-red LOADING, bottom-right [PROTOTYPE] logo)",
+    "SPECS/loading_screen.md (decoded protoloading.gfx placements, ColorTransform red glow, AVM1 ShowNext/OnUpdate/OnInput/ReadyToExitLoadingScreen, StdTypeWriter, 64 hints + BUTTON map)",
+    "art.rcf art\\hud\\protoloading.gfx + stdframe.gfx/protocontrols.gfx/gfxfontlib.gfx; art\\hud\\fe_textbible.p3d.rz",
+    "re/tools/gfx_actions.py decode of protoloading.gfx/protocontrols.gfx",
+    "prototypeenginef.dll gValueFormats 0x111d2d50, fallback WIN32_* names table 0x111d2f30 (strings 0x10e76474), FUN_10883a90",
+    "prototype-android src/app.rs + src/frontend.rs Screen::Loading, enter_loading, poll_loading_exit",
+    "apk107/prototype-rs-p135.apk"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": "2026-12-23",
+   "status_note": "p136 device verdict: PASS on both paths (NEW during in-flight world boot -> NORMAL -> shipped loading screen, and NEW after world_boot ready -> NORMAL -> Loading -> Manhattan); world_boot no longer blocks NEW. Loading screen renders red glow/logo/spinner/typed hints."
+  },
+  "P2-01": {
+   "id": "P2-01",
+   "phase": 2,
+   "phase_name": "Open world: Manhattan, buildings, streaming",
+   "title": "Manhattan world grid, districts, building meshes, roads, props, collision hulls",
+   "status": "todo",
+   "priority": null,
+   "notes": "Builds on the working cell scan + mesh pairing.",
+   "evidence_refs": [
+    "crates/prototype-stream",
+    "crates/prototype-render/src/world.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-stream --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P2-02": {
+   "id": "P2-02",
+   "phase": 2,
+   "phase_name": "Open world: Manhattan, buildings, streaming",
+   "title": "Dynamic cell/chunk streaming + LOD under mobile RAM budget",
+   "status": "todo",
+   "priority": null,
+   "notes": "Budget target measured on POCO X7 Pro.",
+   "evidence_refs": [
+    "crates/prototype-stream"
+   ],
+   "exit_gate_cmd": "device soak: peak RAM logged, no OOM",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P2-03": {
+   "id": "P2-03",
+   "phase": 2,
+   "phase_name": "Open world: Manhattan, buildings, streaming",
+   "title": "Skybox, fog, directional light and shadows",
+   "status": "todo",
+   "priority": null,
+   "notes": "Replace missing sky/fog/shadows.",
+   "evidence_refs": [
+    "crates/prototype-render"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P2-04": {
+   "id": "P2-04",
+   "phase": 2,
+   "phase_name": "Open world: Manhattan, buildings, streaming",
+   "title": "Dev-menu world warps, free-cam and LOD/shader debug toggles",
+   "status": "todo",
+   "priority": null,
+   "notes": "Depends on P1-16 for the remaining debug commands.",
+   "evidence_refs": [
+    "SPECS/dev_menu.md"
+   ],
+   "exit_gate_cmd": "device: warp list loads each district",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P2-05": {
+   "id": "P2-05",
+   "phase": 2,
+   "phase_name": "Open world: Manhattan, buildings, streaming",
+   "title": "Dev harness auto_flyover",
+   "status": "todo",
+   "priority": null,
+   "notes": "Logs chunk load times, missing geometry and peak RAM per district.",
+   "evidence_refs": [
+    "planned crates/prototype-dev-harness"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-dev-harness -- auto_flyover --log flight.json",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-01": {
+   "id": "P3-01",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Runtime TEXTURE_COMPRESSION_BC detection + CPU BCn decode path",
+   "status": "todo",
+   "priority": null,
+   "notes": "Mali-G720 reports textureCompressionBC=false; native BCn stays for desktop/Adreno+Turnip.",
+   "evidence_refs": [
+    "crates/prototype-render/src/dxt.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib dxt",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-02": {
+   "id": "P3-02",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Disk ASTC/ETC2 cache under <PROTOTYPE_DATA_DIR>/.proto_rust_cache/",
+   "status": "todo",
+   "priority": null,
+   "notes": "Transcode once, validate cache key + invalidation.",
+   "evidence_refs": [
+    "AGENTS.md §3"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib && device texture-load timing",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-03": {
+   "id": "P3-03",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Material shader parameters + exact UV channel mapping",
+   "status": "todo",
+   "priority": null,
+   "notes": "diffuse/normal/specular/gloss/emissive/alpha-test/vertex colours.",
+   "evidence_refs": [
+    "crates/prototype-p3d/src/geometry.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-04": {
+   "id": "P3-04",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Daylight/overcast/infected lighting, shadows and atmospheric fog parity",
+   "status": "todo",
+   "priority": null,
+   "notes": "Compare against reference screenshots on desktop + Mali.",
+   "evidence_refs": [
+    "crates/prototype-render"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-05": {
+   "id": "P3-05",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Full-corpus texture/material audit (0 unresolved ids)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Corpus test over every .p3d member.",
+   "evidence_refs": [
+    "game_data/art.rcf 4775 Texture chunks"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-p3d --test texture_corpus -- --nocapture",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P3-06": {
+   "id": "P3-06",
+   "phase": 3,
+   "phase_name": "Textures, materials, shaders & ECS spike",
+   "title": "Measured hybrid ECS spike (bevy_ecs headless, avian3d vs rapier3d)",
+   "status": "todo",
+   "priority": null,
+   "notes": "No bevy_render/ui/winit. Gate: 60 FPS with N entities and protodevmenu still starts missions.",
+   "evidence_refs": [
+    "AGENTS.md §7-8 Phase 3"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-sim --release -- spike && device 60 FPS + dev menu smoke",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-01": {
+   "id": "P4-01",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Skeletal rigs, bone hierarchies, skinning weights",
+   "status": "todo",
+   "priority": null,
+   "notes": "Fix remaining skinned shapes/streams (Alex vest, groundspike 0x3191).",
+   "evidence_refs": [
+    "re/arefaris",
+    "re/pablopenna",
+    "crates/prototype-p3d/src/skin.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib skin",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-02": {
+   "id": "P4-02",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Animation clips and blend trees",
+   "status": "todo",
+   "priority": null,
+   "notes": "Current limits: two-loop blend, no IK, no root motion.",
+   "evidence_refs": [
+    "crates/prototype-p3d/src/anim.rs"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-p3d --lib anim",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-03": {
+   "id": "P4-03",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Alex Mercer + facial/body animation",
+   "status": "in_progress",
+   "priority": null,
+   "notes": "Depends on P4-01/P4-02.",
+   "evidence_refs": [
+    "PROGRESS.md Alex blocks",
+    "AAlex fixtures"
+   ],
+   "exit_gate_cmd": "device: Alex spawns, animates, collides",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-04": {
+   "id": "P4-04",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Civilians, Blackwatch/Marines, Walkers/Hunters/Hydras/Leaders",
+   "status": "todo",
+   "priority": null,
+   "notes": "Simulation-owned entities, renderer gets snapshots.",
+   "evidence_refs": [
+    "crates/prototype-sim (planned)"
+   ],
+   "exit_gate_cmd": "device inspect_entities report",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-05": {
+   "id": "P4-05",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Vehicles: cars, APCs, tanks, helicopters",
+   "status": "todo",
+   "priority": null,
+   "notes": "Vehicle physics begins here, completed Phase 8.",
+   "evidence_refs": [
+    "crates/prototype-sim (planned)"
+   ],
+   "exit_gate_cmd": "device inspect_entities report",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P4-06": {
+   "id": "P4-06",
+   "phase": 4,
+   "phase_name": "Characters, NPCs, enemies & vehicles",
+   "title": "Dev-menu entity/vehicle spawner + inspect_entities harness",
+   "status": "todo",
+   "priority": null,
+   "notes": "Cycles every model and clip, logs rig/bone anomalies.",
+   "evidence_refs": [
+    "crates/prototype-dev-harness (planned)"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-dev-harness -- inspect_entities",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P5-01": {
+   "id": "P5-01",
+   "phase": 5,
+   "phase_name": "Missions, cutscenes & story scripting",
+   "title": "Mission scripts, trigger volumes, objective state machines",
+   "status": "todo",
+   "priority": null,
+   "notes": "Expand the 70-mission registry.",
+   "evidence_refs": [
+    "crates/prototype-lua",
+    "crates/prototype-engine"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-engine --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P5-02": {
+   "id": "P5-02",
+   "phase": 5,
+   "phase_name": "Missions, cutscenes & story scripting",
+   "title": "Cutscene cameras + in-engine and Bink cutscenes",
+   "status": "todo",
+   "priority": null,
+   "notes": "Cutscene camera path absent today.",
+   "evidence_refs": [
+    "crates/prototype-video",
+    "crates/prototype-render"
+   ],
+   "exit_gate_cmd": "device: opening cutscene plays without softlock",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P5-03": {
+   "id": "P5-03",
+   "phase": 5,
+   "phase_name": "Missions, cutscenes & story scripting",
+   "title": "Web of Intrigue, subtitles, dialogue/voice triggers",
+   "status": "todo",
+   "priority": null,
+   "notes": "Old WOI graph source absent (B5).",
+   "evidence_refs": [
+    "game_data woi archives"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-engine --lib woi",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P5-04": {
+   "id": "P5-04",
+   "phase": 5,
+   "phase_name": "Missions, cutscenes & story scripting",
+   "title": "Dev-menu mission/cutscene selector + mission-graph validator",
+   "status": "todo",
+   "priority": null,
+   "notes": "Headless validation of every mission script.",
+   "evidence_refs": [
+    "crates/prototype-dev-harness (planned)"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-dev-harness -- mission_graph",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P6-01": {
+   "id": "P6-01",
+   "phase": 6,
+   "phase_name": "Abilities, parkour & combat",
+   "title": "Locomotion: sprint, charged jump, air-dash, glide, wall-run, vault, hijack, fall impact",
+   "status": "todo",
+   "priority": null,
+   "notes": "Every physics constant and state transition decoded with evidence.",
+   "evidence_refs": [
+    "prototypeenginef.dll",
+    "re/arefaris"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib locomotion",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P6-02": {
+   "id": "P6-02",
+   "phase": 6,
+   "phase_name": "Abilities, parkour & combat",
+   "title": "Offensive powers: Claws, Blade, Hammerfist, Whipfist, Musclemass, Groundspike, Devastators",
+   "status": "todo",
+   "priority": null,
+   "notes": "Frame timings, hitboxes, damage curves, upgrades.",
+   "evidence_refs": [
+    "prototypeenginef.dll"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib powers",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P6-03": {
+   "id": "P6-03",
+   "phase": 6,
+   "phase_name": "Abilities, parkour & combat",
+   "title": "Defensive/utility powers: Shield, Armor, Consume, Disguise, Patsy, Artillery, vision modes",
+   "status": "todo",
+   "priority": null,
+   "notes": "Disguise logic completed with Phase 7 alert system.",
+   "evidence_refs": [
+    "prototypeenginef.dll"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib powers",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P6-04": {
+   "id": "P6-04",
+   "phase": 6,
+   "phase_name": "Abilities, parkour & combat",
+   "title": "auto_combat_parkour bot",
+   "status": "todo",
+   "priority": null,
+   "notes": "Cycles powers, combos, consumes; logs state mismatches.",
+   "evidence_refs": [
+    "crates/prototype-dev-harness (planned)"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-dev-harness -- auto_combat_parkour",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P7-01": {
+   "id": "P7-01",
+   "phase": 7,
+   "phase_name": "City AI, factions & alert system",
+   "title": "Pedestrian/traffic spawning and pathfinding",
+   "status": "todo",
+   "priority": null,
+   "notes": "Budgeted for mobile CPU.",
+   "evidence_refs": [
+    "crates/prototype-sim (planned)"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib city_ai",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P7-02": {
+   "id": "P7-02",
+   "phase": 7,
+   "phase_name": "City AI, factions & alert system",
+   "title": "Factions, Blackwatch strike teams, UAVs, hives, bases, alert/disguise escalation",
+   "status": "todo",
+   "priority": null,
+   "notes": "Live faction-vs-faction combat.",
+   "evidence_refs": [
+    "crates/prototype-sim (planned)"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib factions",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P7-03": {
+   "id": "P7-03",
+   "phase": 7,
+   "phase_name": "City AI, factions & alert system",
+   "title": "chaos_soak_test (50+ high-alert combatants)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Verifies pathfinding and CPU tick budget.",
+   "evidence_refs": [
+    "crates/prototype-dev-harness (planned)"
+   ],
+   "exit_gate_cmd": "cargo run -p prototype-dev-harness -- chaos_soak_test",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P8-01": {
+   "id": "P8-01",
+   "phase": 8,
+   "phase_name": "Audio, VFX, physics & destruction",
+   "title": "3D spatial SFX + dynamic stealth/combat music stems",
+   "status": "todo",
+   "priority": null,
+   "notes": "Stem switching follows alert state from Phase 7.",
+   "evidence_refs": [
+    "crates/prototype-audio"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-audio --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P8-02": {
+   "id": "P8-02",
+   "phase": 8,
+   "phase_name": "Audio, VFX, physics & destruction",
+   "title": "Voice banks and dialogue playback",
+   "status": "todo",
+   "priority": null,
+   "notes": "Bank ids from the shipped audio archives.",
+   "evidence_refs": [
+    "game_data audio archives"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-audio --lib voice",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P8-03": {
+   "id": "P8-03",
+   "phase": 8,
+   "phase_name": "Audio, VFX, physics & destruction",
+   "title": "Particle emitters: blood, biomass, explosions, smoke, debris",
+   "status": "todo",
+   "priority": null,
+   "notes": "Renderer-owned draw, sim-owned events.",
+   "evidence_refs": [
+    "crates/prototype-render"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-render --lib vfx",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P8-04": {
+   "id": "P8-04",
+   "phase": 8,
+   "phase_name": "Audio, VFX, physics & destruction",
+   "title": "Ragdolls, vehicle physics, destructible props/hives",
+   "status": "todo",
+   "priority": null,
+   "notes": "Chosen physics backend from the Phase 3 spike.",
+   "evidence_refs": [
+    "crates/prototype-sim (planned)"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-sim --lib physics",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P9-01": {
+   "id": "P9-01",
+   "phase": 9,
+   "phase_name": "Touch controls, cross-platform & 60 FPS",
+   "title": "Native Android touch controls (power wheel, contextual actions, swipe camera, layout)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Replaces the temporary overlay; controller/KB+M retained.",
+   "evidence_refs": [
+    "crates/prototype-android",
+    "crates/prototype-render/src/hud.rs"
+   ],
+   "exit_gate_cmd": "device: all controls reachable without the Xbox overlay",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P9-02": {
+   "id": "P9-02",
+   "phase": 9,
+   "phase_name": "Touch controls, cross-platform & 60 FPS",
+   "title": "60-120 FPS optimisation (pipeline cache, instancing, batching, zero-alloc hot loops)",
+   "status": "todo",
+   "priority": null,
+   "notes": "Mali-G720 and Adreno paths both measured.",
+   "evidence_refs": [
+    "device perf log"
+   ],
+   "exit_gate_cmd": "device: sustained >=60 fps with telemetry",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P9-03": {
+   "id": "P9-03",
+   "phase": 9,
+   "phase_name": "Touch controls, cross-platform & 60 FPS",
+   "title": "Full Save/Load parity",
+   "status": "todo",
+   "priority": null,
+   "notes": "Round-trip retail slots.",
+   "evidence_refs": [
+    "crates/prototype-save"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P9-04": {
+   "id": "P9-04",
+   "phase": 9,
+   "phase_name": "Touch controls, cross-platform & 60 FPS",
+   "title": "Android + Linux + Windows builds verified",
+   "status": "todo",
+   "priority": null,
+   "notes": "No desktop GPU available locally (C2 gap).",
+   "evidence_refs": [
+    "CI (planned)"
+   ],
+   "exit_gate_cmd": "cargo build --release on all three targets",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P10-01": {
+   "id": "P10-01",
+   "phase": 10,
+   "phase_name": "Campaign parity & release packaging",
+   "title": "Full campaign regression, side events, collectibles, EP upgrade shop",
+   "status": "todo",
+   "priority": null,
+   "notes": "Edge-case bug fixes included.",
+   "evidence_refs": [
+    "all phases"
+   ],
+   "exit_gate_cmd": "device: start-to-credits playthrough log",
+   "verified_at": null,
+   "status_note": null
+  },
+  "P10-02": {
+   "id": "P10-02",
+   "phase": 10,
+   "phase_name": "Campaign parity & release packaging",
+   "title": "Release packaging: README, setup guide, signed APK/Linux/Windows builds",
+   "status": "todo",
+   "priority": null,
+   "notes": "BYO game files documented; no assets bundled.",
+   "evidence_refs": [
+    "README.md"
+   ],
+   "exit_gate_cmd": "signed artefacts + install/run checklist",
+   "verified_at": null,
+   "status_note": null
+  }
+ },
+ "active": {
+  "id": "P1-31",
+  "phase": 1,
+  "phase_name": "Front-end: boot, menus, dev menu & audio",
+  "title": "Main-menu music and UI SFX cue investigation (wrong cues)",
+  "status": "in_progress",
+  "priority": 3,
+  "notes": "p136 device verdict: BUG confirmed — no music from MAIN MENU through subpages/LOADING; at ~40s when world_boot finishes, e02m02_ambient (wrong free-roam bed via fe_music patch) blasts and loops. Root cause decoded: retail FE cue is \"front_end\" in audio\\boot_strap.p3d; its stems frontend_drone/front_end_surround and patches live in 01audio.rcf member audio\\front_end_sounds.p3d (35,587,590 B, 5 AudioFile + 5 Patch), which MusicGraph::from_game_set never opens (it only opens 00audio.rcf). DLL snd_EnterFEMenu plays front_end/music (front_end_surround, surround, vol 0.9, loop, fade 5s); snd_EnterFEStartScreen plays front_end/drone (frontend_drone, vol 0.75, loop, fade 5s). UI beep root cause: boot_strap patch clip_vol (e.g. ui_fe_ht_select 0.125, ui_fe_ht_nav 0.335938) ignored; app passes gain 1.0. Fix in progress: load front_end_sounds.p3d from 01audio.rcf into MusicGraph + audio clip serving, start front_end/music on MAIN MENU independent of world_boot, make world_boot completion idempotent, apply patch clip_vol/pitch, stream/trim long front-end audio to fit Android RAM, add tests.",
+  "evidence_refs": [
+   "audio\\boot_strap.p3d Cue \"front_end\" (transitions drone,music -> cells frontend_drone,frontend_music)",
+   "01audio.rcf member audio\\front_end_sounds.p3d: AudioFile frontend_drone/front_end_surround/ui_fe_main_start_game/ui_fe_start_screen_enter/ui_fe_start_screen_exit; Patch frontend_drone (music_player, vol 0.75, fade_time 5, loop true), frontend_music (music_player_surround, vol 0.9, fade_time 5, loop true)",
+   "audio\\boot_strap.p3d patches ui_fe_ht_select clip_vol 0.125, ui_fe_ht_nav 0.335938, ui_fe_ht_back files ui_fe_main_back 0.5, ui_fe_ht_slider 0.235938, ui_fe_ht_tab 0.328125, ui_fe_ht_menu_end 0.237 pitch 0.25, ui_fe_ht_locked 0.78125, ui_fe_main_nav 0.45, ui_fe_main_select 0.66, ui_fe_main_back 0.5",
+   "prototypeenginef.dll 0x1049c4a0 (snd_EnterFEStartScreen -> MusicChannel Play front_end/drone), 0x1049c640 (snd_EnterFEMenu -> Play front_end/music + duck fe_sounds_duck/fade_to_black), 0x1049c5c0 (snd_ExitFEStartScreen -> PlayPatch ui_fe_start_screen_exit)",
+   "device log p136: no music from MAIN MENU until world_boot completes (~40s) then wrong e02m02_ambient plays; UI SFX logged gain 1.00 vs patch clip_vol"
+  ],
+  "exit_gate_cmd": "cargo test -q -p prototype-engine gameplay_sounds && (device) grep \"ui audio:\" prototype-rs.log",
+  "verified_at": null,
+  "status_note": null
+ },
+ "next": [
+  {
+   "id": "P1-32",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "QUIT confirmation modal (retail quit.jpg)",
+   "status": "todo",
+   "priority": 4,
+   "notes": "Retail quit.jpg modal (confirm/cancel over dimmed menu) before clean activity exit; main menu QUIT currently logs gap. Blocks P1-13 clean exit. p134 device verdict: QUIT hidden/dead-end on shipped menu; add retail quit.jpg modal before clean activity exit.",
+   "evidence_refs": [
+    "Prototype Real Game Images/quit.jpg",
+    "protosaveload/storage AVM1 QUIT path",
+    "SPECS/boot_and_menus.md §6.10/§6.11"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-27",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Promo-code (CHEAT CODE) page protopromocode.gfx",
+   "status": "todo",
+   "priority": 5,
+   "notes": "Extras CHEAT CODE row is wired and logs the gap; entry/success/fail cards and code persistence are not decoded yet. Queue order after P1-28: P1-29 CONTROLS -> P1-30 CREDITS -> P1-31 music/SFX -> P1-12b picker + P1-32 QUIT -> P1-27 CHEAT CODE.",
+   "evidence_refs": [
+    "art.rcf protopromocode.gfx",
+    "protoextras.gfx AVM1 GotoPromocode",
+    "re_notes/protopromocode.actions.txt"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-30",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "CREDITS retail parity: [PROTOTYPE]™ logo line and roll spacing",
+   "status": "todo",
+   "priority": 6,
+   "notes": "Match retail credits roll: [PROTOTYPE]™ logo header/mark and line spacing/pitch vs credits.webp; keep typewriter intro/LOGO:/hold-A gaps listed in P1-11 notes.",
+   "evidence_refs": [
+    "Prototype Real Game Images/credits.webp",
+    "protocredits.gfx + scripts/credits_english.txt",
+    "SPECS/boot_and_menus.md §6.9/§6.11"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-29b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "OPTIONS page polish (p134 verdict): clipped DEFAULT CONTROLLER, RESOLUTION gap, gamma row touch scroll, cache sub-pages",
+   "status": "todo",
+   "priority": 7,
+   "notes": "p134 device verdict: CONTROLS DEFAULT CONTROLLER clips 'Keyboard + Mouse' to 'Keyboard +'; VIDEO -> RESOLUTION logs unimplemented gap; VIDEO row 0 (GAMMA LEVEL) unreachable by touch scroll; re-opening protooptions/subpages re-decodes 6-7 .gfx siblings on every tap instead of caching. Queued after P1-34.",
+   "evidence_refs": [
+    "Prototype Real Game Images/options*.jpg / video option menu.jpg / audio menu.jpg",
+    "art.rcf protooptions.gfx, protovideooption.gfx, protoaudiooption.gfx, protocontrolleroption.gfx",
+    "SPECS/boot_and_menus.md §6.11",
+    "apk107/prototype-rs-p134.apk device log"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-33b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Boot Bink audio parity (Logos movie silent)",
+   "status": "todo",
+   "priority": 8,
+   "notes": "p134 device verdict: boot Logos Bink plays silent (first audio is the tap click on PRESS ENTER). Decode/wire the logos Bink audio track to the Bink audio path with retail timing; related to P1-31 audio cues.",
+   "evidence_refs": [
+    "movies.rcf activisionRadicalLogos (0x58b1e21c)",
+    "SPECS/boot_sequence.md §7 p134 device log",
+    "SPECS/audio.md"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-07",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Prove loose-file vs RCF precedence from the engine binary",
+   "status": "todo",
+   "priority": null,
+   "notes": "Port currently prefers RCF; AGENTS.md says loose overrides. Unresolved hypothesis. Ghidra unavailable on this host; use re/tools/x86dis.py fallback.",
+   "evidence_refs": [
+    "SPECS/rcf_format.md §6"
+   ],
+   "exit_gate_cmd": "rea function /storage/emulated/0/Antigem/prototypeenginef.dll --procedure=<archive lookup> --provider ghidra --json | jq '.evidence'",
+   "verified_at": null,
+   "status_note": null
+  }
+ ],
+ "device_pending": [
+  {
+   "id": "P1-12",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Save/load slot mapping + protosaveload.gfx page",
+   "status": "needs_device_test",
+   "priority": null,
+   "notes": "Decoded storage config (20 slots + profile sentinel 20, slot-A..T.bin / profile.bin, dir My Documents\\\\Prototype fallback Player Data); prototype-save::slots scans 21 fixed names, valid summaries name/difficulty/counter/mission, corrupt reporting, newest (counter 33 slot-B) and first free (slot C); 38 save tests pass. Correction 2026-12-16: protosaveload.gfx (art.rcf, engine screen table 0x1109ca14 index 15) is the load-in-progress screen, NOT the slot picker; AVM1 Initialize01/02 hides QUIT on RAD_WIN32, disables NEW/OPTIONS/EXTRAS, pushes only mcBtnContinue, and WaitForLoadComplete calls sgm_LoadGame + PopScreen. PageId::SaveLoad currently mirrors that movie as a static LOAD_GAME page with fixed [CONTINUE] selection and labels, BACK/Escape -> menu, main menu Continue arm; tapping CONTINUE only logs newest slot-B MEMORY IN DEATH( 2 ) counter 33 mission e01m01. The retail interactive picker is storage.gfx ('Select entry to load', slot rows, OK/CANCEL dialog, dim QUIT) tracked as P1-12b; real load/exit in P1-13. Offline preview p112/page-saveload-reveal0.png. Gates: save 38, android 196/1, render 173, gfx 52. APK p129/p130 built, ADB disconnected so device check pending.",
+   "evidence_refs": [
+    "game_data/art.rcf protosaveload.gfx @ 36669440",
+    "re_notes/protosaveload.actions.txt + p111/ps.txt (LoadGame screen, not picker)",
+    "Prototype Real Game Images/save game select.jpg (storage.gfx Select entry to load picker)",
+    "Prototype Real Game Images/quit.jpg",
+    "prototypeenginef.dll 0x104e3000/0x108745a0/0x108750e0/0x108748a0",
+    "re_notes/platform_m20.txt lines 352-389",
+    "SPECS/boot_and_menus.md §6.10",
+    "crates/prototype-save/src/slots.rs (7 tests)",
+    "crates/prototype-android/src/frontend.rs test the_saveload_page_loads_as_the_shipped_load_screen",
+    "Saves/slot-A.bin, slot-B.bin, profile.bin"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-save --lib",
+   "verified_at": null,
+   "status_note": null
+  },
+  {
+   "id": "P1-12b",
+   "phase": 1,
+   "phase_name": "Front-end: boot, menus, dev menu & audio",
+   "title": "Retail save picker storage.gfx (\"Select entry to load\") + dim QUIT on SaveLoad",
+   "status": "needs_device_test",
+   "priority": 2,
+   "notes": "Implemented 2026-12-22: PageId::SaveLoad composites shipped art.rcf storage.gfx (root frame 20) over protosaveload.gfx; ScreenInitialize/Initialize02 outcome simulated in Rust (hide mcBackdrop/mcContentBG/mcGridTop/mcGridBottom/mcSlotList/mcSlotListItemAnchor/mcButton2; contentOffset {52,10}; txtDesc y -51.8; buttons dy +56.5/+56.4; title 'Select entry to load'; OK/CANCEL BodyFont 20 hints). paint_saveload keeps QUIT visible dim frame 2 labelled. Rows from SaveDirectory::scan().picker_rows_with_labels: slot-A UNEXPECTED FAMILY #1 1:06 AM 10/31/2026 NORMAL icon 3 frame 2; slot-B MEMORY IN DEATH #2 3:39 PM 11/26/2026 NORMAL icon 2 frame 1; synthetic Create new slot #3 frame 0; saveentry overlay rows at x=709.1 y=159.5+97i, red bar frame 1, text #ffa448/#ffcc99, thumbnails via path frame; page_frame injects surface-space rects slotRow0..3/saveloadOK/saveloadCancel. app.rs: row tap selects, second tap/OK/Enter on Valid logs sgm_LoadGame + enter_loading (world-state restore P1-13 gap), CANCEL/Escape/Backspace -> main menu, arrows move cursor. Offline preview p136/prev_picker/page-saveload-reveal0.png matches retail geometry (title x609..790 y82..100; OK 411..434; CANCEL 921..991; rows x402..1003 pitch 97). SPECS/save_picker.md + boot_and_menus.md 6.10 updated. Gates: save 43, android 218 passed/1 ignored, render 173, gfx 53. Honest differences: retail save game select.jpg is the SAVE flow over DIFFICULTY with dark panel/scrollbar, while load flow follows PC noDialogBox=true (panel/scrollbar hidden); no AVM1 interpreter. APK apk107/prototype-rs-p136.apk (3,289,541 B, md5 616c7bc82776afdf1407f3f17e228a2b) built; device install/tap verification pending (ADB localhost:44797 disconnected). p136 device verdict: PASS core flow (3 rows, thumbnails, red selection bar, OK/CANCEL hints, selection moves, valid load enters loading -> Manhattan); CANCEL tap not yet exercised on device.",
+   "evidence_refs": [
+    "Prototype Real Game Images/save game select.jpg (DIFFICULTY / slot rows / 03 Create new slot / OK-CANCEL dialog)",
+    "re_notes/storage.actions.txt (AVM1)",
+    "art.rcf storage.gfx",
+    "SPECS/boot_and_menus.md §6.10/§6.11",
+    "prototypeenginef.dll 0x108e28a0 ClientMessages GetSelectionName/Detail/Date/Time/SetSelection/GetDefaultSelection"
+   ],
+   "exit_gate_cmd": "cargo test -q -p prototype-save --lib && cargo test -q -p prototype-android --features winit-app --lib",
+   "verified_at": null,
+   "status_note": null
+  }
+ ],
+ "gates": [
+  {
+   "name": "prototype-android",
+   "passed": 218,
+   "ignored": 1,
+   "flag": "--lib --features winit-app"
+  },
+  {
+   "name": "prototype-render",
+   "passed": 173,
+   "ignored": 0,
+   "flag": "--lib"
+  },
+  {
+   "name": "prototype-gfx",
+   "passed": 53,
+   "ignored": 0,
+   "flag": "--lib"
+  },
+  {
+   "name": "prototype-save",
+   "passed": 43,
+   "ignored": 0,
+   "flag": "--lib"
+  }
+ ],
+ "gates_passed": 487,
+ "gates_ignored": 1,
+ "metrics": {
+  "rust_lines": 193668,
+  "rust_files": 477,
+  "tests_in_source": 1170,
+  "crates": 19,
+  "specs": 8,
+  "evidence_tags": 129,
+  "commits_logged": 25
+ },
+ "crates": [
+  {
+   "name": "prototype-demo",
+   "short": "demo",
+   "loc": 66267,
+   "files": 345,
+   "tests": 3,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-android",
+   "short": "android",
+   "loc": 28910,
+   "files": 21,
+   "tests": 226,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-render",
+   "short": "render",
+   "loc": 19902,
+   "files": 22,
+   "tests": 192,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-refl",
+   "short": "refl",
+   "loc": 19031,
+   "files": 7,
+   "tests": 44,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-engine",
+   "short": "engine",
+   "loc": 12073,
+   "files": 17,
+   "tests": 181,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-p3d",
+   "short": "p3d",
+   "loc": 10713,
+   "files": 8,
+   "tests": 93,
+   "status": "partial",
+   "note": "geometry/anim/skin + cells proven; BC/ASTC + Manhattan pending"
+  },
+  {
+   "name": "prototype-video",
+   "short": "video",
+   "loc": 7241,
+   "files": 13,
+   "tests": 91,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-gfx",
+   "short": "gfx",
+   "loc": 6921,
+   "files": 13,
+   "tests": 53,
+   "status": "partial",
+   "note": "parse + fill/stroke + label bounds + word wrap; **no AVM1**"
+  },
+  {
+   "name": "prototype-bin",
+   "short": "bin",
+   "loc": 3654,
+   "files": 1,
+   "tests": 0,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-audio",
+   "short": "audio",
+   "loc": 3557,
+   "files": 6,
+   "tests": 65,
+   "status": "partial",
+   "note": "banks/menu SFX edge; Lua parse only; slots/picker rows decoded; loose-vs-rcf unproven (`P1-07`)"
+  },
+  {
+   "name": "prototype-lua",
+   "short": "lua",
+   "loc": 3394,
+   "files": 3,
+   "tests": 28,
+   "status": "partial",
+   "note": "banks/menu SFX edge; Lua parse only; slots/picker rows decoded; loose-vs-rcf unproven (`P1-07`)"
+  },
+  {
+   "name": "prototype-boot",
+   "short": "boot",
+   "loc": 2902,
+   "files": 4,
+   "tests": 48,
+   "status": "partial",
+   "note": "banks/menu SFX edge; Lua parse only; slots/picker rows decoded; loose-vs-rcf unproven (`P1-07`)"
+  },
+  {
+   "name": "prototype-save",
+   "short": "save",
+   "loc": 2816,
+   "files": 5,
+   "tests": 43,
+   "status": "partial",
+   "note": "banks/menu SFX edge; Lua parse only; slots/picker rows decoded; loose-vs-rcf unproven (`P1-07`)"
+  },
+  {
+   "name": "prototype-rcf",
+   "short": "rcf",
+   "loc": 2558,
+   "files": 5,
+   "tests": 39,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-stream",
+   "short": "stream",
+   "loc": 1222,
+   "files": 2,
+   "tests": 28,
+   "status": "partial",
+   "note": "geometry/anim/skin + cells proven; BC/ASTC + Manhattan pending"
+  },
+  {
+   "name": "prototype-common",
+   "short": "common",
+   "loc": 917,
+   "files": 2,
+   "tests": 11,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-pe",
+   "short": "pe",
+   "loc": 547,
+   "files": 1,
+   "tests": 2,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-math",
+   "short": "math",
+   "loc": 524,
+   "files": 1,
+   "tests": 11,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  },
+  {
+   "name": "prototype-input",
+   "short": "input",
+   "loc": 519,
+   "files": 1,
+   "tests": 12,
+   "status": "working",
+   "note": "boot + menu/HUD/dev/gamepad/options/loading/picker; no sky/fog/shadows"
+  }
+ ],
+ "specs": [
+  {
+   "file": "boot_and_menus.md",
+   "title": "Boot sequence and the shipped front-end",
+   "evidence": 46,
+   "lines": 1092,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/boot_and_menus.md"
+  },
+  {
+   "file": "dev_menu.md",
+   "title": "Retail developer menu — `art\\hud\\protodevmenu.gfx`",
+   "evidence": 18,
+   "lines": 142,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/dev_menu.md"
+  },
+  {
+   "file": "save_picker.md",
+   "title": "P1-12b — Shipped `storage.gfx` save picker (Load Game)",
+   "evidence": 13,
+   "lines": 232,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/save_picker.md"
+  },
+  {
+   "file": "p3d_chunks.md",
+   "title": "Pure3D `.p3d` chunk format",
+   "evidence": 12,
+   "lines": 119,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/p3d_chunks.md"
+  },
+  {
+   "file": "rcf_format.md",
+   "title": "`.rcf` archive format (ATG Core Cement Library)",
+   "evidence": 12,
+   "lines": 114,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/rcf_format.md"
+  },
+  {
+   "file": "boot_sequence.md",
+   "title": "Retail boot & startup sequence (P1-33)",
+   "evidence": 11,
+   "lines": 285,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/boot_sequence.md"
+  },
+  {
+   "file": "loading_screen.md",
+   "title": "Mission loading screen (`protoloading.gfx`)",
+   "evidence": 10,
+   "lines": 343,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/loading_screen.md"
+  },
+  {
+   "file": "audio.md",
+   "title": "Audio — archives, RADP, music cues, menu music and UI SFX",
+   "evidence": 7,
+   "lines": 131,
+   "url": "https://github.com/Nazatric/Prototype-Rust/blob/main/SPECS/audio.md"
+  }
+ ],
+ "commits": [
+  {
+   "sha": "7e46fb6",
+   "date": "2026-12-23 01:09:12 +0530",
+   "subject": "P1-12b: composite shipped storage.gfx save picker over protosaveload.gfx",
+   "bullets": [
+    "decode storage.gfx / protolistsaveimages.gfx / protolist.gfx / stdframe.gfx",
+    "and simulate ScreenInitialize/Initialize02 outcome in Rust",
+    "picker rows from SaveDirectory::scan() (slot-A, slot-B, Create new slot),",
+    "thumbnails pinned to slotImage icon frames, red selection bar, title,",
+    "OK/CANCEL hints, dim labelled QUIT",
+    "page_frame composites storage root frame 20 and injects surface hit rects",
+    "app.rs: row tap/double-tap, OK/Enter -> sgm_LoadGame + loading screen",
+    "(P1-13 world-state gap logged), CANCEL/Escape/Backspace -> main menu,",
+    "arrows move cursor",
+    "SPECS/save_picker.md + boot_and_menus.md 6.10, ROADMAP, STATE",
+    "gates: save 43, android 218 passed/1 ignored, render 173, gfx 53"
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/7e46fb6"
+  },
+  {
+   "sha": "8126324",
+   "date": "2026-12-21 13:16:01 +0530",
+   "subject": "P1-34b: opt-in first-game-frame readback, staged frame probe logs, 4 MiB log rotation (p135 ANR mitigation)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/8126324"
+  },
+  {
+   "sha": "1dc5b02",
+   "date": "2026-12-20 11:59:00 +0530",
+   "subject": "P1-34: shipped protoloading.gfx mission loading screen + unblock NEW during world boot (APK p135; device visual pending)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/1dc5b02"
+  },
+  {
+   "sha": "44b6f0b",
+   "date": "2026-12-19 22:57:48 +0530",
+   "subject": "P1-33: retail legal/logos/start/autosave boot sequence (APK p134 device-verified)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/44b6f0b"
+  },
+  {
+   "sha": "359cce4",
+   "date": "2026-12-18 22:14:24 +0530",
+   "subject": "P1-28b: restore shipped AVM1 3-state slider mapping after p133 device verdict (A/B/D pass)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/359cce4"
+  },
+  {
+   "sha": "ff53993",
+   "date": "2026-12-18 21:59:44 +0530",
+   "subject": "P1-28b: VIDEO strip gap, single LATENCY run, cumulative AUDIO meters, red nav siblings (APK p133; device check pending ADB)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/ff53993"
+  },
+  {
+   "sha": "fd0a3fe",
+   "date": "2026-12-18 08:43:21 +0530",
+   "subject": "P1-29: CONTROLS retail parity (10 rows, DISABLED, EDIT) + device-verified p132",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/fd0a3fe"
+  },
+  {
+   "sha": "1511f26",
+   "date": "2026-12-18 08:21:27 +0530",
+   "subject": "P1-28: tap focuses option row before edit (APPLY) + device-verified p131",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/1511f26"
+  },
+  {
+   "sha": "7343d8c",
+   "date": "2026-12-17 01:23:46 +0530",
+   "subject": "P1-28: option page parity (DDS-alpha AUDIO meters, VIDEO layout, dynamic APPLY, dim left-nav siblings) + retail audit/P1-12b",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/7343d8c"
+  },
+  {
+   "sha": "74d1614",
+   "date": "2026-12-16 23:49:14 +0530",
+   "subject": "P1-12: save slot mapping + protosaveload.gfx load screen",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/74d1614"
+  },
+  {
+   "sha": "25a9744",
+   "date": "2026-12-16 20:53:43 +0530",
+   "subject": "P1-11: Extras page (protoextras.gfx) + shipped credit roll (protocredits.gfx credits_english.txt); device-verified p128",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/25a9744"
+  },
+  {
+   "sha": "01fdef0",
+   "date": "2026-12-16 11:45:22 +0530",
+   "subject": "P1-10: Difficulty page (protoselectdifficulty.gfx) + persistent difficulty; device-verified p127",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/01fdef0"
+  },
+  {
+   "sha": "7d743b0",
+   "date": "2026-12-15 19:25:29 +0530",
+   "subject": "P1-26: prefer gamma-space Rgba8Unorm swapchain (fix sRGB double-gamma on device); record p126 device evidence",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/7d743b0"
+  },
+  {
+   "sha": "328902e",
+   "date": "2026-12-15 19:13:57 +0530",
+   "subject": "P1-26: upright UI DDS decode, CXFORM bias in HUD shader, retail option row layout, VIDEO opens on RESOLUTION",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/328902e"
+  },
+  {
+   "sha": "5a1a705",
+   "date": "2026-12-14 22:44:11 +0530",
+   "subject": "P1-25: record p125 device evidence (row edits, APPLY sidecar written)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/5a1a705"
+  },
+  {
+   "sha": "a7df992",
+   "date": "2026-12-14 22:41:32 +0530",
+   "subject": "P1-25: interactive option rows (slider/toggle taps, RESTORE DEFAULTS, APPLY with a persisted override sidecar; BACK discards)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/a7df992"
+  },
+  {
+   "sha": "e0d1141",
+   "date": "2026-12-14 22:33:11 +0530",
+   "subject": "P1-23/P1-24: device-verified on p124 (no nav blink, AUDIO meters lit); record evidence",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/e0d1141"
+  },
+  {
+   "sha": "f81393d",
+   "date": "2026-12-14 22:30:14 +0530",
+   "subject": "P1-23/P1-24: hold the settled option nav instead of replaying the INTRO blink; bake the black slider meter bar to white so its add tint shows",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/f81393d"
+  },
+  {
+   "sha": "55f4a6e",
+   "date": "2026-12-14 22:23:12 +0530",
+   "subject": "P1-21/P1-22: decode DefineShape4 outlines, stroke tessellation, load gamma preview into its anchor; device-verified p123",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/55f4a6e"
+  },
+  {
+   "sha": "30b95c8",
+   "date": "2026-12-14 11:18:52 +0530",
+   "subject": "P1-15: menu music + UI SFX through an Android AudioTrack edge",
+   "bullets": [
+    "prototype-android::audio_track (new): framework AudioTrack on STREAM_MUSIC,",
+    "48 kHz stereo, 1024-frame blocking writes, draining the SAME AudioOut ring",
+    "the CPAL edge would (Oboe/CMake is not buildable in this toolchain); audio",
+    "focus requested/abandoned; opened on resume, released on suspend; stats",
+    "(writes/underruns/errors).",
+    "prototype-engine::gameplay_sounds: MenuSoundFamily (main/high-tech) +",
+    "MenuSound (nav/select/back/slider/tab) with clip_for_event-style table,",
+    "play_menu_event, 2 new tests over the real boot_strap.p3d.",
+    "app.rs: play_menu_sound at every menu/options/subpage/dev input site, bed",
+    "gain from the profile MUSIC slider; AudioTrack opened in the resumed arm.",
+    "frontend.rs: FrontEnd.profile (PageSettings) + music_gain()/sfx_gain().",
+    "SPECS/audio.md (new), ROADMAP P1-15 -> needs_device_test, P1-23/P1-24, STATE.",
+    "Gates: 175 engine / 170 render / 49 gfx / 179+1 android winit-app;",
+    "aarch64-linux-android check clean. Device test pending (install dialog)."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/30b95c8"
+  },
+  {
+   "sha": "8a0607b",
+   "date": "2026-12-14 10:36:59 +0530",
+   "subject": "P1-20: device-verified on apk107/prototype-rs-p120.apk",
+   "bullets": [
+    "VIDEO / AUDIO / CONTROLS open and paint on the phone, nav highlight and",
+    "brackets correct, values from Saves/profile.bin, BACK returns to OPTIONS and",
+    "then to MAIN MENU; DEV MENU -> SELECT MISSION -> Infected_Test still loads the",
+    "3D Manhattan world.  Marks P1-20 verified and queues P1-21 (DefineShape4 /",
+    "video preview photo) and P1-22 (gamma image anchor)."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/8a0607b"
+  },
+  {
+   "sha": "2c20d93",
+   "date": "2026-12-14 10:27:59 +0530",
+   "subject": "front-end: open the shipped Video/Audio/Controller option pages (P1-20)",
+   "bullets": [
+    "PageId::{Video,Audio,Controller} reuse open_page/LoadedPage/page_cache;",
+    "Back and Escape pop to the cached Options page.",
+    "Rows are painted from Saves/profile.bin (PageSettings) through",
+    "path-addressed overrides, so the shared mcLabel/mcOption/mcMeterN child",
+    "names do not collide; engine-only rows stay hidden.",
+    "Nav order is VIDEO/AUDIO/CONTROLS top-to-bottom with the active row",
+    "bracketed and amber, matching the retail PC screen.",
+    "Movie::link_with drops placements whose character the parser skipped",
+    "(DefineShape4) and returns the id to the allocator: that aliasing drew a",
+    "954 px black bar across the video page.  Ids are still reserved before",
+    "recursing so mutually-referencing sprites clone once.",
+    "hide_path accepts #<depth> so unnamed art can be addressed.",
+    "Tests: real-art.rcf sub-page load/values, dangling-placement and",
+    "mutual-reference regressions, unnamed-placement addressing.",
+    "Gates: 170 render, 49 gfx, 179 android/1 ignored."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/2c20d93"
+  },
+  {
+   "sha": "4f4f61a",
+   "date": "2026-12-13 11:55:15 +0530",
+   "subject": "P1-09: load the shipped Options page on demand and settle its overlay",
+   "bullets": [
+    "FrontEnd::open_page reads protooptions.gfx from art.rcf, resolves every",
+    "ImportAssets2 sibling recursively and merges fonts_latin; boot still",
+    "streams only MENU_MEMBERS.",
+    "Screen::Page(PageId) with a page clock: 32-frame row reveal and the",
+    "imported StdOverlay timeline STATIC_INTRO 61 -> STATIC_INTRO_END 87 at",
+    "the page movie's frame rate.",
+    "Initialize01 state in Rust: mcOptionBtn3 hidden, VIDEO/AUDIO/CONTROLS",
+    "rows, OPTIONS header, BACK/CONFIRM hints, shipped normal/highlight",
+    "colours; Back hint / B / Escape returns to the main menu.",
+    "Label-aware hit rects (character_bounds_labeled) and Movie::font's",
+    "literal face fallback so the drawn strings are what the player taps.",
+    "options_preview example renders the settled 1280x720 page from art.rcf.",
+    "Gates: 169 prototype-render, 178 prototype-android / 1 ignored."
+   ],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/4f4f61a"
+  },
+  {
+   "sha": "56e0c65",
+   "date": "2026-12-13 02:07:57 +0530",
+   "subject": "P1-09: prove the shipped Options page with its ImportAssets2 siblings (offline)",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/56e0c65"
+  },
+  {
+   "sha": "33b7fe0",
+   "date": "2026-12-13 02:03:48 +0530",
+   "subject": "session 0: git+build hygiene, health gate, baseline specs, roadmap and state",
+   "bullets": [],
+   "url": "https://github.com/Nazatric/Prototype-Rust/commit/33b7fe0"
+  }
+ ],
+ "gallery": [
+  {
+   "file": "shots/main-menu.webp",
+   "title": "MAIN MENU on device",
+   "note": "Shipped protomainmenu.gfx running on the POCO X7 Pro over the ambient Bink movie: [NEW], CONTINUE, OPTIONS, EXTRAS, QUIT and DEV MENU (APK p126).",
+   "tag": "ON DEVICE"
+  },
+  {
+   "file": "shots/video-options.webp",
+   "title": "VIDEO options page",
+   "note": "Shipped protovideooption.gfx page rendered on the POCO X7 Pro: preview photo, gamma strip, resolution row and settings (APK p126).",
+   "tag": "ON DEVICE"
+  },
+  {
+   "file": "shots/audio-options.webp",
+   "title": "AUDIO options page",
+   "note": "Shipped protoaudiooption.gfx page on device: MUSIC meter segments, SOUND FX, DIALOGUE, SUBTITLES and LATENCY rows (APK p126).",
+   "tag": "ON DEVICE"
+  },
+  {
+   "file": "shots/difficulty.webp",
+   "title": "Difficulty select",
+   "note": "EASY / NORMAL / HARD selection before the mission loading screen, with the ambient Bink movie continuing behind the frame (APK p110).",
+   "tag": "ON DEVICE"
+  },
+  {
+   "file": "shots/loading.webp",
+   "title": "Mission loading screen",
+   "note": "Shipped protoloading.gfx: additive red vignette, spinner, typed story hint with blinking cursor, [PROTOTYPE] wordmark. Offline render preview, p135.",
+   "tag": "OFFLINE RENDER"
+  },
+  {
+   "file": "shots/save-picker.webp",
+   "title": "LOAD GAME picker",
+   "note": "storage.gfx root frame 20 composited over protosaveload.gfx, populated from real save slots (slot A, slot B, create new slot). Offline preview, p136.",
+   "tag": "OFFLINE PREVIEW"
+  }
+ ],
+ "baselines": {
+  "android_lib": "218 passed / 1 ignored (winit-app)",
+  "gfx_lib": "53 passed",
+  "render_lib": "173 passed (default); 192 passed with --features render-wgpu",
+  "save_lib": "43 passed",
+  "apk": "apk107/prototype-rs-p136.apk (3,289,541 B, md5 616c7bc82776afdf1407f3f17e228a2b; built 2026-12-22)"
+ }
+}

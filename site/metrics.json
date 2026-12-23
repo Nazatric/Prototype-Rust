@@ -1,0 +1,32 @@
+{
+  "block": 126,
+  "device": "POCO X7 Pro · Android 16 (API 36) · Mali-G720 MC7",
+  "apk": "apk107/prototype-rs-p136.apk · 3.29 MB",
+  "gates_note": "Latest verified host gate counts (Block 126 / APK p136).",
+  "gates": [
+    {
+      "name": "prototype-android",
+      "passed": 218,
+      "ignored": 1,
+      "flag": "--lib --features winit-app"
+    },
+    {
+      "name": "prototype-render",
+      "passed": 173,
+      "ignored": 0,
+      "flag": "--lib"
+    },
+    {
+      "name": "prototype-gfx",
+      "passed": 53,
+      "ignored": 0,
+      "flag": "--lib"
+    },
+    {
+      "name": "prototype-save",
+      "passed": 43,
+      "ignored": 0,
+      "flag": "--lib"
+    }
+  ]
+}

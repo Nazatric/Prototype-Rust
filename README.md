@@ -1,12 +1,29 @@
 # prototype-rs
 
-> **Reality check (block 89, 2026-12-05):** this is a format/runtime
-> research workspace, **not a playable game**.  See `PROGRESS.md` and
-> `HANDBACK.md` for the measured state.  The Android APK boots, decodes the
-> real boot movie, draws an upright world close-up (block-89 NDC fix), and
-> loads + animates a skinned Alex loop with touch stick/look controls;
-> missions, AI, combat, animation blending/IK, HUD text, audio playback, and
-> a city at true scale are absent.
+[![Progress dashboard](https://img.shields.io/badge/progress_dashboard-live-3b9cff?style=flat-square)](https://nazatric.github.io/Prototype-Rust/)
+[![CI](https://github.com/Nazatric/Prototype-Rust/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Nazatric/Prototype-Rust/actions/workflows/ci.yml)
+[![Pages](https://github.com/Nazatric/Prototype-Rust/actions/workflows/pages.yml/badge.svg?branch=main)](https://github.com/Nazatric/Prototype-Rust/actions/workflows/pages.yml)
+
+**Live progress dashboard: [nazatric.github.io/Prototype-Rust](https://nazatric.github.io/Prototype-Rust/)** —
+generated from `ROADMAP.json`, `SPECS/`, crate source and git history on every push to `main`.
+
+Native Rust + wgpu rewrite of **Prototype (2009)** for Android (primary test device: POCO X7 Pro,
+Android 16, Mali-G720 MC7), Linux and Windows, driven by the real PC game files.
+
+> **Current state (Block 126, 2026-12-23):** the Phase 1 front-end runs on the Android test device
+> from the real `.rcf` archives: retail legal/logos/start/autosave boot sequence with the ambient Bink
+> movie, shipped `protomainmenu.gfx`, VIDEO/AUDIO/CONTROLS/Difficulty/Extras/Credits pages, the
+> `protoloading.gfx` mission loading screen, the `storage.gfx` + `protosaveload.gfx` load picker, and
+> the shipped `protodevmenu.gfx` registry (70 missions) that starts a live world session. The
+> clean-room workspace has 19 crates (~194k lines of Rust, including the historical demo decoders)
+> and verified host gates of **218 passed / 1 ignored** (`prototype-android`), **173**
+> (`prototype-render`), **53** (`prototype-gfx`) and **43** (`prototype-save`).
+>
+> This is **not yet a complete playable game**: main-menu music/UI SFX cue fixes (`P1-31`), AVM1
+> bytecode execution, and the world/material/character/mission/combat/AI phases (Phases 2–10) are
+> still on the roadmap. The dashboard shows verified, device-check, in-progress and queued tasks
+> honestly — see `ROADMAP.json` and `STATE.md` for the exact list. Earlier `PROGRESS.md` /
+> `HANDBACK.md` entries are historical block logs from an older baseline.
 
 Clean-room Rust reconstruction of the **file formats, script host,
 engine runtime, world streaming, audio path, and boot handshake /
@@ -18,16 +35,14 @@ repository.
 
 ## What this is
 
-An 18-crate Cargo workspace (~80k lines in the 17 core crates; the
-17 non-Android crates are `#![forbid(unsafe_code)]`) that parses every
-file format observed in the original game's PC install, runs the
-recovered scripts in a safe Lua 5.1 VM, drives a
-typed engine runtime (events, missions, input, player, streaming,
-frames), decodes the game's RADP audio codec, and mixes PCM.  Most of
-the early format work was done from raw byte inspection with
-`objdump`, `readelf`, `pefile`, `capstone`, custom Python scripts, and
-the public Phase 2C/2D/2F research docs.  Ghidra 12.2 is installed
-with a native arm64 decompiler; the full engine-DLL analysis completed
+A 19-crate Cargo workspace (~194k lines including the historical demo decoders; most library crates
+are `#![forbid(unsafe_code)]`) that parses the file formats observed in the original game's PC
+install, runs recovered scripts in a safe Lua 5.1 VM, drives a typed engine runtime (events,
+missions, input, player, streaming, frames), decodes the game's RADP audio codec and mixes PCM, and
+renders the shipped Scaleform GFx front-end, HUD and world through a custom `wgpu` renderer.
+Most of the early format work was done from raw byte inspection with `objdump`, `readelf`,
+`pefile`, `capstone`, custom Python scripts, and the public Phase 2C/2D/2F research docs.
+Ghidra 12.2 is installed with a native arm64 decompiler; the full engine-DLL analysis completed
 and is wired into REA, so the retail save UID hash
 (`h = h*0x1003f XOR sign_extend(byte)`) and the save/CRC functions were
 recovered from verified decompilation and matching disassembly.  Every subsystem
@@ -53,14 +68,20 @@ comments; nothing is invented silently.
 | `prototype-video`   | Bink video container/frame decoder + Bink audio (RADP) decoder |
 | `prototype-gfx`     | Scaleform GFX tag walk, DefineFont2/3 glyph outlines, scanline rasterizer |
 | `prototype-save`    | Retail save container (CRC-32/MPEG-2) + inner keyed table + engine 64-bit UID hash/name table |
-| `prototype-android` | NativeActivity + wgpu loader shell; streaming world scan, boot movie, paired drawables |
+| `prototype-refl`    | Reflected engine class/type database harvested from the DLL (19k lines generated data) |
+| `prototype-android` | NativeActivity + wgpu shell, boot sequence, GFx front-end pages, save picker, touch gamepad, APK |
 | `prototype-demo`    | 345 historical block decode binaries (not gameplay, not test targets) |
 | `prototype-bin`     | CLI front-end (see below) |
 
 ## Build & test
 
 ```bash
-cargo test --workspace                            # 873 tests, 0 failed, 0 ignored
+cargo test --workspace                            # host tests
+# Verified phase-1 gate counts (Block 126):
+cargo test -p prototype-android --features winit-app --lib   # 218 passed / 1 ignored
+cargo test -p prototype-render --lib                          # 173 passed
+cargo test -p prototype-gfx --lib                             # 53 passed
+cargo test -p prototype-save --lib                            # 43 passed
 cargo run -p prototype-bin -- <file>              # inspect any supported file
 cargo run -p prototype-bin -- boot-status         # boot handshake reference
 cargo run -p prototype-bin -- run-lua <file.lua>  # run a recovered script in the safe VM
@@ -152,9 +173,10 @@ bookkeeping and real mounts asserted in lock-step every frame.
 | Mission ↔ fre-event cross-links | Which event completes which mission — needs script evidence not yet decoded. |
 | Engine runtime subscription edges | `MessageRouter::prototype_default()` is guessed from class-name semantics; script-side bindings are PROVEN. |
 
-See `PROGRESS.md` for the milestone ladder (currently 52%) and the
-per-block work log, and `REA_EVIDENCE_REPORT.md` for the full
-evidence log with confidence labels per finding.
+See the [live progress dashboard](https://nazatric.github.io/Prototype-Rust/) and `ROADMAP.json`
+for the current phase/task status, `STATE.md` for the active task and honest gaps, and `SPECS/`
+for evidence-tagged subsystem notes. `PROGRESS.md`, `HANDBACK.md` and
+`REA_EVIDENCE_REPORT.md` are kept as historical block logs and the evidence archive.
 
 ## Legal
 
